@@ -88,8 +88,11 @@ export class LoadingScene extends Phaser.Scene {
     });
     this.anims.create({
       key: 'knight-walk',
-      frames: this.anims.generateFrameNumbers('knight', { start: 0, end: 3 }),
+      // Frames 1-3 (sword-carry walk); frame 0 is the shield idle pose and
+      // would flash the shield once per loop.
+      frames: this.anims.generateFrameNumbers('knight', { start: 1, end: 3 }),
       frameRate: 8,
+      yoyo: true,
       repeat: -1,
     });
     this.anims.create({

@@ -88,6 +88,10 @@ export class Player extends Phaser.GameObjects.Container {
 
   private dashPressedThisFrame = false;
 
+  /** World angle (deg) to the nearest enemy in melee range, set per frame by
+   *  the scene; an attack press snaps the swing towards it. */
+  private meleeSnapAngleDeg: number | null = null;
+
   // Procedural movement feel (the sheet's walk/attack frames are off-centre,
   // so all motion is sold via transforms on the stable frame 0).
   private walkCycle = 0;
@@ -308,7 +312,18 @@ export class Player extends Phaser.GameObjects.Container {
     }
   }
 
+  setMeleeSnapAngle(deg: number | null): void {
+    this.meleeSnapAngleDeg = deg;
+  }
+
   private startAttack(): void {
+    // Melee aim assist: an 8-way facing almost never lines up with a moving
+    // enemy on a touch screen — snap the swing to the nearest target.
+    if (this.meleeSnapAngleDeg !== null) {
+      this.lastDirection = Player.facingFromAngle(
+        Phaser.Math.DegToRad(this.meleeSnapAngleDeg),
+      ) as FacingDirection;
+    }
     this.isAttacking = true;
     this.attackTimer = ATTACK_DURATION;
     this.attackCooldown = ATTACK_COOLDOWN;

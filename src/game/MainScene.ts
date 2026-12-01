@@ -63,6 +63,7 @@ import {
   SideQuestState,
   AIM_ASSIST_RANGE,
   AIM_ASSIST_CONE_DEG,
+  MELEE_SNAP_RANGE,
   GOLD_BY_ENEMY_TYPE,
   GOLD_DROP_VARIANCE,
   GOLD_BOSS,
@@ -1062,21 +1063,44 @@ export class MainScene extends Phaser.Scene {
    * almost everything on a touch screen.
    */
   private aimAssistAngle(facingDeg: number): number {
-    let bestAngle = facingDeg;
-    let bestDist = AIM_ASSIST_RANGE;
+    let coneAngle: number | null = null;
+    let coneDist = AIM_ASSIST_RANGE;
+    let anyAngle: number | null = null;
+    let anyDist = AIM_ASSIST_RANGE;
     const consider = (tx: number, ty: number) => {
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, tx, ty);
-      if (dist >= bestDist) return;
       const targetDeg = Phaser.Math.RadToDeg(Math.atan2(ty - this.player.y, tx - this.player.x));
-      if (Math.abs(Phaser.Math.Angle.ShortestBetween(facingDeg, targetDeg)) > AIM_ASSIST_CONE_DEG) return;
-      bestDist = dist;
-      bestAngle = targetDeg;
+      if (dist < anyDist) { anyDist = dist; anyAngle = targetDeg; }
+      if (dist < coneDist && Math.abs(Phaser.Math.Angle.ShortestBetween(facingDeg, targetDeg)) <= AIM_ASSIST_CONE_DEG) {
+        coneDist = dist;
+        coneAngle = targetDeg;
+      }
     };
     for (const enemy of this.enemies) {
       if (enemy.active && !enemy.isDying()) consider(enemy.x, enemy.y);
     }
     if (this.boss?.active && !this.boss.isDying()) consider(this.boss.x, this.boss.y);
-    return bestAngle;
+    // Prefer the target you're roughly facing; with none in the cone, snap to
+    // the nearest enemy in range in ANY direction — on a phone the bow button
+    // should just mean "shoot the monster".
+    return coneAngle ?? anyAngle ?? facingDeg;
+  }
+
+  /** Angle (deg) from the player to the nearest living target within range. */
+  private nearestTargetAngle(range: number): number | null {
+    let best: { x: number; y: number } | null = null;
+    let bestDist = range;
+    const consider = (tx: number, ty: number) => {
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, tx, ty);
+      if (d < bestDist) { bestDist = d; best = { x: tx, y: ty }; }
+    };
+    for (const enemy of this.enemies) {
+      if (enemy.active && !enemy.isDying()) consider(enemy.x, enemy.y);
+    }
+    if (this.boss?.active && !this.boss.isDying()) consider(this.boss.x, this.boss.y);
+    if (!best) return null;
+    const b = best as { x: number; y: number };
+    return Phaser.Math.RadToDeg(Math.atan2(b.y - this.player.y, b.x - this.player.x));
   }
 
   // ─── Projectile pool ──────────────────────────────────────────────────────
@@ -1642,6 +1666,10 @@ export class MainScene extends Phaser.Scene {
       this.comboResetTimer -= delta;
       if (this.comboResetTimer <= 0) this.resetCombo();
     }
+
+    // Melee aim assist: tell the player where the nearest target is BEFORE
+    // input is processed, so an attack press this frame snaps towards it.
+    this.player.setMeleeSnapAngle(this.nearestTargetAngle(MELEE_SNAP_RANGE));
 
     this.player.update(delta);
     this.player.setDepth(this.player.y + 1);

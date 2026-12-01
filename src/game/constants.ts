@@ -22,12 +22,14 @@ export const TILE_VARIANTS = 5;
 export const WORLD_WIDTH = MAP_WIDTH * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_HEIGHT * TILE_SIZE;
 
-export const ATTACK_DURATION = 200;
-export const ATTACK_COOLDOWN = 600;
-export const ATTACK_ZONE_WIDTH = 40;
-export const ATTACK_ZONE_HEIGHT = 30;
-export const ATTACK_OFFSET = 24;
+export const ATTACK_DURATION = 240;   // longer active window = hits connect
+export const ATTACK_COOLDOWN = 450;   // snappier swings on touch
+export const ATTACK_ZONE_WIDTH = 56;
+export const ATTACK_ZONE_HEIGHT = 48;
+export const ATTACK_OFFSET = 28;
 export const ATTACK_DAMAGE = 2;
+/** On attack press, the swing snaps towards the nearest enemy in this range. */
+export const MELEE_SNAP_RANGE = 90;
 export const PROJECTILE_DAMAGE = 1;
 export const ATTACK_BUFFER_MS = 150;    // presses during cooldown are queued
 export const BOW_COOLDOWN = 900;
