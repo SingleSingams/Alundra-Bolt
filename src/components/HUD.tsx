@@ -297,9 +297,12 @@ interface HUDProps {
   sideQuests?: SideQuestState[];
   materials?: Partial<Record<MaterialId, number>>;
   onUsePotion?: () => void;
+  /** Reports minimap panel visibility so the game only computes minimap
+   *  data (allocations + full React re-render) while it is open. */
+  onMapToggle?: (open: boolean) => void;
 }
 
-export function HUD({ hp, maxHp, inventory, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion }: HUDProps) {
+export function HUD({ hp, maxHp, inventory, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle }: HUDProps) {
   const fullHearts = Math.floor(hp / 2);
   const hasHalf = hp % 2 === 1;
   const totalSlots = Math.ceil(maxHp / 2);
@@ -309,8 +312,14 @@ export function HUD({ hp, maxHp, inventory, zone, xp, level, nextLevelXp, minima
   const [bagOpen, setBagOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
 
-  const toggleBag = useCallback(() => { setBagOpen(v => !v); setMapOpen(false); }, []);
-  const toggleMap = useCallback(() => { setMapOpen(v => !v); setBagOpen(false); }, []);
+  const toggleBag = useCallback(() => {
+    setBagOpen(v => !v);
+    setMapOpen(prev => { if (prev) onMapToggle?.(false); return false; });
+  }, [onMapToggle]);
+  const toggleMap = useCallback(() => {
+    setMapOpen(v => { onMapToggle?.(!v); return !v; });
+    setBagOpen(false);
+  }, [onMapToggle]);
 
   useEffect(() => {
     const prev = prevHpRef.current;

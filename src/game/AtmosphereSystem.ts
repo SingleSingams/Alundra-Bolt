@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { ZoneId } from './constants';
+import { Quality } from './Quality';
 
 /**
  * HD-2.5D atmosphere: camera post-processing (color grade, vignette, tilt-shift)
@@ -32,6 +33,8 @@ export class AtmosphereSystem {
   private emitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private halos: Phaser.GameObjects.Image[] = [];
   private cameraFXApplied = false;
+  private currentZone: ZoneId | null = null;
+  private unsubQuality: (() => void) | null = null;
 
   constructor(private scene: Phaser.Scene) {}
 
@@ -39,7 +42,21 @@ export class AtmosphereSystem {
   applyCameraFX(): void {
     if (this.cameraFXApplied) return;
     this.cameraFXApplied = true;
-    if (this.isSoftwareRenderer()) return;
+
+    // Decide the quality tier from the real renderer, then react to changes
+    // (settings toggle or live FPS downgrade).
+    Quality.initAuto(this.rendererName());
+    this.unsubQuality = Quality.onChange(() => this.onTierChange());
+    this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.unsubQuality?.();
+      this.unsubQuality = null;
+    });
+
+    if (Quality.tier() === 'low') return;
+    this.addCameraFilters();
+  }
+
+  private addCameraFilters(): void {
     const cam = this.scene.cameras.main;
     try {
       // Phaser 4 filter API; `external` = screen-space, after camera zoom.
@@ -54,29 +71,41 @@ export class AtmosphereSystem {
     }
   }
 
-  /**
-   * Multi-pass camera filters bring software WebGL (SwiftShader/llvmpipe —
-   * VMs, CI, very weak devices) to a crawl. Skip them there; everything else
-   * (overlay grade, particles, halos) stays on.
-   */
-  private isSoftwareRenderer(): boolean {
+  private removeCameraFilters(): void {
+    try {
+      this.scene.cameras.main.filters?.external.clear();
+    } catch { /* ignore */ }
+  }
+
+  private onTierChange(): void {
+    if (Quality.tier() === 'low') {
+      this.removeCameraFilters();
+      this.emitter?.destroy();
+      this.emitter = null;
+    } else {
+      this.addCameraFilters();
+      if (this.currentZone) this.startParticles(ZONE_GRADES[this.currentZone]);
+    }
+  }
+
+  private rendererName(): string {
     try {
       const renderer = this.scene.game.renderer;
       const gl = (renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl;
-      if (!gl) return true; // Canvas renderer — no filter support anyway
+      if (!gl) return 'software'; // Canvas renderer — treat as low tier
       const info = gl.getExtension('WEBGL_debug_renderer_info');
-      const name = info
+      return info
         ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
         : String(gl.getParameter(gl.RENDERER));
-      return /swiftshader|llvmpipe|softpipe|software/i.test(name);
     } catch {
-      return false;
+      return '';
     }
   }
 
   /** Per-zone grade + ambient particles. Call from loadZone(). */
   applyZone(zone: ZoneId): void {
     const grade = ZONE_GRADES[zone];
+    this.currentZone = zone;
 
     // Screen-space color overlay (cheap "color grade" that also works on Canvas).
     // scrollFactor(0) + oversized rect: GPU fill cost is only the viewport.
@@ -97,14 +126,16 @@ export class AtmosphereSystem {
     this.emitter?.destroy();
     this.emitter = null;
     if (!grade.particles || !this.scene.textures.exists('particle-soft')) return;
-    // Software GL chokes on additive-blend particles — skip them there.
-    if (this.isSoftwareRenderer()) return;
+    // Ambient additive particles are a 'high' tier luxury.
+    if (Quality.tier() === 'low') return;
 
-    // Screen-space ambient particles: emitted across a generous viewport-sized
-    // band instead of the whole 1920² world — far fewer live particles.
+    // Screen-space ambient particles across the actual viewport (+margin) —
+    // not a fixed oversized band that mostly falls off a phone screen.
+    const vw = this.scene.scale.width;
+    const vh = this.scene.scale.height;
     const base: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig = {
-      x: { min: -100, max: 2100 },
-      y: { min: -100, max: 1300 },
+      x: { min: -80, max: vw + 80 },
+      y: { min: -80, max: vh + 80 },
       tint: grade.particleTint,
       blendMode: Phaser.BlendModes.ADD,
     };

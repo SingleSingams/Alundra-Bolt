@@ -70,8 +70,10 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
         name: 'Mira die Dorfälteste',
         spriteKey: 'npc-elder-woman',
         portrait: 'assets/portraits/elder-woman.webp',
-        x: cx + 20,
-        y: cy + 10,
+        // Keep clear of the spawn point (cx,cy): as an immovable collider she
+        // used to block walking east right at game start.
+        x: cx + 72,
+        y: cy + 24,
         lines: [
           'Kael. Gut, dass du da bist. Die Schatten im Osten werden dreister — gestern haben sie Brams Wäsche von der Leine gestohlen. Er behauptet, es war der Wind. Der Wind trägt keine Unterhosen, Kael.',
           'Besiege fünf von ihnen im Wald, damit die Leute wieder schlafen können. Danach reden wir weiter.',
@@ -110,7 +112,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
   },
   forest: {
     numTrees: 90,
-    obstacleDensity: 0.08,
+    obstacleDensity: 0.03,
     enemySpawns: [
       { tx: 14, ty: 20, axis: 'x' },
       { tx: 44, ty: 22, axis: 'y' },
@@ -183,7 +185,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
   },
   dungeon: {
     numTrees: 4,
-    obstacleDensity: 0.22,
+    obstacleDensity: 0.06,
     enemySpawns: [
       { tx: 18, ty: 20, axis: 'x' },
       { tx: 42, ty: 20, axis: 'y' },
@@ -233,7 +235,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
   },
   dungeon_interior: {
     numTrees: 0,
-    obstacleDensity: 0.28,
+    obstacleDensity: 0.07,
     enemySpawns: [
       { tx: 12, ty: 12, axis: 'x', type: 'speedrunner' },
       { tx: 48, ty: 12, axis: 'y', type: 'speedrunner' },
@@ -287,7 +289,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
   },
   boss_room: {
     numTrees: 0,
-    obstacleDensity: 0.08,
+    obstacleDensity: 0.03,
     enemySpawns: [
       { tx: 14, ty: 14, axis: 'x', type: 'speedrunner' },
       { tx: 46, ty: 14, axis: 'y', type: 'speedrunner' },

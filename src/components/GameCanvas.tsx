@@ -21,6 +21,7 @@ import { SoundSystem } from '../game/SoundSystem';
 import { SettingsSystem, Settings } from '../game/SettingsSystem';
 import { SaveSystem } from '../game/SaveSystem';
 import { VirtualInput } from '../game/VirtualInput';
+import { Quality } from '../game/Quality';
 import { HUD } from './HUD';
 import { DialogBox } from './DialogBox';
 import { GameOverScreen } from './GameOverScreen';
@@ -70,6 +71,7 @@ export function GameCanvas() {
     setSettings(s);
     SettingsSystem.save(s);
     SoundSystem.setVolume(s.volume);
+    Quality.setMode(s.quality);
   }, []);
 
   // Apply initial volume on mount
@@ -131,10 +133,12 @@ export function GameCanvas() {
   const handleLoadProgress = useCallback((v: number) => setLoadProgress(v), []);
   const handleLoadComplete = useCallback(() => setLoaded(true), []);
 
-  // Safety: dismiss loading screen after 5 s even if LOADING_COMPLETE never fires
+  // Safety net only: with real download progress wired up, the loader
+  // normally closes via LOADING_COMPLETE. 60s covers very slow mobile data
+  // without hiding the bar while assets are still streaming in.
   useEffect(() => {
     if (!gameStarted || loaded) return;
-    const id = setTimeout(() => setLoaded(true), 5000);
+    const id = setTimeout(() => setLoaded(true), 60000);
     return () => clearTimeout(id);
   }, [gameStarted, loaded]);
 
@@ -147,6 +151,10 @@ export function GameCanvas() {
 
   const handleUsePotion = useCallback(() => {
     gameRef.current?.events.emit(GAME_EVENTS.USE_POTION);
+  }, []);
+
+  const handleMapToggle = useCallback((open: boolean) => {
+    gameRef.current?.events.emit(open ? GAME_EVENTS.MAP_OPEN : GAME_EVENTS.MAP_CLOSE);
   }, []);
 
   const handleSkillChosen = useCallback((skill: LevelUpSkill) => {
@@ -212,6 +220,10 @@ export function GameCanvas() {
 
   useEffect(() => {
     if (!gameStarted || !containerRef.current || gameRef.current) return;
+
+    // Apply the persisted quality preference before the game boots; the
+    // renderer-based auto detection refines it in AtmosphereSystem.
+    Quality.setMode(SettingsSystem.load().quality);
 
     const config = createGameConfig(containerRef.current);
     const game = new Phaser.Game(config);
@@ -333,6 +345,7 @@ export function GameCanvas() {
         sideQuests={sideQuests}
         materials={materials}
         onUsePotion={handleUsePotion}
+        onMapToggle={handleMapToggle}
       />
       {settings.showTouchControls && gameStarted && (
         <TouchControls

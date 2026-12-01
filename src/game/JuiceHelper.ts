@@ -1,9 +1,54 @@
 import * as Phaser from 'phaser';
+import { Quality } from './Quality';
+
+const TEXT_POOL_SIZE = 12;
 
 export class JuiceHelper {
   private isFreezeFraming = false;
+  private textPool: Phaser.GameObjects.Text[] = [];
+  /** Set by MainScene while a modal pauses the world — freeze frames must
+   *  not fight that pause (they would resume a deliberately paused scene). */
+  worldPaused = false;
 
   constructor(private scene: Phaser.Scene) {}
+
+  /** Pooled floating text: no per-hit Text allocation + GPU texture upload. */
+  private obtainText(): Phaser.GameObjects.Text {
+    for (const t of this.textPool) {
+      if (!t.visible) return t;
+    }
+    const t = this.scene.add.text(0, 0, '', {
+      fontFamily: 'ui-monospace, monospace',
+      fontSize: '13px',
+      color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 3,
+      resolution: 2,
+    });
+    t.setOrigin(0.5, 1);
+    t.setDepth(9991);
+    t.setVisible(false);
+    if (this.textPool.length < TEXT_POOL_SIZE) this.textPool.push(t);
+    return t;
+  }
+
+  private launchText(worldX: number, worldY: number, label: string, color: string): void {
+    const text = this.obtainText();
+    this.scene.tweens.killTweensOf(text);
+    text.setText(label);
+    text.setColor(color);
+    text.setPosition(worldX, worldY);
+    text.setAlpha(1);
+    text.setVisible(true);
+    this.scene.tweens.add({
+      targets: text,
+      y: worldY - 42,
+      alpha: 0,
+      duration: 620,
+      ease: 'Sine.easeOut',
+      onComplete: () => text.setVisible(false),
+    });
+  }
 
   spawnParticleBurst(
     x: number, y: number,
@@ -12,8 +57,10 @@ export class JuiceHelper {
     spread: number,
     lifetime: number
   ): void {
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + Phaser.Math.FloatBetween(-0.4, 0.4);
+    // Low tier: halve the particles — bursts stay readable, cost drops.
+    const n = Quality.tier() === 'low' ? Math.max(3, Math.floor(count / 2)) : count;
+    for (let i = 0; i < n; i++) {
+      const angle = (Math.PI * 2 * i) / n + Phaser.Math.FloatBetween(-0.4, 0.4);
       const speed = Phaser.Math.FloatBetween(spread * 0.35, spread);
       const sq = this.scene.add.image(x, y, 'particle-sq');
       sq.setTint(color);
@@ -33,69 +80,26 @@ export class JuiceHelper {
   }
 
   showFloatingText(worldX: number, worldY: number, label: string, color = '#fde68a'): void {
-    const text = this.scene.add.text(worldX, worldY, label, {
-      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-      fontSize: '12px',
-      color,
-      stroke: '#000000',
-      strokeThickness: 3,
-      resolution: 2,
-    });
-    text.setOrigin(0.5, 1);
-    text.setDepth(9991);
-    this.scene.tweens.add({
-      targets: text,
-      y: worldY - 36,
-      alpha: 0,
-      duration: 800,
-      ease: 'Sine.easeOut',
-      onComplete: () => text.destroy(),
-    });
+    this.launchText(worldX, worldY, label, color);
   }
 
   showDamageNumber(worldX: number, worldY: number, amount: number, isHeal: boolean): void {
-    const label = isHeal ? `+${amount}` : `-${amount}`;
-    const text = this.scene.add.text(worldX, worldY, label, {
-      fontFamily: 'ui-monospace, monospace',
-      fontSize: '13px',
-      color: isHeal ? '#4ade80' : '#f87171',
-      stroke: '#000000',
-      strokeThickness: 3,
-      resolution: 2,
-    });
-    text.setOrigin(0.5, 1);
-    text.setDepth(9991);
-    this.scene.tweens.add({
-      targets: text,
-      y: worldY - 42,
-      alpha: 0,
-      duration: 620,
-      ease: 'Sine.easeOut',
-      onComplete: () => text.destroy(),
-    });
+    this.launchText(worldX, worldY, isHeal ? `+${amount}` : `-${amount}`, isHeal ? '#4ade80' : '#f87171');
   }
 
   flashScreen(): void {
-    const cam = this.scene.cameras.main;
-    const overlay = this.scene.add.graphics();
-    overlay.fillStyle(0xffffff, 1);
-    overlay.fillRect(0, 0, cam.width, cam.height);
-    overlay.setScrollFactor(0);
-    overlay.setDepth(99998);
-    overlay.setAlpha(0.3);
-    this.scene.tweens.add({
-      targets: overlay,
-      alpha: 0,
-      duration: 90,
-      onComplete: () => overlay.destroy(),
-    });
+    // Camera flash is GPU-cheap (no fullscreen Graphics rect + per-pixel fill).
+    this.scene.cameras.main.flash(90, 255, 255, 255, false);
   }
 
   triggerFreezeFrame(durationMs: number): void {
     if (this.isFreezeFraming) return;
+    // Freeze frames are a 'high' tier nicety and must never interfere with a
+    // deliberate world pause (dialogs, menus).
+    if (Quality.tier() === 'low' || this.worldPaused) return;
     this.isFreezeFraming = true;
     window.setTimeout(() => {
-      this.scene.scene.resume();
+      if (!this.worldPaused) this.scene.scene.resume();
       this.isFreezeFraming = false;
     }, durationMs);
     this.scene.scene.pause();

@@ -40,6 +40,9 @@ export class Item extends Phaser.GameObjects.Container {
     }
     body.setImmovable(type === 'chest');
     body.setAllowGravity(false);
+
+    // Static until collected: depth once here, not per frame.
+    this.setDepth(y + 1);
   }
 
   static ensureTextures(scene: Phaser.Scene): void {
@@ -133,7 +136,8 @@ export class Item extends Phaser.GameObjects.Container {
       this.bobTime += delta * 0.004;
       this.sprite.y = Math.sin(this.bobTime) * 2;
     }
-    this.setDepth(this.y + 1);
+    // Depth only changes while the collect tween moves the container.
+    if (this.opened) this.setDepth(this.y + 1);
   }
 
   isOpened(): boolean {

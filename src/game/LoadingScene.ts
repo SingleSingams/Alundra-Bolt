@@ -15,6 +15,12 @@ export class LoadingScene extends Phaser.Scene {
   }
 
   preload(): void {
+    // Real download progress (0..0.9 of the bar) — on mobile data the asset
+    // download IS the wait, and the bar must reflect it.
+    this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => {
+      this.progress(value * 0.9);
+    });
+
     this.load.spritesheet('knight', 'assets/knight.webp', {
       frameWidth: 256,
       frameHeight: 256,
@@ -70,7 +76,7 @@ export class LoadingScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.progress(0);
+    this.progress(0.9);
 
     // Knight — walk uses only frame 0 to prevent off-centre frame artefacts
     this.anims.create({
@@ -140,16 +146,16 @@ export class LoadingScene extends Phaser.Scene {
     }
 
     createGrassTileset(this);
-    this.progress(0.2);
+    this.progress(0.92);
 
     createShadowTexture(this);
     createHeartTexture(this);
-    this.progress(0.5);
+    this.progress(0.95);
 
     Projectile.ensureTexture(this);
     Item.ensureTextures(this);
     NPC.ensureTextures(this);
-    this.progress(0.85);
+    this.progress(0.98);
 
     this.time.delayedCall(200, () => {
       this.progress(1);

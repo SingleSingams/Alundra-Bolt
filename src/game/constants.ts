@@ -98,6 +98,9 @@ export const GAME_EVENTS = {
   CRAFT: 'craft',
   CRAFT_CLOSE: 'craft-close',
   MATERIALS_CHANGE: 'materials-change',
+  /** React → Phaser: minimap panel visibility (gates the 10 Hz minimap emit). */
+  MAP_OPEN: 'map-open',
+  MAP_CLOSE: 'map-close',
 } as const;
 
 // ─── Crafting ────────────────────────────────────────────────────────────────

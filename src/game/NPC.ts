@@ -89,6 +89,10 @@ export class NPC extends Phaser.GameObjects.Container {
     body.setOffset(-10, 2);
     body.setImmovable(true);
     body.setAllowGravity(false);
+
+    // NPCs don't move: set depth once instead of every frame (each per-frame
+    // depth write marks the whole display list for a re-sort).
+    this.setDepth(this.y + 1);
   }
 
   static ensureTextures(scene: Phaser.Scene): void {
@@ -115,7 +119,7 @@ export class NPC extends Phaser.GameObjects.Container {
   }
 
   update(_delta: number): void {
-    this.setDepth(this.y + 1);
+    // static NPC — nothing per-frame; depth set once in the constructor
   }
 
   showInteractPrompt(show: boolean): void {

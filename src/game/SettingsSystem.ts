@@ -1,14 +1,20 @@
+import { QualityMode } from './Quality';
+
 export interface Settings {
   volume: number;        // 0–1
   showHints: boolean;    // keyboard controls badge
   showTouchControls: boolean;
+  /** Graphics quality: 'auto' decides from device + live FPS. */
+  quality: QualityMode;
+  /** One-time touch-controls onboarding overlay already shown? */
+  touchHintSeen: boolean;
 }
 
 const SETTINGS_KEY = 'verdant-chronicles-settings';
 
 function getDefaults(): Settings {
   const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  return { volume: 1, showHints: true, showTouchControls: touch };
+  return { volume: 1, showHints: true, showTouchControls: touch, quality: 'auto', touchHintSeen: false };
 }
 
 export const SettingsSystem = {
@@ -26,6 +32,8 @@ export const SettingsSystem = {
         showTouchControls: isTouch
           ? (p.showTouchControls ?? true)
           : (p.showTouchControls ?? false),
+        quality: p.quality ?? d.quality,
+        touchHintSeen: p.touchHintSeen ?? d.touchHintSeen,
       };
     } catch {
       return getDefaults();

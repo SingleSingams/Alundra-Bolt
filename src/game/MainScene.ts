@@ -64,6 +64,7 @@ import {
   SideQuestState,
 } from './constants';
 import { ResourceNode, ResourceKind } from './ResourceNode';
+import { Quality } from './Quality';
 import {
   getStoryStage,
   INTRO_LINES,
@@ -131,6 +132,14 @@ export class MainScene extends Phaser.Scene {
   private xp = 0;
   private level = 1;
   private minimapThrottle = 0;
+  private mapOpen = false;
+  private saveDirty = false;
+  private saveFlushTimer = 0;
+  private fpsProbeTimer = 0;
+  private fpsProbeDone = false;
+  /** Colliders created per zone load; destroyed in clearZoneContent so they
+   *  don't accumulate across zone changes. */
+  private zoneColliders: Phaser.Physics.Arcade.Collider[] = [];
   private useItemKey!: Phaser.Input.Keyboard.Key;
   private killedEnemyIds = new Set<string>();
   private exploredChunks = new Set<string>();
@@ -310,7 +319,17 @@ export class MainScene extends Phaser.Scene {
     this.game.events.on(GAME_EVENTS.CRAFT, this.handleCraft, this);
     this.game.events.on(GAME_EVENTS.CRAFT_CLOSE, () => this.interactionMgr.closeDialog(), this);
 
+    // Minimap data is only computed/emitted while the map panel is open.
+    this.game.events.on(GAME_EVENTS.MAP_OPEN, this.onMapOpen, this);
+    this.game.events.on(GAME_EVENTS.MAP_CLOSE, this.onMapClose, this);
+
+    // Flush pending saves when the tab/app goes to background (phone!).
+    const onVisibility = () => { if (document.hidden) this.flushSave(); };
+    document.addEventListener('visibilitychange', onVisibility);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.flushSave();
+      document.removeEventListener('visibilitychange', onVisibility);
       this.game.events.off(GAME_EVENTS.DIALOG_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.PLAYER_DAMAGED, this.onPlayerDamaged, this);
       this.game.events.off(GAME_EVENTS.SHIELD_BLOCK, this.onShieldBlock, this);
@@ -321,7 +340,18 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.SHOP_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.CRAFT, this.handleCraft, this);
       this.game.events.off(GAME_EVENTS.CRAFT_CLOSE, undefined, this);
+      this.game.events.off(GAME_EVENTS.MAP_OPEN, this.onMapOpen, this);
+      this.game.events.off(GAME_EVENTS.MAP_CLOSE, this.onMapClose, this);
     });
+  }
+
+  private onMapOpen(): void {
+    this.mapOpen = true;
+    this.emitMinimapUpdate(); // immediate first frame for the panel
+  }
+
+  private onMapClose(): void {
+    this.mapOpen = false;
   }
 
   // ─── Tilemap ──────────────────────────────────────────────────────────────
@@ -430,6 +460,10 @@ export class MainScene extends Phaser.Scene {
     this.treeObstacles.clear(true, true);
     this.hazardGroup.clear(true, true);
     this.secretWallGroup.clear(true, true);
+    // Per-zone colliders would otherwise accumulate forever across zone
+    // changes (each one is checked every physics step).
+    for (const c of this.zoneColliders) c.destroy();
+    this.zoneColliders.length = 0;
     this.atmosphere.clearZone();
     this.interactionMgr?.reset();
   }
@@ -447,10 +481,12 @@ export class MainScene extends Phaser.Scene {
       const enemy = new Enemy(this, px, py, spawn.axis, this.level, spawn.type ?? 'basic', hpMult, dmgMult);
       enemy.setName(id);
       this.enemies.push(enemy);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      this.physics.add.collider(enemy as any, this.obstacles);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      this.physics.add.collider(enemy as any, this.treeObstacles);
+      this.zoneColliders.push(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        this.physics.add.collider(enemy as any, this.obstacles),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        this.physics.add.collider(enemy as any, this.treeObstacles),
+      );
     }
   }
 
@@ -489,10 +525,12 @@ export class MainScene extends Phaser.Scene {
   spawnWorldItem(x: number, y: number, type: WorldItemType): Item {
     const item = new Item(this, x, y, type);
     this.items.push(item);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.physics.add.collider(item as any, this.obstacles);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.physics.add.collider(item as any, this.treeObstacles);
+    this.zoneColliders.push(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      this.physics.add.collider(item as any, this.obstacles),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      this.physics.add.collider(item as any, this.treeObstacles),
+    );
     return item;
   }
 
@@ -502,7 +540,9 @@ export class MainScene extends Phaser.Scene {
     for (const def of defs) {
       const npc = new NPC(this, def);
       this.npcs.push(npc);
-      this.physics.add.collider(this.player, npc as unknown as Phaser.GameObjects.GameObject);
+      this.zoneColliders.push(
+        this.physics.add.collider(this.player, npc as unknown as Phaser.GameObjects.GameObject),
+      );
     }
   }
 
@@ -513,21 +553,23 @@ export class MainScene extends Phaser.Scene {
     const py = ty * TILE_SIZE + TILE_SIZE / 2;
     this.boss = new Boss(this, px, py, this.ngPlus);
     this.boss.emitHp();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.physics.add.collider(this.boss as any, this.obstacles);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this.physics.add.collider(this.boss as any, this.treeObstacles);
+    this.zoneColliders.push(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      this.physics.add.collider(this.boss as any, this.obstacles),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      this.physics.add.collider(this.boss as any, this.treeObstacles),
+    );
 
-    this.physics.add.overlap(
+    this.zoneColliders.push(this.physics.add.overlap(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       this.player as any, this.boss as any,
       () => {
         if (!this.boss || this.boss.isDying()) return;
         this.player.takeDamage(2);
       }
-    );
+    ));
 
-    this.physics.add.overlap(
+    this.zoneColliders.push(this.physics.add.overlap(
       this.player.getAttackZone(),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       this.boss as any,
@@ -542,9 +584,9 @@ export class MainScene extends Phaser.Scene {
           this.juice.triggerFreezeFrame(50);
         }
       }
-    );
+    ));
 
-    this.physics.add.overlap(
+    this.zoneColliders.push(this.physics.add.overlap(
       this.projectiles as unknown as Phaser.GameObjects.GameObject[],
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       this.boss as any,
@@ -559,7 +601,7 @@ export class MainScene extends Phaser.Scene {
           this.juice.showDamageNumber(this.boss!.x, this.boss!.y - 22, this.currentProjectileDamage, false);
         }
       }
-    );
+    ));
 
     this.game.events.once('boss-phase-2', (pos: { x: number; y: number }) => {
       SoundSystem.playBossPhase2();
@@ -638,7 +680,7 @@ export class MainScene extends Phaser.Scene {
       this.physics.add.existing(zone);
       (zone.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
       this.transitionZones.push({ zone, target: transitions.east, edge: 'east' });
-      this.physics.add.overlap(this.player, zone, () => this.changeToZone('east', transitions.east!));
+      this.zoneColliders.push(this.physics.add.overlap(this.player, zone, () => this.changeToZone('east', transitions.east!)));
     }
 
     if (transitions.west) {
@@ -646,7 +688,7 @@ export class MainScene extends Phaser.Scene {
       this.physics.add.existing(zone);
       (zone.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
       this.transitionZones.push({ zone, target: transitions.west, edge: 'west' });
-      this.physics.add.overlap(this.player, zone, () => this.changeToZone('west', transitions.west!));
+      this.zoneColliders.push(this.physics.add.overlap(this.player, zone, () => this.changeToZone('west', transitions.west!)));
     }
   }
 
@@ -663,6 +705,7 @@ export class MainScene extends Phaser.Scene {
         this.isTransitioning = false;
         this.player.setFrozen(false);
         this.saveCurrentState();
+        this.flushSave(); // zone changes are checkpoint moments
         const beat = nextZone === 'boss_room' ? BOSS_INTRO : ZONE_ENTRY_BEATS[nextZone];
         if (beat && !this.seenStoryBeats.has(beat.id)) {
           this.time.delayedCall(500, () => this.showStoryBeat(beat));
@@ -930,7 +973,19 @@ export class MainScene extends Phaser.Scene {
 
   // ─── Save / Load ──────────────────────────────────────────────────────────
 
+  /**
+   * Debounced save: callers just mark the state dirty; the actual
+   * (synchronous, main-thread) localStorage write happens at most every
+   * 2.5s in update(), plus immediately at critical moments via flushSave()
+   * (zone change, game over, tab hidden, scene shutdown).
+   */
   private saveCurrentState(): void {
+    this.saveDirty = true;
+  }
+
+  private flushSave(): void {
+    if (!this.saveDirty) return;
+    this.saveDirty = false;
     SaveSystem.save({
       hp: this.player.getHp(),
       zone: this.currentZone,
@@ -1301,10 +1356,30 @@ export class MainScene extends Phaser.Scene {
     this.ambientBreathTime += delta * 0.00055;
     this.cameras.main.setFollowOffset(0, Math.sin(this.ambientBreathTime) * 1.2);
 
-    this.minimapThrottle += delta;
-    if (this.minimapThrottle >= 100) {
-      this.minimapThrottle = 0;
-      this.emitMinimapUpdate();
+    // Minimap costs allocations + a full React re-render — only while open.
+    if (this.mapOpen) {
+      this.minimapThrottle += delta;
+      if (this.minimapThrottle >= 150) {
+        this.minimapThrottle = 0;
+        this.emitMinimapUpdate();
+      }
+    }
+
+    // Debounced save flush (synchronous localStorage writes off the hot path)
+    this.saveFlushTimer += delta;
+    if (this.saveFlushTimer >= 2500) {
+      this.saveFlushTimer = 0;
+      this.flushSave();
+    }
+
+    // One-time FPS probe: after 3s warm-up, average 3s of frames; in 'auto'
+    // quality a weak device downgrades (never upgrades) the tier.
+    if (!this.fpsProbeDone) {
+      this.fpsProbeTimer += delta;
+      if (this.fpsProbeTimer >= 6000) {
+        this.fpsProbeDone = true;
+        Quality.reportAverageFps(this.game.loop.actualFps);
+      }
     }
   }
 }

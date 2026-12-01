@@ -165,3 +165,13 @@ button:focus-visible {
 .heart-bounce {
   animation: heart-bounce 240ms ease-out;
 }
+
+/* ─── Performance tier: low ──────────────────────────────────────────────────
+   Set on <body> by Quality.ts. backdrop-filter over a constantly changing
+   WebGL canvas forces the browser to re-blur every frame — on mid-range
+   phones this alone can cost a third of the frame budget. */
+body.perf-low [class*='backdrop-blur'] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: rgba(23, 21, 19, 0.92) !important;
+}

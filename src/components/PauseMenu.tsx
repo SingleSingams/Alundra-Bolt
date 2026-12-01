@@ -36,8 +36,8 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: Paus
   };
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="bg-stone-900/95 border border-stone-700/80 rounded-2xl px-8 py-7 shadow-2xl w-72 text-center">
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
+      <div className="bg-stone-900/95 border border-stone-700/80 rounded-2xl px-8 py-7 shadow-2xl w-72 text-center max-h-[92dvh] overflow-y-auto">
         <div className="w-2 h-2 rounded-full bg-amber-500 mx-auto mb-4 animate-pulse" />
         <h2 className="text-xl font-extrabold text-amber-100 tracking-widest uppercase mb-1">
           Pause
@@ -83,6 +83,26 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: Paus
               />
             </button>
           </label>
+
+          {/* Graphics quality */}
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-stone-400">Grafik</span>
+            <div className="flex gap-1">
+              {(['auto', 'high', 'low'] as const).map(q => (
+                <button
+                  key={q}
+                  onClick={() => onSettingsChange({ ...settings, quality: q })}
+                  className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                    settings.quality === q
+                      ? 'bg-amber-600 text-stone-900'
+                      : 'bg-stone-700 text-stone-300 hover:bg-stone-600'
+                  }`}
+                >
+                  {q === 'auto' ? 'Auto' : q === 'high' ? 'Schön' : 'Schnell'}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Touch controls */}
           <label className="flex items-center justify-between cursor-pointer">
