@@ -20,8 +20,8 @@
 //
 // Output rows: 0 side (3/4, faces RIGHT like knight.webp), 1 front, 2 back,
 // 3 profile (faces RIGHT).
-// Columns 0..WALK_FRAMES-1 walk cycle, last column idle. Frames 256x256,
-// feet at y=224.
+// Columns 0..WALK_FRAMES-1 walk cycle, last column idle. Frames 312x256,
+// feet at y=224, feet centred horizontally.
 //
 // Usage: node scripts/build-walk-sheet.mjs <dir with side/front/back/profile.mp4> [workdir]
 //   env FLIP_SIDE=1 / FLIP_PROFILE=1 mirror that video (when it faces left)
@@ -33,14 +33,18 @@ import path from 'path';
 const DIR = process.argv[2];
 const WORK = process.argv[3] ?? path.join(DIR, 'work');
 if (!DIR) throw new Error('usage: build-walk-sheet.mjs <dir> [workdir]');
-const FW = 256, FH = 256, BASELINE_Y = 224, IDLE_HEIGHT = 214;
+// 312px wide: the profile view (cape behind, sword in front) needs the room;
+// 13 columns x 312 = 4056px stays under the 4096px mobile texture limit.
+const FW = 312, FH = 256, BASELINE_Y = 224, IDLE_HEIGHT = 214;
 const WALK_FRAMES = 12;
 const COLS = WALK_FRAMES + 1;
+// period: search range (frames) for one full stride cycle — measured per
+// video (leg-region autocorrelation); the profile gait is about twice as fast.
 const ROWS = [
-  { name: 'side', flip: process.env.FLIP_SIDE === '1' },
-  { name: 'front', flip: false },
-  { name: 'back', flip: false },
-  { name: 'profile', flip: process.env.FLIP_PROFILE === '1' },
+  { name: 'side', flip: process.env.FLIP_SIDE === '1', period: [40, 80] },
+  { name: 'front', flip: false, period: [40, 80] },
+  { name: 'back', flip: false, period: [40, 80] },
+  { name: 'profile', flip: process.env.FLIP_PROFILE === '1', period: [28, 44] },
 ];
 const BG_MIN = 226;
 
@@ -145,7 +149,7 @@ for (const [row, spec] of ROWS.entries()) {
 
   // loop search
   let best = null;
-  for (let P = 40; P <= 80; P++) {
+  for (let P = spec.period[0]; P <= spec.period[1]; P++) {
     for (let s = 0; s + P < frames.length; s++) {
       const close = diff(thumbs[s], thumbs[s + P]);
       const half = diff(thumbs[s], thumbs[s + Math.round(P / 2)]);
@@ -191,6 +195,8 @@ for (const [row, spec] of ROWS.entries()) {
     const relY = (y1 + shiftY - anchorY) * scale; // 0 at the lowest foot
     let left = Math.round(FW / 2 + relX);
     let top = Math.round(BASELINE_Y + relY - ph);
+    // clamping would shift this frame against the others (visible jitter)
+    if (left < 0 || left + pw > FW || top < 0) console.warn(`  ${spec.name} col ${col} clipped (left=${left} w=${pw} top=${top})`);
     left = Math.max(0, Math.min(FW - pw, left));
     top = Math.max(0, Math.min(FH - ph, top));
     sheet.push({ input: buf, left: col * FW + left, top: row * FH + top });

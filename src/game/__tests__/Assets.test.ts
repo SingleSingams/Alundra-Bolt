@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { NPC_SPRITE_KEYS, DRESSING, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES } from '../constants';
+import { NPC_SPRITE_KEYS, DRESSING, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H } from '../constants';
 
 const ASSETS = path.resolve(__dirname, '../../../public/assets');
 
@@ -97,10 +97,12 @@ describe('painted character sheets', () => {
     expect([hero.width, hero.height]).toEqual([1024, 512]);
   });
 
-  it('hero walk sheet: one row per view, walk frames + idle column of 256px', async () => {
+  it('hero walk sheet: one row per view, walk frames + idle column', async () => {
     const sharp = (await import('sharp')).default;
     const m = await sharp(path.join(ASSETS, 'knight-walk.webp')).metadata();
-    expect([m.width, m.height]).toEqual([(HERO_WALK_FRAMES + 1) * 256, HERO_VIEWS.length * 256]);
+    expect([m.width, m.height]).toEqual([(HERO_WALK_FRAMES + 1) * HERO_WALK_FRAME_W, HERO_VIEWS.length * HERO_WALK_FRAME_H]);
+    // same frame height as knight.webp, so KNIGHT_SCALE and the feet origin match
+    expect(HERO_WALK_FRAME_H).toBe(256);
     // stays within the 4096px texture limit of mobile GPUs
     expect(m.width).toBeLessThanOrEqual(4096);
   });

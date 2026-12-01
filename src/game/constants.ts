@@ -127,17 +127,20 @@ export const DRESSING_KEYS = Object.keys(DRESSING);
  * Hero walk cycles (knight-walk.webp, built by scripts/build-walk-sheet.mjs
  * from AI walk videos): one row per view (3/4 side, front, back, true
  * profile), HERO_WALK_FRAMES frames per stride
- * cycle plus an idle frame in the last column. 256px frames, feet at y=224.
+ * cycle plus an idle frame in the last column. Feet at y=224, centred.
  */
 export const HERO_VIEWS = ['side', 'front', 'back', 'profile'] as const;
 export type HeroView = typeof HERO_VIEWS[number];
 export const HERO_WALK_FRAMES = 12;
+/** Walk-sheet frame size (wide enough for the profile's cape + sword). */
+export const HERO_WALK_FRAME_W = 312;
+export const HERO_WALK_FRAME_H = 256;
 /**
  * Playback speed per view at full walking speed (scaled by pace). In profile
  * the feet travel sideways on screen, so that cycle runs faster to keep foot
  * sliding low; front/back/3/4 hide the stride length and read fine slower.
  */
-export const HERO_WALK_FPS: Record<HeroView, number> = { side: 18, front: 18, back: 18, profile: 22 };
+export const HERO_WALK_FPS: Record<HeroView, number> = { side: 18, front: 18, back: 18, profile: 26 };
 
 /** Hard cap for max HP (hp_up skill): 6 hearts. */
 export const MAX_HP_CAP = 12;

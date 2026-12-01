@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS } from './constants';
+import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H } from './constants';
 import {
   createGrassTileset,
   createShadowTexture,
@@ -28,8 +28,8 @@ export class LoadingScene extends Phaser.Scene {
     });
     // Hero walk cycles: rows side/front/back, 12 stride frames + idle each.
     this.load.spritesheet('knight-walk', 'assets/knight-walk.webp', {
-      frameWidth: 256,
-      frameHeight: 256,
+      frameWidth: HERO_WALK_FRAME_W,
+      frameHeight: HERO_WALK_FRAME_H,
     });
     // Every named NPC has its own painted sprite (4×4 sheet of one pose,
     // 256px frames — motion is procedural, see NPC/Enemy/Player).
