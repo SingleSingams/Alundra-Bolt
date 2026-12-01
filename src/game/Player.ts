@@ -318,9 +318,10 @@ export class Player extends Phaser.GameObjects.Container {
     this.updateAttackZonePosition();
     this.drawSlashEffect();
 
-    // No frame animation and no ghost trail here: the sheet's attack frames
-    // sit off-centre, which made the knight appear to double for a moment.
-    // Instead: a punchy lunge towards the strike plus a squash.
+    // Real attack frames (WP3 re-anchored them bottom-centre; the old
+    // off-centre frames were what made the knight appear to double) plus a
+    // punchy lunge towards the strike and a squash.
+    if (this.scene.anims.exists('knight-attack')) this.sprite.play('knight-attack');
     const angle = Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection]);
     this.scene.tweens.killTweensOf(this.sprite);
     this.scene.tweens.killTweensOf(this);

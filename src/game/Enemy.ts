@@ -36,6 +36,7 @@ export class Enemy extends Phaser.GameObjects.Container {
   private maxHp: number;
   private contactDamage: number;
   private hitInvulnTimer = 0;
+  private spriteKey: string | null = null;
   private knockTimer = 0;
   private stunTimer = 0;
   private knockVX = 0;
@@ -91,6 +92,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       const spr = scene.add.sprite(0, 0, realSpriteKey, 0).setScale(spriteScale);
       if (scene.anims.exists(`${realSpriteKey}-idle`)) spr.play(`${realSpriteKey}-idle`);
       this.sprite = spr;
+      this.spriteKey = realSpriteKey;
     } else {
       this.sprite = scene.add.image(0, 0, fallbackKey);
     }
@@ -280,6 +282,18 @@ export class Enemy extends Phaser.GameObjects.Container {
     }
 
     this.setDepth(this.y + 1);
+    this.updateWalkAnim(body);
+  }
+
+  /** Real walk animation (frames re-anchored in WP3) + facing flip. */
+  private updateWalkAnim(body: Phaser.Physics.Arcade.Body): void {
+    if (!this.spriteKey || !(this.sprite instanceof Phaser.GameObjects.Sprite)) return;
+    if (Math.abs(body.velocity.x) > 2) this.sprite.setFlipX(body.velocity.x < 0);
+    const moving = Math.abs(body.velocity.x) > 2 || Math.abs(body.velocity.y) > 2;
+    const want = moving ? `${this.spriteKey}-walk` : `${this.spriteKey}-idle`;
+    if (this.sprite.anims?.currentAnim?.key !== want && this.scene.anims.exists(want)) {
+      this.sprite.play(want);
+    }
   }
 
   wantsShoot(player: Player): boolean {

@@ -36,6 +36,8 @@ export interface InteractionCallbacks {
   addPotions(delta: number): void;
   /** Adds gold (chest bonus etc.); the scene handles HUD + popup. */
   addGold(amount: number): void;
+  /** A song shard (Liedfragment) was picked up. */
+  collectShard(id: string): void;
   isEnhancedPotions(): boolean;
   getCurrentZone(): ZoneId;
   getGold(): number;
@@ -72,12 +74,21 @@ export class InteractionManager {
 
   private collectPickups(): void {
     for (const item of this.items) {
-      if ((item.itemType !== 'heart_pickup' && item.itemType !== 'potion_pickup') || item.isOpened()) continue;
+      if ((item.itemType !== 'heart_pickup' && item.itemType !== 'potion_pickup' && item.itemType !== 'shard') || item.isOpened()) continue;
       const dist = Phaser.Math.Distance.Between(item.x, item.y, this.player.x, this.player.y);
       if (dist >= 22) continue;
       const ix = item.x;
       const iy = item.y;
       const isPotion = item.itemType === 'potion_pickup';
+      if (item.itemType === 'shard') {
+        const shardId = item.name;
+        item.collect(() => {
+          this.cb.collectShard(shardId);
+          this.juice.spawnParticleBurst(ix, iy, 0x7dd3fc, 12, 55, 500);
+          this.juice.spawnParticleBurst(ix, iy, 0xe0f2fe, 8, 35, 400);
+        });
+        continue;
+      }
       item.collect(() => {
         if (isPotion) {
           SoundSystem.playPickup();

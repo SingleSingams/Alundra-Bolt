@@ -158,3 +158,49 @@ describe('Selins Hinweis (G2)', () => {
     expect(selin.lines.join(' ')).toMatch(/Schwert/);
   });
 });
+
+// ─── WP10: Inhalt (Dichte, Shards) ───────────────────────────────────────────
+
+describe('song shards (Liedfragmente)', () => {
+  const allShards = Object.values(WP9_CONFIGS).flatMap(c => c.shards ?? []);
+
+  it('there are exactly 6 shards in the world', () => {
+    expect(allShards.length).toBe(6);
+  });
+
+  it('shard ids are unique and follow the shard_N scheme', () => {
+    const ids = allShards.map(s => s.id);
+    expect(new Set(ids).size).toBe(6);
+    for (const id of ids) expect(id).toMatch(/^shard_[1-6]$/);
+  });
+
+  it('all shards are inside the map bounds', () => {
+    for (const sh of allShards) {
+      expect(sh.tx).toBeGreaterThan(0);
+      expect(sh.tx).toBeLessThan(WP9_MAP_W);
+      expect(sh.ty).toBeGreaterThan(0);
+      expect(sh.ty).toBeLessThan(WP9_MAP_H);
+    }
+  });
+});
+
+describe('enemy density (WP10)', () => {
+  it('combat zones carry a healthy enemy count', () => {
+    expect(WP9_CONFIGS.forest.enemySpawns.length).toBeGreaterThanOrEqual(12);
+    expect(WP9_CONFIGS.dungeon.enemySpawns.length).toBeGreaterThanOrEqual(14);
+    expect(WP9_CONFIGS.dungeon_interior.enemySpawns.length).toBeGreaterThanOrEqual(16);
+  });
+
+  it('the village stays peaceful', () => {
+    expect(WP9_CONFIGS.grasslands.enemySpawns.length).toBe(0);
+  });
+
+  it('no enemy spawns inside the spawn-safe centre', () => {
+    for (const cfg of Object.values(WP9_CONFIGS)) {
+      for (const sp of cfg.enemySpawns) {
+        const d = Math.max(Math.abs(sp.tx - 30), Math.abs(sp.ty - 30));
+        expect(d).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});

@@ -66,6 +66,8 @@ import {
   GOLD_BY_ENEMY_TYPE,
   GOLD_DROP_VARIANCE,
   GOLD_BOSS,
+  GOLD_SHARD,
+  TOTAL_SONG_SHARDS,
   ObjectiveInfo,
 } from './constants';
 import { ResourceNode, ResourceKind } from './ResourceNode';
@@ -246,6 +248,7 @@ export class MainScene extends Phaser.Scene {
         getPotions: () => this.potions,
         addPotions: (delta) => this.addPotions(delta),
         addGold: (amount) => this.addGold(amount),
+        collectShard: (id) => this.collectShard(id),
         isEnhancedPotions: () => this.enhancedPotions,
         getCurrentZone: () => this.currentZone,
         getGold: () => this.gold,
@@ -482,6 +485,16 @@ export class MainScene extends Phaser.Scene {
         spawnSecretWall(this, this.secretWallGroup, secretId, config.secretWall);
     }
     this.spawnNPCs(config.npcs);
+    // Song shards (Liedfragmente): 6 collectibles across the world.
+    for (const shard of config.shards ?? []) {
+      if (this.collectedShards.has(shard.id)) continue;
+      const item = this.spawnWorldItem(
+        shard.tx * TILE_SIZE + TILE_SIZE / 2,
+        shard.ty * TILE_SIZE + TILE_SIZE / 2,
+        'shard',
+      );
+      item.setName(shard.id);
+    }
     if (config.bossSpawn && !this.bossDefeated) this.spawnBoss(config.bossSpawn.tx, config.bossSpawn.ty);
     this.createTransitionZones(config.transitions);
 
@@ -544,8 +557,11 @@ export class MainScene extends Phaser.Scene {
 
   private spawnEnemies(spawns: ZoneConfig['enemySpawns']): void {
     for (const spawn of spawns) {
-      const id = `${this.currentZone}:${spawn.tx},${spawn.ty}`;
-      if (this.killedEnemyIds.has(id)) continue;
+      // Only dragons (mini-bosses) stay dead; generic enemies respawn on
+      // zone re-entry — the world never runs out of things to fight.
+      const persistent = spawn.type === 'dragon' || spawn.type === 'dragon-red';
+      const id = persistent ? `${this.currentZone}:${spawn.tx},${spawn.ty}` : '';
+      if (persistent && this.killedEnemyIds.has(id)) continue;
       const px = spawn.tx * TILE_SIZE + TILE_SIZE / 2;
       const py = spawn.ty * TILE_SIZE + TILE_SIZE / 2;
       const hpMult = Math.pow(NG_PLUS_HP_MULT, this.ngPlus);
@@ -1323,6 +1339,20 @@ export class MainScene extends Phaser.Scene {
         }
         break;
     }
+    this.saveCurrentState();
+  }
+
+  /** Song shard pickup: a note of Mira's song, a little gold, a memory (WP11). */
+  private collectShard(id: string): void {
+    if (!id || this.collectedShards.has(id)) return;
+    this.collectedShards.add(id);
+    SoundSystem.playMirasSong('lullaby');
+    this.addGold(GOLD_SHARD, false);
+    HapticSystem.levelUp();
+    this.game.events.emit(
+      GAME_EVENTS.QUEST_COMPLETE,
+      `Liedfragment gefunden (${this.collectedShards.size}/${TOTAL_SONG_SHARDS})`,
+    );
     this.saveCurrentState();
   }
 

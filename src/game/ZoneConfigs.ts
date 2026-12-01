@@ -15,6 +15,8 @@ export interface ZoneConfig {
   transitions: Partial<Record<EdgeDirection, ZoneId>>;
   bossSpawn?: { tx: number; ty: number };
   secretWall?: { tx: number; ty: number; reward: InventoryItem };
+  /** Collectible song shards (Liedfragmente) in this zone. */
+  shards?: Array<{ id: string; tx: number; ty: number }>;
 }
 
 const cx = WORLD_WIDTH / 2;
@@ -109,6 +111,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     ],
     transitions: { east: 'forest' },
     secretWall: { tx: 8, ty: 38, reward: 'sword_upgrade' },
+    shards: [{ id: 'shard_1', tx: 46, ty: 48 }],
   },
   forest: {
     numTrees: 90,
@@ -120,6 +123,14 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       { tx: 42, ty: 42, axis: 'y' },
       { tx: 30, ty: 14, axis: 'x', type: 'ranger' },
       { tx: 18, ty: 32, axis: 'y', type: 'ranger' },
+      { tx: 10, ty: 16, axis: 'x' },
+      { tx: 50, ty: 20, axis: 'y', type: 'ranger' },
+      { tx: 14, ty: 44, axis: 'x' },
+      { tx: 46, ty: 38, axis: 'y' },
+      { tx: 26, ty: 24, axis: 'x', type: 'speedrunner' },
+      { tx: 36, ty: 46, axis: 'x' },
+      { tx: 24, ty: 36, axis: 'y' },
+      { tx: 40, ty: 12, axis: 'x' },
     ],
     heartSpawns: [
       { tx: 30, ty: 30 },
@@ -182,6 +193,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     ],
     transitions: { west: 'grasslands', east: 'dungeon' },
     secretWall: { tx: 52, ty: 22, reward: 'potion' },
+    shards: [{ id: 'shard_2', tx: 10, ty: 10 }, { id: 'shard_3', tx: 50, ty: 46 }],
   },
   dungeon: {
     numTrees: 4,
@@ -191,9 +203,18 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       { tx: 42, ty: 20, axis: 'y' },
       { tx: 18, ty: 40, axis: 'y', type: 'shielder' },
       { tx: 42, ty: 40, axis: 'x', type: 'shielder' },
-      { tx: 30, ty: 30, axis: 'x' },
+      { tx: 30, ty: 33, axis: 'x' },
       { tx: 30, ty: 16, axis: 'y', type: 'ranger' },
-      { tx: 14, ty: 30, axis: 'x' },
+      { tx: 14, ty: 33, axis: 'x' },
+      { tx: 12, ty: 16, axis: 'y', type: 'speedrunner' },
+      { tx: 48, ty: 16, axis: 'x' },
+      { tx: 12, ty: 44, axis: 'x', type: 'shielder' },
+      { tx: 48, ty: 44, axis: 'y' },
+      { tx: 22, ty: 12, axis: 'x', type: 'ranger' },
+      { tx: 38, ty: 48, axis: 'y', type: 'speedrunner' },
+      { tx: 20, ty: 48, axis: 'x' },
+      { tx: 40, ty: 20, axis: 'y' },
+      { tx: 26, ty: 40, axis: 'x', type: 'shielder' },
     ],
     heartSpawns: [{ tx: 30, ty: 46 }],
     hazardSpawns: [
@@ -232,6 +253,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     ],
     transitions: { west: 'forest', east: 'dungeon_interior' },
     secretWall: { tx: 8, ty: 22, reward: 'shield_fragment' },
+    shards: [{ id: 'shard_4', tx: 48, ty: 10 }],
   },
   dungeon_interior: {
     numTrees: 0,
@@ -242,11 +264,19 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       { tx: 12, ty: 48, axis: 'y' },
       { tx: 48, ty: 48, axis: 'x' },
       { tx: 30, ty: 18, axis: 'x', type: 'shielder' },
-      { tx: 18, ty: 30, axis: 'y', type: 'ranger' },
-      { tx: 42, ty: 30, axis: 'x', type: 'ranger' },
+      { tx: 18, ty: 33, axis: 'y', type: 'ranger' },
+      { tx: 42, ty: 33, axis: 'x', type: 'ranger' },
       { tx: 30, ty: 42, axis: 'y', type: 'speedrunner' },
-      { tx: 10, ty: 30, axis: 'y', type: 'dragon' },
-      { tx: 50, ty: 30, axis: 'y', type: 'dragon' },
+      { tx: 10, ty: 27, axis: 'y', type: 'dragon' },
+      { tx: 50, ty: 27, axis: 'y', type: 'dragon' },
+      { tx: 20, ty: 20, axis: 'x' },
+      { tx: 40, ty: 40, axis: 'y', type: 'shielder' },
+      { tx: 20, ty: 40, axis: 'x', type: 'ranger' },
+      { tx: 40, ty: 20, axis: 'y', type: 'speedrunner' },
+      { tx: 14, ty: 24, axis: 'y' },
+      { tx: 46, ty: 36, axis: 'x' },
+      { tx: 24, ty: 14, axis: 'y', type: 'ranger' },
+      { tx: 36, ty: 46, axis: 'x', type: 'shielder' },
     ],
     heartSpawns: [{ tx: 30, ty: 30 }],
     hazardSpawns: [
@@ -286,6 +316,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     ],
     transitions: { west: 'dungeon', east: 'boss_room' },
     secretWall: { tx: 52, ty: 42, reward: 'projectile_upgrade' },
+    shards: [{ id: 'shard_5', tx: 12, ty: 46 }],
   },
   boss_room: {
     numTrees: 0,
@@ -308,5 +339,6 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     npcs: [],
     bossSpawn: { tx: 30, ty: 30 },
     transitions: { west: 'dungeon_interior' },
+    shards: [{ id: 'shard_6', tx: 30, ty: 44 }],
   },
 };

@@ -205,7 +205,12 @@ export const RESOURCE_NODE_COUNTS: Record<ZoneId, Partial<Record<Exclude<Materia
   boss_room:        {},
 };
 
-export const RESOURCE_RESPAWN_MS = 35000;
+export const RESOURCE_RESPAWN_MS = 15000;
+/** Each node yields 2-3 harvests before depleting (less grind). */
+export const RESOURCE_NODE_CHARGES_MIN = 2;
+export const RESOURCE_NODE_CHARGES_MAX = 3;
+/** Total collectible song shards (Liedfragmente). */
+export const TOTAL_SONG_SHARDS = 6;
 export const RESOURCE_INTERACT_RADIUS = 40;
 /** Chance that a defeated enemy leaves behind magical essence. */
 export const ESSENCE_DROP_CHANCE = 0.35;

@@ -78,7 +78,8 @@ export class LoadingScene extends Phaser.Scene {
   create(): void {
     this.progress(0.9);
 
-    // Knight — walk uses only frame 0 to prevent off-centre frame artefacts
+    // Knight — the WP3 asset pipeline re-anchored every frame bottom-centre,
+    // so the real walk frames are usable now (they used to sit off-centre).
     this.anims.create({
       key: 'knight-idle',
       frames: [{ key: 'knight', frame: 0 }],
@@ -87,8 +88,8 @@ export class LoadingScene extends Phaser.Scene {
     });
     this.anims.create({
       key: 'knight-walk',
-      frames: [{ key: 'knight', frame: 0 }],
-      frameRate: 4,
+      frames: this.anims.generateFrameNumbers('knight', { start: 0, end: 3 }),
+      frameRate: 8,
       repeat: -1,
     });
     this.anims.create({
@@ -118,10 +119,16 @@ export class LoadingScene extends Phaser.Scene {
       repeat: -1,
     });
 
-    // Enemy sprites — static frame 0
+    // Enemy sprites — idle frame 0 + a real walk cycle (frames 0-3, re-anchored)
     for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-dark-dragon', 'enemy-red-dragon']) {
       if (this.textures.exists(key)) {
         this.anims.create({ key: `${key}-idle`, frames: [{ key, frame: 0 }], frameRate: 1, repeat: -1 });
+        this.anims.create({
+          key: `${key}-walk`,
+          frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }),
+          frameRate: 8,
+          repeat: -1,
+        });
       }
     }
 

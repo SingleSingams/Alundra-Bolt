@@ -11,7 +11,9 @@ const BAR_W = 46;
 const BAR_H = 5;
 
 export class Boss extends Phaser.GameObjects.Container {
-  private sprite: Phaser.GameObjects.Image;
+  private sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+  /** True when the real dark-dragon art sheet drives the boss. */
+  private usesRealArt = false;
   private shadow: Phaser.GameObjects.Image;
   private hpBar: Phaser.GameObjects.Graphics;
   private nameLabel: Phaser.GameObjects.Text;
@@ -37,8 +39,19 @@ export class Boss extends Phaser.GameObjects.Container {
 
     this.ensureTextures(scene);
 
-    this.shadow = scene.add.image(0, 18, 'shadow').setAlpha(0.65).setScale(0.85, 0.6);
-    this.sprite = scene.add.image(0, 0, 'boss');
+    // The Void Tyrant deserves real art: the dark-dragon sheet at ~2.2x the
+    // regular dragon size replaces the old 40px placeholder square.
+    if (scene.textures.exists('enemy-dark-dragon')) {
+      this.usesRealArt = true;
+      this.shadow = scene.add.image(0, 30, 'shadow').setAlpha(0.7).setScale(1.5, 0.9);
+      const spr = scene.add.sprite(0, 0, 'enemy-dark-dragon', 0).setScale(0.32);
+      if (scene.anims.exists('enemy-dark-dragon-walk')) spr.play('enemy-dark-dragon-walk');
+      spr.setTint(0xb91c1c); // phase-1 ember glow sets him apart from normal dragons
+      this.sprite = spr;
+    } else {
+      this.shadow = scene.add.image(0, 18, 'shadow').setAlpha(0.65).setScale(0.85, 0.6);
+      this.sprite = scene.add.image(0, 0, 'boss');
+    }
     this.hpBar = scene.add.graphics();
     this.nameLabel = scene.add.text(0, -43, 'VOID TYRANT', {
       fontFamily: 'ui-monospace, monospace',
@@ -55,8 +68,14 @@ export class Boss extends Phaser.GameObjects.Container {
     scene.physics.add.existing(this);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(32, 26);
-    body.setOffset(-16, 2);
+    if (this.usesRealArt) {
+      body.setSize(44, 34);
+      body.setOffset(-22, 2);
+      this.nameLabel.setY(-56);
+    } else {
+      body.setSize(32, 26);
+      body.setOffset(-16, 2);
+    }
     body.setCollideWorldBounds(true);
 
     this.ngPlus = ngPlus;
@@ -201,7 +220,7 @@ export class Boss extends Phaser.GameObjects.Container {
       // Flash purple on appearance
       this.sprite.setTint(0xff00ff);
       this.scene.time.delayedCall(120, () => {
-        if (this.active && !this.dying) this.sprite.clearTint();
+        if (this.active && !this.dying) this.applyPhaseTint();
       });
       this.isTeleporting = false;
       this.shootCooldown = 0; // fire immediately after teleport
@@ -239,7 +258,9 @@ export class Boss extends Phaser.GameObjects.Container {
       .setTintMode?.(1);
     this.scene.time.delayedCall(BOSS_FLASH_MS, () => {
       if (!this.active || this.dying) return;
-      this.sprite.clearTint();
+      (this.sprite as Phaser.GameObjects.Image & { setTintMode?: (m: number) => void })
+        .setTintMode?.(0);
+      this.applyPhaseTint();
     });
 
     if (!this.phaseTriggered && this.hp <= Math.floor(BOSS_MAX_HP * 0.4)) {
@@ -262,7 +283,8 @@ export class Boss extends Phaser.GameObjects.Container {
   private enterPhase2(): void {
     this.phase = 2;
     this.speed = BOSS_SPEED_P2;
-    this.sprite.setTexture('boss-p2');
+    if (this.usesRealArt) this.sprite.setTint(0xd946ef);
+    else this.sprite.setTexture('boss-p2');
     this.nameLabel.setColor('#e879f9');
     this.drawHpBar();
     this.teleportTimer = this.teleportInterval;
@@ -278,6 +300,14 @@ export class Boss extends Phaser.GameObjects.Container {
       x: this.x, y: this.y,
       line: BOSS_PHASE3_LINE,
     });
+  }
+
+  /** Restores the tint belonging to the current phase (real-art boss only). */
+  private applyPhaseTint(): void {
+    if (!this.usesRealArt) { this.sprite.clearTint(); return; }
+    if (this.phase >= 3) this.sprite.setTint(0x3b0764);
+    else if (this.phase === 2) this.sprite.setTint(0xd946ef);
+    else this.sprite.setTint(0xb91c1c);
   }
 
   canBeHit(): boolean {

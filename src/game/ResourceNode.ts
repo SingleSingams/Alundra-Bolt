@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { MaterialId, RESOURCE_RESPAWN_MS } from './constants';
+import { MaterialId, RESOURCE_RESPAWN_MS, RESOURCE_NODE_CHARGES_MIN, RESOURCE_NODE_CHARGES_MAX } from './constants';
 
 export type ResourceKind = Exclude<MaterialId, 'essence'>;
 
@@ -22,6 +22,8 @@ export class ResourceNode extends Phaser.GameObjects.Container {
   private sparkle: Phaser.GameObjects.Image | null = null;
   private depleted = false;
   private promptVisible = false;
+  /** Harvests left before the node depletes (2-3, refilled on respawn). */
+  private charges = Phaser.Math.Between(RESOURCE_NODE_CHARGES_MIN, RESOURCE_NODE_CHARGES_MAX);
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: ResourceKind) {
     super(scene, x, y);
@@ -85,28 +87,35 @@ export class ResourceNode extends Phaser.GameObjects.Container {
   /** Harvest the node. Returns true if it yielded (was not depleted). */
   gather(): boolean {
     if (this.depleted) return false;
-    this.depleted = true;
-    this.showInteractPrompt(false);
-    this.sparkle?.setVisible(false);
+    this.charges--;
 
+    const baseScaleX = this.sprite.scaleX;
+    const baseScaleY = this.sprite.scaleY;
     this.scene.tweens.add({
       targets: this.sprite,
-      scaleX: this.sprite.scaleX * 1.15,
-      scaleY: this.sprite.scaleY * 0.8,
+      scaleX: baseScaleX * 1.15,
+      scaleY: baseScaleY * 0.8,
       duration: 90,
       yoyo: true,
       ease: 'Sine.easeOut',
       onComplete: () => {
-        this.sprite.setAlpha(0.35);
+        this.sprite.setScale(baseScaleX, baseScaleY);
+        if (this.depleted) this.sprite.setAlpha(0.35);
       },
     });
 
-    this.scene.time.delayedCall(RESOURCE_RESPAWN_MS, () => {
-      if (!this.active) return;
-      this.depleted = false;
-      this.sprite.setAlpha(1);
-      this.sparkle?.setVisible(true);
-    });
+    if (this.charges <= 0) {
+      this.depleted = true;
+      this.showInteractPrompt(false);
+      this.sparkle?.setVisible(false);
+      this.scene.time.delayedCall(RESOURCE_RESPAWN_MS, () => {
+        if (!this.active) return;
+        this.depleted = false;
+        this.charges = Phaser.Math.Between(RESOURCE_NODE_CHARGES_MIN, RESOURCE_NODE_CHARGES_MAX);
+        this.sprite.setAlpha(1);
+        this.sparkle?.setVisible(true);
+      });
+    }
     return true;
   }
 }

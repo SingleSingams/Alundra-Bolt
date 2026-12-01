@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { InventoryItem, ZoneId, ZONE_LOOT_TABLE, rollLoot } from './constants';
 
-export type WorldItemType = 'chest' | 'heart_pickup' | 'potion_pickup';
+export type WorldItemType = 'chest' | 'heart_pickup' | 'potion_pickup' | 'shard';
 
 export class Item extends Phaser.GameObjects.Container {
   public readonly itemType: WorldItemType;
@@ -20,8 +20,21 @@ export class Item extends Phaser.GameObjects.Container {
 
     this.shadow = scene.add.image(0, 10, 'shadow').setAlpha(0.5).setScale(0.4, 0.3);
 
-    const textureKey = type === 'chest' ? 'chest-closed' : type === 'potion_pickup' ? 'potion-pickup' : 'heart-pickup';
+    const textureKey = type === 'chest' ? 'chest-closed'
+      : type === 'potion_pickup' ? 'potion-pickup'
+      : type === 'shard' ? 'shard-pickup'
+      : 'heart-pickup';
     this.sprite = scene.add.image(0, 0, textureKey);
+    if (type === 'shard') {
+      // Song shards shimmer — they must read as "special" from a distance.
+      this.sprite.setBlendMode(Phaser.BlendModes.ADD);
+      scene.tweens.add({
+        targets: this.sprite,
+        alpha: { from: 0.75, to: 1 },
+        scale: { from: 0.95, to: 1.12 },
+        yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut',
+      });
+    }
 
     this.promptGfx = scene.add.graphics();
 
@@ -106,6 +119,24 @@ export class Item extends Phaser.GameObjects.Container {
       gfx.fillStyle(0xfecaca, 1);
       gfx.fillEllipse(6, 6, 3, 2);
       gfx.generateTexture('heart-pickup', 20, 20);
+      gfx.destroy();
+    }
+
+    if (!scene.textures.exists('shard-pickup')) {
+      const gfx = scene.add.graphics();
+      // A glowing crystal shard with a music-note gleam
+      gfx.fillStyle(0x7dd3fc, 0.35);
+      gfx.fillCircle(11, 11, 10);
+      gfx.fillStyle(0x38bdf8, 1);
+      gfx.fillTriangle(11, 1, 5, 14, 17, 14);
+      gfx.fillTriangle(5, 14, 17, 14, 11, 21);
+      gfx.fillStyle(0xe0f2fe, 0.9);
+      gfx.fillTriangle(11, 3, 8, 12, 11, 12);
+      // Tiny note
+      gfx.fillStyle(0xffffff, 1);
+      gfx.fillCircle(9, 14, 1.6);
+      gfx.fillRect(10.2, 7, 1.2, 7);
+      gfx.generateTexture('shard-pickup', 22, 22);
       gfx.destroy();
     }
 
