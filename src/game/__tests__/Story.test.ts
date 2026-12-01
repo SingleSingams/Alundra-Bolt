@@ -106,3 +106,70 @@ describe('narrative coherence', () => {
     expect(GAME_OVER_FLAVOR.length).toBeGreaterThan(0);
   });
 });
+
+// ─── WP11: Story-Ausbau ──────────────────────────────────────────────────────
+
+import {
+  ARTHOS_TRACES,
+  SHARD_MEMORIES,
+  ALL_SHARDS_BEAT,
+  EPILOGUE_SHARD_BONUS,
+  STORY_NPC_LINES as WP11_NPC_LINES,
+} from '../StoryScript';
+import { ZONE_CONFIGS as WP11_CONFIGS } from '../ZoneConfigs';
+import { MAP_WIDTH as WP11_W, MAP_HEIGHT as WP11_H, TOTAL_SONG_SHARDS } from '../constants';
+
+describe('Arthos traces (proximity beats)', () => {
+  it('there are 3-5 traces with unique ids', () => {
+    expect(ARTHOS_TRACES.length).toBeGreaterThanOrEqual(3);
+    expect(ARTHOS_TRACES.length).toBeLessThanOrEqual(5);
+    expect(new Set(ARTHOS_TRACES.map(t => t.id)).size).toBe(ARTHOS_TRACES.length);
+  });
+
+  it('every trace sits in a valid zone and inside the map', () => {
+    for (const t of ARTHOS_TRACES) {
+      expect(WP11_CONFIGS[t.zone]).toBeDefined();
+      expect(t.tx).toBeGreaterThan(0);
+      expect(t.tx).toBeLessThan(WP11_W);
+      expect(t.ty).toBeGreaterThan(0);
+      expect(t.ty).toBeLessThan(WP11_H);
+      expect(t.radiusTiles).toBeGreaterThan(0);
+      expect(t.lines.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('trace ids do not collide with other story beat ids', () => {
+    const beatIds = new Set(['enter_forest', 'enter_dungeon', 'enter_interior', 'shield_revelation', 'boss_intro', 'arthos_farewell', ALL_SHARDS_BEAT.id]);
+    for (const t of ARTHOS_TRACES) expect(beatIds.has(t.id)).toBe(false);
+  });
+
+  it('the Mira checkpoint beat exists in the dungeon interior', () => {
+    const mira = ARTHOS_TRACES.find(t => t.id === 'mira_checkpoint');
+    expect(mira).toBeDefined();
+    expect(mira!.zone).toBe('dungeon_interior');
+  });
+});
+
+describe('shard memories (SHARD_MEMORIES)', () => {
+  it('every shard in the world has a memory text', () => {
+    const shardIds = Object.values(WP11_CONFIGS).flatMap(c => c.shards ?? []).map(s => s.id);
+    expect(shardIds.length).toBe(TOTAL_SONG_SHARDS);
+    for (const id of shardIds) {
+      expect(SHARD_MEMORIES[id], `memory for ${id}`).toBeDefined();
+      expect(SHARD_MEMORIES[id].lines.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('the all-shards beat and bonus epilogue exist', () => {
+    expect(ALL_SHARDS_BEAT.lines.length).toBeGreaterThan(0);
+    expect(EPILOGUE_SHARD_BONUS.length).toBeGreaterThan(20);
+  });
+});
+
+describe('done-stage NPC lines (WP11)', () => {
+  it('mira, guard, magnus and lina all have done-stage dialog', () => {
+    for (const id of ['mira', 'guard', 'magnus', 'lina']) {
+      expect(WP11_NPC_LINES[id]?.done?.length ?? 0, `${id} done lines`).toBeGreaterThan(0);
+    }
+  });
+});

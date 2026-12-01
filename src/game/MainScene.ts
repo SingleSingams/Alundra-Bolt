@@ -83,6 +83,10 @@ import {
   StoryBeat,
   SIDE_QUESTS,
   SideQuestKind,
+  ARTHOS_TRACES,
+  ArthosTrace,
+  SHARD_MEMORIES,
+  ALL_SHARDS_BEAT,
 } from './StoryScript';
 import { SaveSystem } from './SaveSystem';
 import { Boss } from './Boss';
@@ -148,6 +152,8 @@ export class MainScene extends Phaser.Scene {
   private minimapThrottle = 0;
   private objectiveTimer = 0;
   private sparkleTimer = 0;
+  /** Unseen Arthos traces in the current zone (proximity story beats). */
+  private activeTraces: Array<{ trace: ArthosTrace; glint: Phaser.GameObjects.Image | null }> = [];
   private mapOpen = false;
   private saveDirty = false;
   private saveFlushTimer = 0;
@@ -485,6 +491,30 @@ export class MainScene extends Phaser.Scene {
         spawnSecretWall(this, this.secretWallGroup, secretId, config.secretWall);
     }
     this.spawnNPCs(config.npcs);
+
+    // Arthos' traces: unseen proximity story beats in this zone get a soft
+    // glint so wandering players notice something is there.
+    this.activeTraces = ARTHOS_TRACES
+      .filter(t => t.zone === zone && !this.seenStoryBeats.has(t.id))
+      .map(trace => {
+        let glint: Phaser.GameObjects.Image | null = null;
+        if (this.textures.exists('particle-soft')) {
+          glint = this.add.image(
+            trace.tx * TILE_SIZE + TILE_SIZE / 2,
+            trace.ty * TILE_SIZE + TILE_SIZE / 2,
+            'particle-soft',
+          ).setTint(0xbfdbfe).setBlendMode(Phaser.BlendModes.ADD).setScale(1.1).setDepth(2);
+          this.tweens.add({
+            targets: glint,
+            alpha: { from: 0.25, to: 0.8 },
+            scale: { from: 0.8, to: 1.3 },
+            yoyo: true, repeat: -1, duration: 1100, ease: 'Sine.easeInOut',
+          });
+          this.decorGroup.add(glint);
+        }
+        return { trace, glint };
+      });
+
     // Song shards (Liedfragmente): 6 collectibles across the world.
     for (const shard of config.shards ?? []) {
       if (this.collectedShards.has(shard.id)) continue;
@@ -1353,6 +1383,24 @@ export class MainScene extends Phaser.Scene {
       GAME_EVENTS.QUEST_COMPLETE,
       `Liedfragment gefunden (${this.collectedShards.size}/${TOTAL_SONG_SHARDS})`,
     );
+    // Each shard returns one of Arthos' memories (WP11).
+    const memory = SHARD_MEMORIES[id];
+    if (memory) {
+      this.time.delayedCall(650, () => {
+        this.showStoryBeat({ id: `memory_${id}`, npcName: memory.npcName, lines: memory.lines });
+        // All six: the whole song — full heal, once, after the memory closes.
+        if (this.collectedShards.size >= TOTAL_SONG_SHARDS && !this.seenStoryBeats.has(ALL_SHARDS_BEAT.id)) {
+          this.game.events.once(GAME_EVENTS.DIALOG_CLOSE, () => {
+            this.time.delayedCall(500, () => {
+              if (this.showStoryBeat(ALL_SHARDS_BEAT)) {
+                this.player.setHp(this.player.getMaxHp());
+                SoundSystem.playHeal();
+              }
+            });
+          });
+        }
+      });
+    }
     this.saveCurrentState();
   }
 
@@ -1658,6 +1706,18 @@ export class MainScene extends Phaser.Scene {
     if (this.objectiveTimer >= 500) {
       this.objectiveTimer = 0;
       this.game.events.emit(GAME_EVENTS.OBJECTIVE_UPDATE, this.computeObjective());
+    }
+
+    // Arthos traces: walking close triggers Kael's inner voice (one-time).
+    for (let i = this.activeTraces.length - 1; i >= 0; i--) {
+      const { trace, glint } = this.activeTraces[i];
+      const tx = trace.tx * TILE_SIZE + TILE_SIZE / 2;
+      const ty = trace.ty * TILE_SIZE + TILE_SIZE / 2;
+      if (Phaser.Math.Distance.Between(tx, ty, this.player.x, this.player.y) <= trace.radiusTiles * TILE_SIZE) {
+        this.activeTraces.splice(i, 1);
+        glint?.destroy();
+        this.showStoryBeat({ id: trace.id, npcName: trace.npcName, lines: trace.lines });
+      }
     }
 
     // Secret walls sparkle when the player is close — a findable secret.

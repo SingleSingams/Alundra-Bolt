@@ -1,5 +1,6 @@
 import { SaveSystem } from '../game/SaveSystem';
-import { EPILOGUE, EPILOGUE_TITLE, EPILOGUE_NG_PLUS_HINT } from '../game/StoryScript';
+import { EPILOGUE, EPILOGUE_TITLE, EPILOGUE_NG_PLUS_HINT, EPILOGUE_SHARD_BONUS } from '../game/StoryScript';
+import { TOTAL_SONG_SHARDS } from '../game/constants';
 
 interface Props {
   isOpen: boolean;
@@ -77,6 +78,11 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
               {paragraph}
             </p>
           ))}
+          {(SaveSystem.load()?.collectedShards.length ?? 0) >= TOTAL_SONG_SHARDS && (
+            <p className="text-sky-300 text-sm leading-relaxed border-t border-sky-800/40 pt-3">
+              ♪ {EPILOGUE_SHARD_BONUS}
+            </p>
+          )}
         </div>
 
         {/* Stats */}

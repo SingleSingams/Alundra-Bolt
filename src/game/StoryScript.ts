@@ -121,12 +121,22 @@ export const STORY_NPC_LINES: Record<string, Partial<Record<StoryStage, string[]
       '(Er atmet tief durch.) Keine Witze heute, Kael.',
       'Bring ihn heim. Egal in welcher Form.',
     ],
+    done: [
+      'Ich habe heute Nacht zum ersten Mal seit Jahren durchgeschlafen. Auf meinem Posten, zugegeben. Aber durchgeschlafen.',
+      'Weißt du, was das Verrückteste ist? Hundert Jahre lang hatten wir zwei Wächter. Jetzt ist nur noch einer übrig — und der hält Wache für euch BEIDE.',
+      '(Er salutiert. Zum ersten Mal völlig ernst.)',
+    ],
   },
   magnus: {
     act3: [
       'Mein Großvater hat Arthos noch gekannt. Er sagte immer: „Der Junge hat zu viel versprochen — und alles gehalten."',
       'Das Bier steht kalt, Kael. Zwei Krüge.',
       'Einer davon war schon immer für ihn reserviert. Hundert Jahre lang. Frag nicht, wie oft ich ihn nachgeschenkt habe.',
+    ],
+    done: [
+      'Ich habe seinen Krug geleert, Kael. Zum ersten Mal. Auf ihn.',
+      'Und dann habe ich einen neuen eingeschenkt und an seinen Platz gestellt. Manche Reservierungen laufen nie ab.',
+      'Deiner geht aufs Haus. Heute. Nur heute. Gewöhn dich nicht dran.',
     ],
   },
   lina: {
@@ -135,8 +145,142 @@ export const STORY_NPC_LINES: Record<string, Partial<Record<StoryStage, string[]
       'Die alte Frau hat geweint, als sie es mir beigebracht hat. Sie dachte, ich merke es nicht. Ich merke alles.',
       'Sing es ihm vor, wenn du ihn triffst. Dem traurigen Schatten. Vielleicht erinnert er sich dann an den Rest.',
     ],
+    done: [
+      'Das Lied klingt anders, seit du zurück bist. Heller. Als wäre es nicht mehr müde.',
+      'Die alte Frau sagt, ich darf es jetzt laut singen. Vorher immer nur leise. Ich hab nie gefragt, warum.',
+      '(Sie singt. Laut und schief und glücklich.)',
+    ],
   },
 };
+
+// ─── Arthos' traces (proximity beats — Kael's inner voice) ───────────────────
+// Small one-time finds in the world that foreshadow who the Tyrant really is.
+// Triggered by walking close; remembered in SaveData.seenStoryBeats.
+
+export interface ArthosTrace {
+  id: string;
+  zone: ZoneId;
+  tx: number;
+  ty: number;
+  /** Trigger radius in tiles. */
+  radiusTiles: number;
+  npcName: string;
+  lines: string[];
+}
+
+export const ARTHOS_TRACES: ArthosTrace[] = [
+  {
+    id: 'trace_crest',
+    zone: 'forest',
+    tx: 22, ty: 24,
+    radiusTiles: 2.5,
+    npcName: 'Kael (bei sich)',
+    lines: [
+      '(In die alte Eiche ist ein Wappen geritzt — das Wappen von Aelindra. Darunter zwei Buchstaben: „A. + M.")',
+      'Das Wappen ist hundert Jahre alt, mindestens. Wer schnitzt sein Dorf in einen Baum, kurz bevor er in die Dunkelheit zieht?',
+      'Jemand, der sich erinnern wollte, wie Zuhause aussieht.',
+    ],
+  },
+  {
+    id: 'trace_campfire',
+    zone: 'dungeon',
+    tx: 36, ty: 24,
+    radiusTiles: 2.5,
+    npcName: 'Kael (bei sich)',
+    lines: [
+      '(Ein uraltes Lagerfeuer, sorgfältig mit Steinen eingefasst. Daneben, ordentlich aufgereiht: ein verrosteter Becher, ein Löffel, ein Wetzstein.)',
+      'Wer auch immer hier lagerte, hat sein Lager gepflegt wie eine Erinnerung. Mitten im Verlies. Allein.',
+      'Der Becher steht so, als käme sein Besitzer gleich zurück. Seit hundert Jahren.',
+    ],
+  },
+  {
+    id: 'trace_sword',
+    zone: 'dungeon_interior',
+    tx: 26, ty: 36,
+    radiusTiles: 2.5,
+    npcName: 'Kael (bei sich)',
+    lines: [
+      '(Ein zerbrochenes Schwert steckt im Boden — mit der Klinge nach unten, wie ein Grabmal. Der Griff ist blank. Jemand fasst ihn noch an.)',
+      'Ritter begraben ihre Schwerter, wenn der Kampf vorbei ist. Dieses hier wurde begraben... und trotzdem besucht.',
+      'Was, wenn das Monster da unten noch weiß, dass es einmal ein Ritter war?',
+    ],
+  },
+  {
+    id: 'mira_checkpoint',
+    zone: 'dungeon_interior',
+    tx: 8, ty: 30,
+    radiusTiles: 3,
+    npcName: 'Miras Lied (fern)',
+    lines: [
+      '(Ganz leise, durch den Stein: eine Melodie. Linas Lied. Miras Lied. Hier unten?)',
+      '(Es klingt dünner als im Dorf. Müder. Als würde das Lied selbst vergessen, wie es weitergeht.)',
+      'Kael begreift: Das Siegel ist das Lied. Und es verklingt.',
+    ],
+  },
+];
+
+// ─── Song shard memories (Liedfragmente) ─────────────────────────────────────
+// Each collected shard returns one of Arthos' memories to the world.
+
+export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }> = {
+  shard_1: {
+    npcName: 'Erinnerung — Arthos',
+    lines: [
+      '(Die Scherbe singt eine einzelne Note. Ein Bild: zwei Kinder auf einem Zaun, Beine baumelnd, Sommerlicht.)',
+      '„Wenn ich groß bin, beschütze ich das ganze Dorf." — „Du kannst ja nicht mal auf den Zaun klettern, Arthos."',
+    ],
+  },
+  shard_2: {
+    npcName: 'Erinnerung — Arthos',
+    lines: [
+      '(Die Scherbe klingt nach Regen. Ein Junge übt im Wald mit einem Holzschwert, bis die Hände bluten.)',
+      '„Nochmal. Helden geben nicht auf, Mira. Das ist die ganze Regel. Mehr ist es nicht."',
+    ],
+  },
+  shard_3: {
+    npcName: 'Erinnerung — Arthos',
+    lines: [
+      '(Lachen in der Scherbe. Eine Taverne, jünger und heller: Magnus\' Urgroßvater schenkt aus, ein junger Mann falsch-schreibt seinen Namen in einen Tisch.)',
+      '„A-R-T-O-S. — Du hast das H vergessen. — Das H weiß, was es getan hat."',
+    ],
+  },
+  shard_4: {
+    npcName: 'Erinnerung — Arthos',
+    lines: [
+      '(Die Note wird dunkler. Ein Abschied am Dorfrand, im Morgengrauen, damit niemand weint.)',
+      '„Sag ihnen nicht, dass ich weg bin, bis ich weit genug bin. Und Mira... sing es trotzdem. Jeden Abend. Ich höre es bestimmt."',
+    ],
+  },
+  shard_5: {
+    npcName: 'Erinnerung — Arthos',
+    lines: [
+      '(Die Scherbe zittert. Das Siegel, frisch geschlossen. Ein Ritter, allein davor, der begreift, was Wache halten bedeutet.)',
+      '„Einer muss bleiben. Schon gut. Schon gut... Wie ging die zweite Strophe? Mira? Wie ging die zweite Strophe?"',
+    ],
+  },
+  shard_6: {
+    npcName: 'Erinnerung — Arthos',
+    lines: [
+      '(Die letzte Note. Kein Bild mehr — nur noch ein Gefühl, das Jahrzehnte überlebt hat, als alles andere fort war.)',
+      '(Es ist kein Mut. Kein Pflichtgefühl. Es ist: jemandes kleine Schwester, die singt, damit man keine Angst hat.)',
+    ],
+  },
+};
+
+/** Shown once when all 6 shards are collected. */
+export const ALL_SHARDS_BEAT: StoryBeat = {
+  id: 'all_shards',
+  npcName: 'Das Lied von Aelindra',
+  lines: [
+    '(Die sechs Scherben klingen zusammen — und zum ersten Mal hört Kael das ganze Lied, von Anfang bis Ende.)',
+    '(Es ist kein Zauber. Es ist ein Schlaflied. Jemand hat hundert Jahre Dunkelheit mit einem Schlaflied überstanden.)',
+    'Kael fühlt sich seltsam vollständig. (Volle Heilung!)',
+  ],
+};
+
+/** Extra epilogue paragraph for players who found all 6 shards. */
+export const EPILOGUE_SHARD_BONUS =
+  'Und weil Kael alle sechs Scherben des Liedes heimbrachte, singt Aelindra es heute vollständig — mit der zweiten Strophe, die hundert Jahre lang nur ein Wächter in der Dunkelheit kannte.';
 
 // ─── Boss room ───────────────────────────────────────────────────────────────
 
