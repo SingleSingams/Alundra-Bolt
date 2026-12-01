@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { ShopItem } from '../game/constants';
 
 interface ShopScreenProps {
@@ -10,11 +11,26 @@ interface ShopScreenProps {
 }
 
 export function ShopScreen({ isOpen, npcName, items, xp, onBuy, onClose }: ShopScreenProps) {
+  // Escape closes the shop (desktop); mandatory on phones where the close
+  // button could otherwise sit below the fold.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-5 w-80 max-w-[92vw]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3"
+      onClick={onClose}
+    >
+      <div
+        className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-5 w-80 max-w-[92vw] max-h-[90dvh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-amber-300 font-bold text-lg">{npcName}</h2>
           <span className="text-yellow-400 font-mono font-bold text-sm bg-yellow-950/60 border border-yellow-600/40 rounded px-2 py-0.5">

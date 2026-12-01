@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { VirtualInput } from '../game/VirtualInput';
 
 // ─── Virtual Joystick ────────────────────────────────────────────────────────
@@ -127,16 +127,32 @@ function ActionBtn({
 
 // ─── Layout ───────────────────────────────────────────────────────────────────
 
-export function TouchControls() {
+export function TouchControls({ hidden = false }: { hidden?: boolean }) {
+  // Belt and braces: whenever the controls hide (modal opened) or unmount,
+  // clear every held/latched input so the knight never keeps walking or
+  // swallows the first tap after a dialog.
+  useEffect(() => {
+    if (hidden) VirtualInput.reset();
+  }, [hidden]);
+  useEffect(() => () => VirtualInput.reset(), []);
+
   return (
     <div
       className="fixed inset-0 pointer-events-none select-none z-40"
-      style={{ touchAction: 'none' }}
+      style={{
+        touchAction: 'none',
+        // Hide via opacity instead of unmounting: captured pointers keep
+        // delivering pointerup to their capture target, so no stuck inputs.
+        opacity: hidden ? 0 : 1,
+        transition: 'opacity 0.15s',
+      }}
+      aria-hidden={hidden}
     >
       {/* Joystick — bottom left */}
       <div
-        className="absolute pointer-events-auto"
+        className="absolute"
         style={{
+          pointerEvents: hidden ? 'none' : 'auto',
           left: 'max(1rem, env(safe-area-inset-left))',
           bottom: 'max(1rem, env(safe-area-inset-bottom))',
         }}
@@ -146,8 +162,9 @@ export function TouchControls() {
 
       {/* Action buttons — bottom right */}
       <div
-        className="absolute pointer-events-auto flex flex-col items-end gap-2"
+        className="absolute flex flex-col items-end gap-2"
         style={{
+          pointerEvents: hidden ? 'none' : 'auto',
           right: 'max(1rem, env(safe-area-inset-right))',
           bottom: 'max(1rem, env(safe-area-inset-bottom))',
         }}

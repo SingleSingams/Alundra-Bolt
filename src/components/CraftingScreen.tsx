@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { RECIPES, MATERIALS, MaterialId, CraftStation } from '../game/constants';
 
 interface CraftingScreenProps {
@@ -10,14 +11,27 @@ interface CraftingScreenProps {
 }
 
 export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, onClose }: CraftingScreenProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !station) return null;
 
   const recipes = RECIPES.filter(r => r.station === station);
   const owned = (id: MaterialId) => materials[id] ?? 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-5 w-96 max-w-[94vw]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3"
+      onClick={onClose}
+    >
+      <div
+        className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-5 w-96 max-w-[94vw] max-h-[90dvh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-amber-300 font-bold text-lg">{npcName}</h2>
           <span className="text-[10px] uppercase tracking-widest text-stone-500 font-bold">

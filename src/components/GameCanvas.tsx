@@ -20,6 +20,7 @@ import {
 import { SoundSystem } from '../game/SoundSystem';
 import { SettingsSystem, Settings } from '../game/SettingsSystem';
 import { SaveSystem } from '../game/SaveSystem';
+import { VirtualInput } from '../game/VirtualInput';
 import { HUD } from './HUD';
 import { DialogBox } from './DialogBox';
 import { GameOverScreen } from './GameOverScreen';
@@ -63,6 +64,7 @@ export function GameCanvas() {
   const [loadProgress, setLoadProgress] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [gameStarted, setGameStarted] = useState(false);
+  const levelRef = useRef(1);
 
   const handleSettingsChange = useCallback((s: Settings) => {
     setSettings(s);
@@ -85,7 +87,12 @@ export function GameCanvas() {
   );
   const handleZoneChange = useCallback((z: ZoneId) => setZone(z), []);
   const handleDialogOpen = useCallback(
-    (payload: DialogPayload) => setDialog(payload),
+    (payload: DialogPayload) => {
+      // Clear held/latched touch input so the knight stops walking and the
+      // first tap after the dialog isn't swallowed.
+      VirtualInput.reset();
+      setDialog(payload);
+    },
     []
   );
   const handleSaveLoaded = useCallback(() => {
@@ -104,6 +111,7 @@ export function GameCanvas() {
     (data: { xp: number; level: number; nextLevelXp: number | null }) => {
       setXp(data.xp);
       setLevel(data.level);
+      levelRef.current = data.level;
       setNextLevelXp(data.nextLevelXp);
     },
     []
@@ -112,10 +120,13 @@ export function GameCanvas() {
     setLevelUpNotice(newLevel);
     setTimeout(() => setLevelUpNotice(null), 2200);
   }, []);
+  // Reads the level through a ref: this callback MUST stay referentially
+  // stable. It sits (indirectly) behind the game-creation effect — an
+  // unstable identity used to destroy and rebuild the whole Phaser game on
+  // every level-up (seconds of black screen on phones, lost skill picks).
   const handleLevelUpChoice = useCallback((data: LevelUpChoice) => {
-    setSkillChoice({ level: level, skills: data.skills, chosen: data.chosen ?? [] });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level]);
+    setSkillChoice({ level: levelRef.current, skills: data.skills, chosen: data.chosen ?? [] });
+  }, []);
   const handleMinimapUpdate = useCallback((data: MinimapData) => setMinimapData(data), []);
   const handleLoadProgress = useCallback((v: number) => setLoadProgress(v), []);
   const handleLoadComplete = useCallback(() => setLoaded(true), []);
@@ -149,6 +160,7 @@ export function GameCanvas() {
   }, []);
 
   const handleShopOpen = useCallback((data: { npcName: string; items: ShopItem[]; xp: number }) => {
+    VirtualInput.reset();
     setShop(data);
   }, []);
 
@@ -163,6 +175,7 @@ export function GameCanvas() {
 
   const handleCraftOpen = useCallback(
     (data: { npcName: string; station: CraftStation; materials: Partial<Record<MaterialId, number>> }) => {
+      VirtualInput.reset();
       setCrafting(data);
     },
     []
@@ -260,33 +273,11 @@ export function GameCanvas() {
       game.destroy(true);
       gameRef.current = null;
     };
-  }, [
-    handleHpChange,
-    handleJump,
-    handleLand,
-    handleInventoryChange,
-    handleZoneChange,
-    handleDialogOpen,
-    handleSaveLoaded,
-    handleGameOver,
-    handleXpChange,
-    handleLevelUp,
-    handleMinimapUpdate,
-    handleLoadProgress,
-    handleLoadComplete,
-    handleShieldChange,
-    handleBossHp,
-    handleLevelUpChoice,
-    handleVictory,
-    handleComboChange,
-    handleQuestUpdate,
-    handleQuestComplete,
-    handleShopOpen,
-    handleCraftOpen,
-    handleMaterialsChange,
-    handleSideQuestsUpdate,
-    gameStarted,
-  ]);
+  // All handlers above are referentially stable (useCallback([]) + refs).
+  // The game must be created exactly once per started session — adding a
+  // state-derived dep here would destroy and rebuild the whole Phaser game.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameStarted]);
 
   // ESC / P key → pause toggle; F key → fullscreen (skip during game over)
   useEffect(() => {
@@ -343,7 +334,14 @@ export function GameCanvas() {
         materials={materials}
         onUsePotion={handleUsePotion}
       />
-      {settings.showTouchControls && !dialog && <TouchControls />}
+      {settings.showTouchControls && gameStarted && (
+        <TouchControls
+          hidden={
+            dialog !== null || shop !== null || crafting !== null ||
+            skillChoice !== null || paused || gameOver || victory !== null
+          }
+        />
+      )}
       {levelUpNotice !== null && (
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-50 text-center animate-in fade-in zoom-in duration-300">
           <div className="bg-amber-900/80 border-2 border-amber-400/80 text-amber-200 font-bold

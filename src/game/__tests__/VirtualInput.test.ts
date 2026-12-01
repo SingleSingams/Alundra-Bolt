@@ -2,14 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { VirtualInput } from '../VirtualInput';
 
 function resetVirtualInput() {
-  VirtualInput.up    = false;
-  VirtualInput.down  = false;
-  VirtualInput.left  = false;
-  VirtualInput.right = false;
-  VirtualInput.releaseJump();
-  VirtualInput.releaseAttack();
-  VirtualInput.releaseShoot();
-  VirtualInput.endFrame(); // sync prev → current (all false)
+  VirtualInput.reset();
 }
 
 describe('VirtualInput', () => {
@@ -92,6 +85,48 @@ describe('VirtualInput', () => {
       VirtualInput.endFrame();
       expect(VirtualInput.isJumpJustDown()).toBe(false);
       expect(VirtualInput.isAttackJustDown()).toBe(false);
+    });
+  });
+
+  describe('latch semantics (slow frames)', () => {
+    it('a tap that starts AND ends between two frames is not lost', () => {
+      // At 20-30 FPS a quick tap can press and release without the game
+      // loop ever seeing the button down — the latch keeps it alive.
+      VirtualInput.pressAttack();
+      VirtualInput.releaseAttack();
+      expect(VirtualInput.isAttackJustDown()).toBe(true);
+      VirtualInput.endFrame();
+      expect(VirtualInput.isAttackJustDown()).toBe(false);
+    });
+
+    it('holding does not re-trigger after being consumed', () => {
+      VirtualInput.pressJump();
+      VirtualInput.endFrame();
+      // still held (no release) — must not fire again
+      expect(VirtualInput.isJumpJustDown()).toBe(false);
+    });
+  });
+
+  describe('reset()', () => {
+    it('clears held directions and latched presses', () => {
+      VirtualInput.up = true;
+      VirtualInput.left = true;
+      VirtualInput.pressJump();
+      VirtualInput.pressAttack();
+      VirtualInput.pressShoot();
+      VirtualInput.reset();
+      expect(VirtualInput.up).toBe(false);
+      expect(VirtualInput.left).toBe(false);
+      expect(VirtualInput.isJumpJustDown()).toBe(false);
+      expect(VirtualInput.isAttackJustDown()).toBe(false);
+      expect(VirtualInput.isShootJustDown()).toBe(false);
+    });
+
+    it('a fresh press after reset works normally', () => {
+      VirtualInput.pressJump();
+      VirtualInput.reset();
+      VirtualInput.pressJump();
+      expect(VirtualInput.isJumpJustDown()).toBe(true);
     });
   });
 });

@@ -788,7 +788,13 @@ export class MainScene extends Phaser.Scene {
 
   private onEnemyDeath(x: number, y: number, enemyId: string, enemyType?: string): void {
     if (enemyId) this.killedEnemyIds.add(enemyId);
-    this.enemies = this.enemies.filter((e) => !e.isDying() && e.active);
+    // Mutate the array IN PLACE: the physics overlaps registered in
+    // setupPersistentColliders hold a reference to this exact array.
+    // Replacing it (filter) left the colliders watching a stale array —
+    // after a zone change, enemies became unhittable and harmless.
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.enemies[i].isDying() || !this.enemies[i].active) this.enemies.splice(i, 1);
+    }
     if (Math.random() < CHEST_DROP_CHANCE) this.spawnWorldItem(x, y, 'chest');
     if (Math.random() < ESSENCE_DROP_CHANCE) {
       this.addMaterial('essence', 1);

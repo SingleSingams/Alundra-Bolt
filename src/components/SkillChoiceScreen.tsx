@@ -36,8 +36,8 @@ interface Props {
 
 export function SkillChoiceScreen({ level, skills, chosen, onChoose }: Props) {
   return (
-    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm px-4">
-      <div className="w-full max-w-sm space-y-5 text-center">
+    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-3 overflow-y-auto">
+      <div className="w-full max-w-sm space-y-5 text-center max-h-[94dvh] overflow-y-auto my-auto">
         <div>
           <p className="text-[10px] font-mono tracking-widest text-amber-400 uppercase">
             Level {level} erreicht!

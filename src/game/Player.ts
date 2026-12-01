@@ -173,6 +173,9 @@ export class Player extends Phaser.GameObjects.Container {
       body.setVelocity(0, 0);
       this.updateSpritePosition();
       this.updateInvincibility(delta);
+      // Still consume latched virtual presses — otherwise the first tap
+      // after a dialog closes replays a press from inside the dialog.
+      VirtualInput.endFrame();
       return;
     }
 
