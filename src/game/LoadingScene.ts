@@ -21,8 +21,9 @@ export class LoadingScene extends Phaser.Scene {
       this.progress(value * 0.9);
     });
 
+    // Hero: 4 painted poses in 512x256 frames (0 idle, 1-2 stride, 3 slash).
     this.load.spritesheet('knight', 'assets/knight.webp', {
-      frameWidth: 256,
+      frameWidth: 512,
       frameHeight: 256,
     });
     // Every named NPC has its own painted sprite (4×4 sheet of one pose,
@@ -83,9 +84,17 @@ export class LoadingScene extends Phaser.Scene {
         this.anims.create({ key, frames: [{ key: texture, frame: 0 }], frameRate: 1, repeat: -1 });
       }
     };
-    for (const k of ['knight-idle', 'knight-walk', 'knight-attack', 'knight-hurt', 'knight-death']) {
-      single(k, 'knight');
-    }
+    // The hero has real painted poses: stride / stand / stride / stand.
+    this.anims.create({ key: 'knight-idle', frames: [{ key: 'knight', frame: 0 }], frameRate: 1, repeat: -1 });
+    this.anims.create({
+      key: 'knight-walk',
+      frames: [1, 0, 2, 0].map(frame => ({ key: 'knight', frame })),
+      frameRate: 9,
+      repeat: -1,
+    });
+    this.anims.create({ key: 'knight-attack', frames: [{ key: 'knight', frame: 3 }], frameRate: 1, repeat: 0 });
+    single('knight-hurt', 'knight');
+    single('knight-death', 'knight');
     for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant']) {
       single(`${key}-idle`, key);
       single(`${key}-walk`, key);

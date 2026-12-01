@@ -87,9 +87,12 @@ describe('painted character sheets', () => {
 
   it('character sheets are 1024x1024 (4x4 frames of 256px)', async () => {
     const sharp = (await import('sharp')).default;
-    for (const key of [...NPC_SPRITE_KEYS, 'knight', 'boss-tyrant', 'enemy-goblin', 'enemy-ranger']) {
+    for (const key of [...NPC_SPRITE_KEYS, 'boss-tyrant', 'enemy-goblin', 'enemy-ranger']) {
       const m = await sharp(path.join(ASSETS, `${key}.webp`)).metadata();
       expect([m.width, m.height], key).toEqual([1024, 1024]);
     }
+    // hero: 2x2 grid of 512x256 pose frames (idle, stride a, stride b, slash)
+    const hero = await sharp(path.join(ASSETS, 'knight.webp')).metadata();
+    expect([hero.width, hero.height]).toEqual([1024, 512]);
   });
 });

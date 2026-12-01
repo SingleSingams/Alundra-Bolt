@@ -47,7 +47,12 @@ const DIRECTION_ANGLES: Record<FacingDirection, number> = {
   s: 90, sw: 135, w: 180, nw: -135,
 };
 
-const KNIGHT_SCALE = 0.26; // 256px frame → ~67px visual (HD art wants size)
+const KNIGHT_SCALE = 0.26; // 216px-tall painted pose → ~56px on screen
+/** Local y of the knight's feet (= bottom of the physics body). The sprite is
+ *  anchored there so it stands ON its shadow instead of hovering above it. */
+const FEET_Y = 20;
+/** One stride (contact → passing → contact) of the 9fps walk anim, in ms. */
+const STEP_MS = 222;
 
 export class Player extends Phaser.GameObjects.Container {
   private shadow: Phaser.GameObjects.Image;
@@ -95,7 +100,7 @@ export class Player extends Phaser.GameObjects.Container {
   // Procedural movement feel (the sheet's walk/attack frames are off-centre,
   // so all motion is sold via transforms on the stable frame 0).
   private walkCycle = 0;
-  private stepDustTimer = 0;
+  private lastContact = -1;
   private attackLungeX = 0;
   private attackLungeY = 0;
 
@@ -108,8 +113,9 @@ export class Player extends Phaser.GameObjects.Container {
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
 
-    this.shadow = scene.add.image(0, 18, 'shadow').setAlpha(0.7).setScale(0.9, 0.42);
-    this.sprite = scene.add.sprite(0, 0, 'knight', 0).setScale(KNIGHT_SCALE);
+    this.shadow = scene.add.image(0, FEET_Y, 'shadow').setAlpha(0.75).setScale(1.0, 0.42);
+    this.sprite = scene.add.sprite(0, FEET_Y, 'knight', 0).setScale(KNIGHT_SCALE);
+    this.sprite.setOrigin(0.5, 0.875); // feet line of the 256px-high pose frame
     this.sprite.play('knight-idle');
     this.directionIndicator = scene.add.graphics();
     this.dustParticles = scene.add.graphics();
@@ -384,31 +390,57 @@ export class Player extends Phaser.GameObjects.Container {
     this.attackZone.setPosition(this.x + ox, this.y + oy);
   }
 
+  /** Crescent swoosh texture (generated once): bright core, golden glow. */
+  private static ensureSlashTexture(scene: Phaser.Scene): void {
+    if (scene.textures.exists('slash-arc')) return;
+    const g = scene.add.graphics();
+    const C = 64, R = 44, N = 36;
+    const from = -1.15, to = 1.15;
+    const pass = (color: number, alpha: number, widthMul: number) => {
+      for (let i = 0; i < N; i++) {
+        const t0 = i / N, t1 = (i + 1) / N;
+        const w = Math.sin(Math.PI * (t0 + t1) / 2) * 16 * widthMul + 0.5;
+        g.lineStyle(w, color, alpha * (0.35 + 0.65 * t1));
+        g.beginPath();
+        g.arc(C, C, R, from + (to - from) * t0, from + (to - from) * t1, false);
+        g.strokePath();
+      }
+    };
+    pass(0xfbbf24, 0.35, 1.9);
+    pass(0xfef3c7, 0.8, 1.0);
+    pass(0xffffff, 1, 0.45);
+    g.generateTexture('slash-arc', 128, 128);
+    g.destroy();
+  }
+
   private drawSlashEffect(): void {
-    this.slashGfx.clear();
+    Player.ensureSlashTexture(this.scene);
     const angle = Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection]);
-    const cx = Math.cos(angle) * ATTACK_OFFSET;
-    const cy = Math.sin(angle) * ATTACK_OFFSET;
-
-    // Bright arc
-    this.slashGfx.lineStyle(4, 0xffffff, 1);
-    this.slashGfx.beginPath();
-    this.slashGfx.arc(cx, cy, 14, angle - Math.PI * 0.45, angle + Math.PI * 0.45, false);
-    this.slashGfx.strokePath();
-
-    // Soft glow fill
-    this.slashGfx.fillStyle(0xfef9c3, 0.4);
-    this.slashGfx.fillCircle(cx, cy, 11);
-
+    // centred on the knight's chest, sweeping through the strike direction
+    const arc = this.scene.add.image(this.x, this.y + FEET_Y - 26, 'slash-arc')
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.5)
+      .setRotation(angle - 0.7)
+      .setDepth(this.depth + 1);
     this.scene.tweens.add({
-      targets: this.slashGfx,
-      alpha: 0,
-      duration: ATTACK_DURATION,
-      onComplete: () => {
-        this.slashGfx.clear();
-        this.slashGfx.setAlpha(1);
-      },
+      targets: arc,
+      rotation: angle + 0.35,
+      scale: 0.78,
+      duration: ATTACK_DURATION * 0.55,
+      ease: 'Cubic.easeOut',
     });
+    this.scene.tweens.add({
+      targets: arc,
+      alpha: 0,
+      delay: ATTACK_DURATION * 0.3,
+      duration: ATTACK_DURATION * 0.6,
+      onComplete: () => arc.destroy(),
+    });
+  }
+
+  /** Turn to face a world angle (used when the bow auto-aims). */
+  faceTowards(angleDeg: number): void {
+    this.lastDirection = Player.facingFromAngle(Phaser.Math.DegToRad(angleDeg)) as FacingDirection;
   }
 
   /** Dodge roll: a short directional burst with full i-frames and a spin. */
@@ -432,14 +464,17 @@ export class Player extends Phaser.GameObjects.Container {
     this.dodgeDirY = dy / len;
 
     // Visual: full spin + small hop; flips with travel direction.
-    const spin = this.dodgeDirX >= 0 ? 360 : -360;
+    // Feet-anchored sprite: a forward dive-lean (not a full spin, which
+    // would orbit the body around its feet).
+    const lean = this.dodgeDirX >= 0 ? 24 : -24;
     this.jumpTween?.stop();
     this.sprite.angle = 0;
     this.jumpTween = this.scene.tweens.add({
       targets: this.sprite,
-      angle: spin,
-      duration: DODGE_DURATION,
-      ease: 'Sine.easeInOut',
+      angle: lean,
+      duration: DODGE_DURATION / 2,
+      yoyo: true,
+      ease: 'Sine.easeOut',
     });
     this.scene.tweens.add({
       targets: this,
@@ -479,37 +514,51 @@ export class Player extends Phaser.GameObjects.Container {
 
   private updateSpritePosition(): void {
     this.sprite.x = this.attackLungeX;
-    this.sprite.y = this.jumpOffset + this.attackLungeY;
+    this.sprite.y = FEET_Y + this.jumpOffset + this.attackLungeY;
 
     const jumpProgress = Math.min(1, Math.abs(this.jumpOffset) / 14);
     // More pronounced shadow — shrinks more and fades more during jump
-    this.shadow.setScale((1 - jumpProgress * 0.6) * 0.9, (1 - jumpProgress * 0.55) * 0.42);
-    this.shadow.setAlpha(0.7 - jumpProgress * 0.5);
+    this.shadow.setScale(1 - jumpProgress * 0.5, (1 - jumpProgress * 0.45) * 0.42);
+    this.shadow.setAlpha(0.75 - jumpProgress * 0.45);
 
     this.directionIndicator.y = this.jumpOffset;
   }
 
   private updateBob(delta: number): void {
     const body = this.body as Phaser.Physics.Arcade.Body;
-    const moving = (body.velocity.x !== 0 || body.velocity.y !== 0) && !this.frozen;
+    const speed = Math.hypot(body.velocity.x, body.velocity.y);
+    const moving = speed > 1 && !this.frozen;
 
     if (moving && !this.isJumping) {
-      // Little hops + a slight lean — reads as footsteps without needing
-      // (broken) walk frames.
-      this.walkCycle += delta * 0.014 * this.speedMult;
-      this.sprite.y -= Math.abs(Math.sin(this.walkCycle)) * 2.4;
+      // The walk anim swaps real stride poses; the body rises on the passing
+      // pose and settles (with a little squash) on each foot contact, so the
+      // knight visibly carries weight instead of gliding.
+      const pace = Phaser.Math.Clamp(speed / PLAYER_SPEED, 0.45, 1.4);
+      if (this.sprite.anims) this.sprite.anims.timeScale = pace;
+      this.walkCycle += (delta * pace * Math.PI) / STEP_MS;
+      const lift = Math.abs(Math.sin(this.walkCycle));
+      this.sprite.y -= lift * 3.2;
       if (!this.isAttacking) {
-        this.sprite.angle = Math.sin(this.walkCycle) * 2.6;
+        const squash = 1 - lift; // 1 at foot contact
+        this.sprite.setScale(KNIGHT_SCALE * (1 + squash * 0.035), KNIGHT_SCALE * (1 - squash * 0.04));
+        this.sprite.angle = Math.sin(this.walkCycle) * 1.5;
       }
-      this.stepDustTimer -= delta;
-      if (this.stepDustTimer <= 0) {
-        this.stepDustTimer = 250;
+      // dust on every foot contact
+      const contact = Math.floor(this.walkCycle / Math.PI);
+      if (contact !== this.lastContact) {
+        this.lastContact = contact;
         this.puffStepDust();
       }
+      // shadow breathes with the bounce
+      this.shadow.setScale(1.0 - lift * 0.08, 0.42 - lift * 0.03);
     } else {
+      if (this.sprite.anims) this.sprite.anims.timeScale = 1;
       this.walkCycle = 0;
-      this.stepDustTimer = 0;
-      if (!this.isAttacking) this.sprite.angle = 0;
+      this.lastContact = -1;
+      if (!this.isAttacking) {
+        this.sprite.angle = 0;
+        this.sprite.setScale(KNIGHT_SCALE);
+      }
     }
   }
 
@@ -517,7 +566,7 @@ export class Player extends Phaser.GameObjects.Container {
     if (!this.scene.textures.exists('particle-soft')) return;
     const p = this.scene.add.image(
       this.x + Phaser.Math.Between(-5, 5),
-      this.y + 16,
+      this.y + FEET_Y - 2,
       'particle-soft',
     );
     p.setTint(0xc9bb98);
@@ -591,6 +640,18 @@ export class Player extends Phaser.GameObjects.Container {
 
   markShot(): void {
     this.shootCooldown = BOW_COOLDOWN;
+    // casting recoil: a short push back + squash so the shot has weight
+    const a = Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection]);
+    this.attackLungeX = -Math.cos(a) * 4;
+    this.attackLungeY = -Math.sin(a) * 4;
+    this.scene.tweens.add({
+      targets: this, attackLungeX: 0, attackLungeY: 0, duration: 140, ease: 'Sine.easeOut',
+    });
+    if (this.scene.textures.exists('particle-soft')) {
+      const flash = this.scene.add.image(this.x + Math.cos(a) * 14, this.y - 6 + Math.sin(a) * 8, 'particle-soft')
+        .setTint(0xbae6fd).setBlendMode(Phaser.BlendModes.ADD).setScale(1.3).setDepth(this.depth + 1);
+      this.scene.tweens.add({ targets: flash, alpha: 0, scale: 0.4, duration: 180, onComplete: () => flash.destroy() });
+    }
   }
 
   heal(amount: number): void {

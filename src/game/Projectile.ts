@@ -1,12 +1,29 @@
 import * as Phaser from 'phaser';
+import { Quality } from './Quality';
 
-const PROJECTILE_SPEED = 265;
-const PROJECTILE_LIFETIME = 1100;
+/** Player magic bolts: fast, long-ranged, gently homing — they must HIT. */
+const PLAYER_SPEED = 430;
+/** Enemy shots stay slow enough to dodge. */
+const ENEMY_SPEED = 230;
+const PROJECTILE_LIFETIME = 1100; // player range ≈ 470px > aim-assist range
+/** Max turn rate of a homing bolt (radians per second). */
+const HOMING_TURN = 7.5;
+const TRAIL_INTERVAL_MS = 28;
+
+/** Anything a bolt can home in on (Enemy, Boss). */
+export interface HomingTarget {
+  x: number;
+  y: number;
+  active: boolean;
+  isDying(): boolean;
+}
 
 export class Projectile extends Phaser.GameObjects.Image {
   private lifetime = PROJECTILE_LIFETIME;
   private spent = false;
   private projLevel = 0;
+  private target: HomingTarget | null = null;
+  private trailTimer = 0;
   isEnemyProjectile: boolean;
 
   // Piercing: track which enemies this projectile has already hit
@@ -14,31 +31,45 @@ export class Projectile extends Phaser.GameObjects.Image {
   private piercingHitsRemaining = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, angleDeg: number, isEnemy = false) {
-    super(scene, x, y, isEnemy ? 'projectile-enemy' : 'projectile');
+    super(scene, x, y, isEnemy ? 'projectile-enemy' : 'projectile-bolt');
     this.isEnemyProjectile = isEnemy;
 
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(10, 10);
     body.setAllowGravity(false);
-    const rad = Phaser.Math.DegToRad(angleDeg);
-    body.setVelocity(Math.cos(rad) * PROJECTILE_SPEED, Math.sin(rad) * PROJECTILE_SPEED);
-
-    this.setDepth(5000);
+    this.applyLaunch(angleDeg, isEnemy);
   }
 
   static ensureTexture(scene: Phaser.Scene): void {
-    if (!scene.textures.exists('projectile')) {
+    // Player magic bolt: elongated glowing core with a soft halo (points +x)
+    if (!scene.textures.exists('projectile-bolt')) {
       const g = scene.add.graphics();
-      g.fillStyle(0xfbbf24, 0.55);
-      g.fillCircle(8, 8, 8);
-      g.fillStyle(0xfef3c7, 1);
-      g.fillCircle(8, 8, 5);
-      g.fillStyle(0xfde68a, 1);
-      g.fillCircle(8, 8, 3);
-      g.generateTexture('projectile', 16, 16);
+      const W = 40, H = 18;
+      for (let i = 6; i >= 1; i--) {
+        g.fillStyle(0x7dd3fc, 0.07 * i);
+        g.fillEllipse(W / 2 + 2, H / 2, W - i * 3, H - i * 1.6);
+      }
+      g.fillStyle(0xbae6fd, 0.9);
+      g.fillEllipse(W / 2 + 5, H / 2, 22, 8);
+      g.fillStyle(0xffffff, 1);
+      g.fillEllipse(W / 2 + 8, H / 2, 12, 5);
+      g.generateTexture('projectile-bolt', W, H);
+      g.destroy();
+    }
+    if (!scene.textures.exists('projectile-bolt-hot')) {
+      const g = scene.add.graphics();
+      const W = 44, H = 20;
+      for (let i = 6; i >= 1; i--) {
+        g.fillStyle(0xfb923c, 0.08 * i);
+        g.fillEllipse(W / 2 + 2, H / 2, W - i * 3, H - i * 1.8);
+      }
+      g.fillStyle(0xfde68a, 0.95);
+      g.fillEllipse(W / 2 + 5, H / 2, 24, 9);
+      g.fillStyle(0xffffff, 1);
+      g.fillEllipse(W / 2 + 8, H / 2, 13, 5);
+      g.generateTexture('projectile-bolt-hot', W, H);
       g.destroy();
     }
     if (!scene.textures.exists('projectile-enemy')) {
@@ -52,36 +83,12 @@ export class Projectile extends Phaser.GameObjects.Image {
       g.generateTexture('projectile-enemy', 16, 16);
       g.destroy();
     }
-    if (!scene.textures.exists('projectile-lv1')) {
-      const g = scene.add.graphics();
-      g.fillStyle(0xf97316, 0.55);
-      g.fillCircle(8, 8, 9);
-      g.fillStyle(0xfed7aa, 1);
-      g.fillCircle(8, 8, 6);
-      g.fillStyle(0xff6a00, 1);
-      g.fillCircle(8, 8, 3);
-      g.generateTexture('projectile-lv1', 16, 16);
-      g.destroy();
-    }
-    if (!scene.textures.exists('projectile-lv2')) {
-      const g = scene.add.graphics();
-      g.fillStyle(0xef4444, 0.55);
-      g.fillCircle(9, 9, 10);
-      g.fillStyle(0xfca5a5, 1);
-      g.fillCircle(9, 9, 7);
-      g.fillStyle(0xff1a1a, 1);
-      g.fillCircle(9, 9, 4);
-      g.generateTexture('projectile-lv2', 18, 18);
-      g.destroy();
-    }
   }
 
   // ─── Pool support ────────────────────────────────────────────────────────
 
   private playerTextureKey(): string {
-    if (this.projLevel >= 2) return 'projectile-lv2';
-    if (this.projLevel >= 1) return 'projectile-lv1';
-    return 'projectile';
+    return this.projLevel >= 1 ? 'projectile-bolt-hot' : 'projectile-bolt';
   }
 
   setLevel(n: number): void {
@@ -89,10 +96,27 @@ export class Projectile extends Phaser.GameObjects.Image {
     if (!this.isEnemyProjectile) this.setTexture(this.playerTextureKey());
   }
 
+  /** Lock a homing target (player bolts only). */
+  setTarget(target: HomingTarget | null): void {
+    this.target = this.isEnemyProjectile ? null : target;
+  }
+
+  private applyLaunch(angleDeg: number, isEnemy: boolean): void {
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setSize(isEnemy ? 10 : 16, isEnemy ? 10 : 16);
+    const rad = Phaser.Math.DegToRad(angleDeg);
+    const speed = isEnemy ? ENEMY_SPEED : PLAYER_SPEED;
+    body.setVelocity(Math.cos(rad) * speed, Math.sin(rad) * speed);
+    this.setRotation(isEnemy ? 0 : rad);
+    this.setDepth(5000);
+  }
+
   reset(x: number, y: number, angleDeg: number, isEnemy: boolean, piercing = 0, level = 0): void {
     this.isEnemyProjectile = isEnemy;
     this.projLevel = isEnemy ? 0 : level;
     this.spent = false;
+    this.target = null;
+    this.trailTimer = 0;
     this.lifetime = PROJECTILE_LIFETIME;
     this.hitEnemies.clear();
     this.piercingHitsRemaining = piercing;
@@ -102,18 +126,17 @@ export class Projectile extends Phaser.GameObjects.Image {
     this.setActive(true);
     this.setVisible(true);
     this.setAlpha(1);
-    this.setScale(level >= 2 ? 1.15 : 1);
-    this.setDepth(5000);
+    this.setScale(level >= 2 ? 1.2 : 1);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.enable = true;
     body.reset(x, y);
-    const rad = Phaser.Math.DegToRad(angleDeg);
-    body.setVelocity(Math.cos(rad) * PROJECTILE_SPEED, Math.sin(rad) * PROJECTILE_SPEED);
+    this.applyLaunch(angleDeg, isEnemy);
   }
 
   deactivate(): void {
     this.spent = true;
+    this.target = null;
     this.setActive(false);
     this.setVisible(false);
     const body = this.body as Phaser.Physics.Arcade.Body;
@@ -150,12 +173,49 @@ export class Projectile extends Phaser.GameObjects.Image {
     if (this.lifetime < 220) {
       this.setAlpha(this.lifetime / 220);
     }
+
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    if (!this.isEnemyProjectile) {
+      // Homing: steer towards the locked target with a capped turn rate.
+      const t = this.target;
+      if (t && t.active && !t.isDying()) {
+        const current = Math.atan2(body.velocity.y, body.velocity.x);
+        const desired = Math.atan2(t.y - this.y, t.x - this.x);
+        const diff = Phaser.Math.Angle.Wrap(desired - current);
+        const maxTurn = HOMING_TURN * (delta / 1000);
+        const next = current + Phaser.Math.Clamp(diff, -maxTurn, maxTurn);
+        body.setVelocity(Math.cos(next) * PLAYER_SPEED, Math.sin(next) * PLAYER_SPEED);
+      } else if (t) {
+        this.target = null;
+      }
+      this.setRotation(Math.atan2(body.velocity.y, body.velocity.x));
+      this.emitTrail(delta);
+    }
     this.setDepth(this.y + 0.5);
+  }
+
+  /** Short glowing trail behind player bolts (skipped on the low tier). */
+  private emitTrail(delta: number): void {
+    if (Quality.tier() === 'low' || !this.scene.textures.exists('particle-soft')) return;
+    this.trailTimer -= delta;
+    if (this.trailTimer > 0) return;
+    this.trailTimer = TRAIL_INTERVAL_MS;
+    const p = this.scene.add.image(this.x, this.y, 'particle-soft')
+      .setTint(this.projLevel >= 1 ? 0xfdba74 : 0x7dd3fc)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.55)
+      .setAlpha(0.7)
+      .setDepth(this.depth - 0.1);
+    this.scene.tweens.add({
+      targets: p, alpha: 0, scale: 0.15, duration: 260, ease: 'Sine.easeIn',
+      onComplete: () => p.destroy(),
+    });
   }
 
   hit(): void {
     if (this.spent || !this.scene) return;
     this.spent = true;
+    this.target = null;
     (this.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
     this.scene.tweens.add({
       targets: this,

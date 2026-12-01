@@ -101,17 +101,21 @@ function FloatingJoystick() {
 // ─── Action buttons ──────────────────────────────────────────────────────────
 
 function ActionBtn({
-  onDown, onUp, size, borderColor, bg, label, children, badge,
+  onDown, onUp, size, borderColor, bg, label, children, badge, pe = 'auto',
 }: {
   onDown: () => void; onUp?: () => void; size: number;
   borderColor: string; bg?: string; label?: string;
   children: React.ReactNode; badge?: number;
+  /** Only the round button itself takes touches — wrapper boxes never do,
+   *  so an invisible container can't swallow a neighbouring button's taps. */
+  pe?: 'auto' | 'none';
 }) {
   return (
-    <div className="flex flex-col items-center gap-0.5">
+    <div className="flex flex-col items-center gap-0.5" style={{ pointerEvents: 'none' }}>
       <button
         className="relative rounded-full flex items-center justify-center text-stone-100 select-none touch-none active:scale-95 transition-transform"
         style={{
+          pointerEvents: pe,
           width: size, height: size, borderWidth: 2, borderStyle: 'solid', borderColor,
           background: bg ?? 'rgba(28,25,23,0.6)',
           boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
@@ -179,12 +183,12 @@ export function TouchControls({
       <div
         className="absolute"
         style={{
-          pointerEvents: childPE,
+          pointerEvents: 'none',
           top: 'max(0.5rem, env(safe-area-inset-top))',
           right: 'max(5.8rem, env(safe-area-inset-right))',
         }}
       >
-        <ActionBtn size={40} borderColor="rgba(168,162,158,0.5)" onDown={() => onPause?.()}>
+        <ActionBtn pe={childPE} size={40} borderColor="rgba(168,162,158,0.5)" onDown={() => onPause?.()}>
           <Pause className="w-4 h-4" />
         </ActionBtn>
       </div>
@@ -194,13 +198,15 @@ export function TouchControls({
         <div
           className="absolute animate-in zoom-in fade-in duration-150"
           style={{
-            pointerEvents: childPE,
+            pointerEvents: 'none',
+            zIndex: 2,
             right: 'max(9.5rem, env(safe-area-inset-right))',
-            bottom: 'max(5.5rem, env(safe-area-inset-bottom))',
+            bottom: 'max(6.5rem, env(safe-area-inset-bottom))',
           }}
         >
           <ActionBtn
-            size={64}
+            pe={childPE}
+            size={72}
             borderColor="rgba(252,211,77,0.9)"
             bg="rgba(120,80,20,0.75)"
             label={interactKind === 'npc' ? 'Reden' : interactKind === 'chest' ? 'Öffnen' : 'Sammeln'}
@@ -218,31 +224,35 @@ export function TouchControls({
       <div
         className="absolute flex items-end gap-2.5"
         style={{
-          pointerEvents: childPE,
+          pointerEvents: 'none',
           right: 'max(1rem, env(safe-area-inset-right))',
           bottom: 'max(0.9rem, env(safe-area-inset-bottom))',
         }}
       >
         <ActionBtn
+          pe={childPE}
           size={50} borderColor="rgba(52,211,153,0.6)" label="Trank" badge={potionCount}
           onDown={() => { if (potionCount > 0) onUsePotion?.(); }}
         >
           <FlaskConical className="w-5 h-5 text-emerald-300" />
         </ActionBtn>
         <ActionBtn
+          pe={childPE}
           size={56} borderColor="rgba(103,232,249,0.6)" label="Rolle"
           onDown={() => VirtualInput.pressJump()} onUp={() => VirtualInput.releaseJump()}
         >
           <Wind className="w-5 h-5 text-cyan-300" />
         </ActionBtn>
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-2" style={{ pointerEvents: 'none' }}>
           <ActionBtn
+            pe={childPE}
             size={54} borderColor="rgba(125,211,252,0.6)" label="Bogen"
             onDown={() => VirtualInput.pressShoot()} onUp={() => VirtualInput.releaseShoot()}
           >
             <Crosshair className="w-5 h-5 text-sky-300" />
           </ActionBtn>
           <ActionBtn
+            pe={childPE}
             size={76} borderColor="rgba(248,113,113,0.75)" bg="rgba(80,20,20,0.6)" label="Schwert"
             onDown={() => VirtualInput.pressAttack()} onUp={() => VirtualInput.releaseAttack()}
           >

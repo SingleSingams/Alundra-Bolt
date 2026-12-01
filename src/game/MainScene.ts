@@ -91,7 +91,7 @@ import {
 } from './StoryScript';
 import { SaveSystem } from './SaveSystem';
 import { Boss } from './Boss';
-import { Projectile } from './Projectile';
+import { Projectile, HomingTarget } from './Projectile';
 import { SoundSystem } from './SoundSystem';
 import { HapticSystem } from './HapticSystem';
 import { ZONE_CONFIGS, ZoneConfig, EdgeDirection } from './ZoneConfigs';
@@ -1006,8 +1006,11 @@ export class MainScene extends Phaser.Scene {
 
     // Projectiles stop at walls, trees and secret walls instead of flying
     // straight through the scenery.
+    // Enemy shots break on rocks/trees (cover!); the player's magic bolts fly
+    // over low scenery — a bolt fizzling on a pebble read as "never hits".
     const stopProjectile = (projObj: unknown) => {
       const proj = projObj as Projectile;
+      if (!proj.isEnemyProjectile) return;
       if (!proj.isSpent()) proj.hit();
     };
     this.physics.add.overlap(
@@ -1105,28 +1108,31 @@ export class MainScene extends Phaser.Scene {
    * within ±AIM_ASSIST_CONE_DEG of the facing — 8-way aiming otherwise misses
    * almost everything on a touch screen.
    */
-  private aimAssistAngle(facingDeg: number): number {
-    let coneAngle: number | null = null;
+  /**
+   * Picks the bolt's target: the nearest enemy roughly in the facing cone,
+   * else the nearest enemy in range in ANY direction (on a phone the bow
+   * button simply means "shoot the monster"). The bolt then homes in on it.
+   */
+  private aimAssistTarget(facingDeg: number): { angle: number; target: HomingTarget | null } {
+    let cone: { angle: number; t: HomingTarget } | null = null;
     let coneDist = AIM_ASSIST_RANGE;
-    let anyAngle: number | null = null;
+    let any: { angle: number; t: HomingTarget } | null = null;
     let anyDist = AIM_ASSIST_RANGE;
-    const consider = (tx: number, ty: number) => {
-      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, tx, ty);
-      const targetDeg = Phaser.Math.RadToDeg(Math.atan2(ty - this.player.y, tx - this.player.x));
-      if (dist < anyDist) { anyDist = dist; anyAngle = targetDeg; }
-      if (dist < coneDist && Math.abs(Phaser.Math.Angle.ShortestBetween(facingDeg, targetDeg)) <= AIM_ASSIST_CONE_DEG) {
+    const consider = (t: HomingTarget) => {
+      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, t.x, t.y);
+      const angle = Phaser.Math.RadToDeg(Math.atan2(t.y - this.player.y, t.x - this.player.x));
+      if (dist < anyDist) { anyDist = dist; any = { angle, t }; }
+      if (dist < coneDist && Math.abs(Phaser.Math.Angle.ShortestBetween(facingDeg, angle)) <= AIM_ASSIST_CONE_DEG) {
         coneDist = dist;
-        coneAngle = targetDeg;
+        cone = { angle, t };
       }
     };
     for (const enemy of this.enemies) {
-      if (enemy.active && !enemy.isDying()) consider(enemy.x, enemy.y);
+      if (enemy.active && !enemy.isDying()) consider(enemy);
     }
-    if (this.boss?.active && !this.boss.isDying()) consider(this.boss.x, this.boss.y);
-    // Prefer the target you're roughly facing; with none in the cone, snap to
-    // the nearest enemy in range in ANY direction — on a phone the bow button
-    // should just mean "shoot the monster".
-    return coneAngle ?? anyAngle ?? facingDeg;
+    if (this.boss?.active && !this.boss.isDying()) consider(this.boss);
+    const pick = (cone ?? any) as { angle: number; t: HomingTarget } | null;
+    return pick ? { angle: pick.angle, target: pick.t } : { angle: facingDeg, target: null };
   }
 
   /** Angle (deg) from the player to the nearest living target within range. */
@@ -1684,8 +1690,10 @@ export class MainScene extends Phaser.Scene {
    * especially landscape) zoom out so enough of the world stays visible.
    */
   private computeZoom(): number {
+    // Closer than before: the painted characters need screen size to read
+    // (phone landscape ≈ 1.1x, desktop up to 1.7x).
     const minDim = Math.min(this.scale.width, this.scale.height);
-    return Phaser.Math.Clamp(minDim / 440, 0.85, 1.5);
+    return Phaser.Math.Clamp(minDim / 350, 1.0, 1.7);
   }
 
   private setupDepth(): void {
@@ -1745,14 +1753,18 @@ export class MainScene extends Phaser.Scene {
 
     if (this.player.wantsShoot()) {
       const facingAngle = DIRECTION_ANGLES[this.player.getLastDirection()] ?? 0;
-      const angle = this.aimAssistAngle(facingAngle);
+      const { angle, target } = this.aimAssistTarget(facingAngle);
+      // Bolts leave from the hand, not the feet.
+      const sx = this.player.x;
+      const sy = this.player.y - 6;
       if (this.doubleShot) {
         // Exactly two projectiles in a tight fan (matches the skill text).
-        this.getProjectile(this.player.x, this.player.y, angle - 6, false, this.piercingShots);
-        this.getProjectile(this.player.x, this.player.y, angle + 6, false, this.piercingShots);
+        this.getProjectile(sx, sy, angle - 8, false, this.piercingShots).setTarget(target);
+        this.getProjectile(sx, sy, angle + 8, false, this.piercingShots).setTarget(target);
       } else {
-        this.getProjectile(this.player.x, this.player.y, angle, false, this.piercingShots);
+        this.getProjectile(sx, sy, angle, false, this.piercingShots).setTarget(target);
       }
+      this.player.faceTowards(angle);
       this.player.markShot();
       SoundSystem.playProjectile();
     }
