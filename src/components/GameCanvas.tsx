@@ -57,7 +57,8 @@ export function GameCanvas() {
   const [combo, setCombo] = useState(0);
   const [quest, setQuest] = useState<QuestState | null>(null);
   const [questCompleteNotice, setQuestCompleteNotice] = useState<string | null>(null);
-  const [shop, setShop] = useState<{ npcName: string; items: ShopItem[]; xp: number } | null>(null);
+  const [shop, setShop] = useState<{ npcName: string; items: ShopItem[]; gold: number } | null>(null);
+  const [gold, setGold] = useState(0);
   const [crafting, setCrafting] = useState<{ npcName: string; station: CraftStation; materials: Partial<Record<MaterialId, number>> } | null>(null);
   const [materials, setMaterials] = useState<Partial<Record<MaterialId, number>>>({});
   const [sideQuests, setSideQuests] = useState<SideQuestState[]>([]);
@@ -168,10 +169,12 @@ export function GameCanvas() {
     gameRef.current?.events.emit(GAME_EVENTS.DIALOG_CLOSE);
   }, []);
 
-  const handleShopOpen = useCallback((data: { npcName: string; items: ShopItem[]; xp: number }) => {
+  const handleShopOpen = useCallback((data: { npcName: string; items: ShopItem[]; gold: number }) => {
     VirtualInput.reset();
     setShop(data);
   }, []);
+
+  const handleGoldChange = useCallback((g: number) => setGold(g), []);
 
   const handleShopBuy = useCallback((itemId: string) => {
     gameRef.current?.events.emit(GAME_EVENTS.SHOP_BUY, itemId);
@@ -259,6 +262,7 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
     game.events.on(GAME_EVENTS.SIDE_QUESTS_UPDATE, handleSideQuestsUpdate);
     game.events.on(GAME_EVENTS.INTERACT_AVAILABLE, handleInteractAvailable);
+    game.events.on(GAME_EVENTS.GOLD_CHANGE, handleGoldChange);
 
     return () => {
       game.events.off(GAME_EVENTS.HP_CHANGE, handleHpChange);
@@ -286,6 +290,7 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
       game.events.off(GAME_EVENTS.SIDE_QUESTS_UPDATE, handleSideQuestsUpdate);
       game.events.off(GAME_EVENTS.INTERACT_AVAILABLE, handleInteractAvailable);
+      game.events.off(GAME_EVENTS.GOLD_CHANGE, handleGoldChange);
       game.destroy(true);
       gameRef.current = null;
     };
@@ -335,6 +340,7 @@ export function GameCanvas() {
         maxHp={maxHp}
         isJumping={isJumping}
         potions={potions}
+        gold={gold}
         zone={zone}
         xp={xp}
         level={level}
@@ -405,7 +411,7 @@ export function GameCanvas() {
         isOpen={shop !== null}
         npcName={shop?.npcName ?? ''}
         items={shop?.items ?? []}
-        xp={shop?.xp ?? 0}
+        gold={shop?.gold ?? 0}
         onBuy={handleShopBuy}
         onClose={handleShopClose}
       />

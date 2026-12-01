@@ -117,6 +117,7 @@ export const GAME_EVENTS = {
   QUEST_COMPLETE: 'quest-complete',
   SIDE_QUESTS_UPDATE: 'side-quests-update',
   SHOP_OPEN: 'shop-open',
+  GOLD_CHANGE: 'gold-change',
   SHOP_BUY: 'shop-buy',
   SHOP_CLOSE: 'shop-close',
   CRAFT_OPEN: 'craft-open',
@@ -213,16 +214,33 @@ export interface ShopItem {
   id: ShopItemId;
   label: string;
   desc: string;
-  xpCost: number;
+  goldCost: number;
   icon: string;
 }
 
 export const SHOP_ITEMS: ShopItem[] = [
-  { id: 'heart',             label: 'Herz-Trank',        desc: '+2 HP sofort',             xpCost: 5,  icon: '❤️' },
-  { id: 'heal_potion',       label: 'Heiltrank',          desc: '+4 HP sofort',             xpCost: 8,  icon: '🧪' },
-  { id: 'shield_charge',     label: 'Schild-Ladung',      desc: '+1 Schild-Ladung',         xpCost: 12, icon: '🛡️' },
-  { id: 'projectile_upgrade',label: 'Projektilstärke',   desc: '+1 Projektilschaden',      xpCost: 20, icon: '⚡' },
+  { id: 'heart',             label: 'Herz-Trank',        desc: '+2 HP sofort',               goldCost: 8,  icon: '❤️' },
+  { id: 'heal_potion',       label: 'Heiltrank',          desc: '+1 Trank für den Rucksack', goldCost: 15, icon: '🧪' },
+  { id: 'shield_charge',     label: 'Schild-Ladung',      desc: '+1 Schild-Ladung',           goldCost: 20, icon: '🛡️' },
+  { id: 'projectile_upgrade',label: 'Projektilstärke',   desc: '+1 Projektilschaden',        goldCost: 45, icon: '⚡' },
 ];
+
+// ─── Gold economy ─────────────────────────────────────────────────────────────
+// XP only levels you up; GOLD buys things. Drops vary ±GOLD_DROP_VARIANCE.
+
+export const GOLD_BY_ENEMY_TYPE: Record<string, number> = {
+  speedrunner: 2,  // rat
+  basic: 3,        // goblin
+  ranger: 3,
+  shielder: 5,     // orc
+  dragon: 8,
+  'dragon-red': 8,
+};
+export const GOLD_DROP_VARIANCE = 0.25;
+export const GOLD_BOSS = 50;
+export const GOLD_CHEST_MIN = 5;
+export const GOLD_CHEST_MAX = 10;
+export const GOLD_SHARD = 10;
 
 export const NG_PLUS_HP_MULT = 1.5;
 export const NG_PLUS_DAMAGE_MULT = 1.25;

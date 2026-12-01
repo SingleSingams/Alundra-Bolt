@@ -5,12 +5,12 @@ interface ShopScreenProps {
   isOpen: boolean;
   npcName: string;
   items: ShopItem[];
-  xp: number;
+  gold: number;
   onBuy: (itemId: string) => void;
   onClose: () => void;
 }
 
-export function ShopScreen({ isOpen, npcName, items, xp, onBuy, onClose }: ShopScreenProps) {
+export function ShopScreen({ isOpen, npcName, items, gold, onBuy, onClose }: ShopScreenProps) {
   // Escape closes the shop (desktop); mandatory on phones where the close
   // button could otherwise sit below the fold.
   useEffect(() => {
@@ -34,13 +34,13 @@ export function ShopScreen({ isOpen, npcName, items, xp, onBuy, onClose }: ShopS
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-amber-300 font-bold text-lg">{npcName}</h2>
           <span className="text-yellow-400 font-mono font-bold text-sm bg-yellow-950/60 border border-yellow-600/40 rounded px-2 py-0.5">
-            {xp} XP
+            🪙 {gold} Gold
           </span>
         </div>
         <p className="text-stone-400 text-xs mb-4">Was darf es sein, Abenteurer?</p>
         <div className="flex flex-col gap-2">
           {items.map(item => {
-            const canAfford = xp >= item.xpCost;
+            const canAfford = gold >= item.goldCost;
             return (
               <button
                 key={item.id}
@@ -59,7 +59,7 @@ export function ShopScreen({ isOpen, npcName, items, xp, onBuy, onClose }: ShopS
                   <div className="text-stone-400 text-xs">{item.desc}</div>
                 </div>
                 <span className={['font-mono font-bold text-sm', canAfford ? 'text-yellow-400' : 'text-stone-500'].join(' ')}>
-                  {item.xpCost} XP
+                  {item.goldCost} 🪙
                 </span>
               </button>
             );

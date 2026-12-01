@@ -216,6 +216,7 @@ export interface SideQuestDef {
   /** For talk_npc quests: the NPC to deliver the message to. */
   targetNpc?: string;
   rewardXp: number;
+  rewardGold: number;
   rewardItem?: SideQuestRewardItem;
   rewardLabel: string;
   offerLines: string[];
@@ -233,8 +234,9 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     goal: 3,
     kind: 'gather_herb',
     rewardXp: 12,
+    rewardGold: 15,
     rewardItem: 'potion',
-    rewardLabel: '+12 XP & Heiltrank',
+    rewardLabel: '+12 XP, 15 Gold & Heiltrank',
     offerLines: [
       'Bevor du fragst: Ja, ich braue dir Tränke. Aber meine Regale sind so leer wie Brams Kopf um Mitternacht.',
       'Die Leere frisst zuerst die Kräuter, weißt du. Als hätte sie Angst vor dem, was heilt.',
@@ -254,8 +256,9 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     goal: 2,
     kind: 'kill_dragon',
     rewardXp: 30,
+    rewardGold: 30,
     rewardItem: 'shield_charge',
-    rewardLabel: '+30 XP & Schild-Ladung',
+    rewardLabel: '+30 XP, 30 Gold & Schild-Ladung',
     offerLines: [
       'Kael, hör zu. Im tiefen Verlies sind DRACHEN. Echte. Ich habe sie gehört. Na gut — Theron hat sie gehört und mir davon erzählt. Aber ich habe SEHR aufmerksam zugehört.',
       'Die Leute lachen über mich und meine Schatten. Aber wenn ein Drache kommt, lacht keiner mehr.',
@@ -278,8 +281,9 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     goal: 4,
     kind: 'gather_wood',
     rewardXp: 15,
+    rewardGold: 18,
     rewardItem: 'heal_full',
-    rewardLabel: '+15 XP & Freibier (volle Heilung)',
+    rewardLabel: '+15 XP, 18 Gold & Freibier (volle Heilung)',
     offerLines: [
       'Kael! Du siehst kräftig aus. Und du gehst sowieso dauernd in den Wald, oder? Mein Stammtisch — das dritte Bein ist hinüber.',
       'Das ist nicht irgendein Tisch. An dem Tisch saß Arthos, bevor er in den Osten zog. Sein Name ist unten reingeschnitzt. Falsch geschrieben, aber reingeschnitzt.',
@@ -303,8 +307,9 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     goal: 3,
     kind: 'gather_ore',
     rewardXp: 20,
+    rewardGold: 20,
     rewardItem: 'sword_upgrade',
-    rewardLabel: '+20 XP & geschärftes Schwert',
+    rewardLabel: '+20 XP, 20 Gold & geschärftes Schwert',
     offerLines: [
       'Mein Urgroßvater hat Arthos\' Schild geschmiedet. Wusstest du das? DIESE Esse. DIESER Amboss.',
       'Er gab ihm damals auch ein Glückseisen mit — ein Hufeisen aus Verlies-Erz. „Damit der Junge heimfindet", hat er gesagt. (Pause.) Hat nicht funktioniert.',
@@ -324,8 +329,9 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     goal: 4,
     kind: 'kill_any',
     rewardXp: 15,
+    rewardGold: 15,
     rewardItem: 'potion',
-    rewardLabel: '+15 XP & Waldbeeren-Trank',
+    rewardLabel: '+15 XP, 15 Gold & Waldbeeren-Trank',
     offerLines: [
       'Kael! Ein Notfall. Die Schatten-Viecher wetzen ihre Krallen an meinen Bäumen. An GERHARD, Kael.',
       'Gerhard ist 300 Jahre alt. Er hat den großen Sturm überlebt, zwei Blitzeinschläge und eine sehr aggressive Spechtfamilie. Er wird NICHT als Kratzbaum enden.',
@@ -349,8 +355,9 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     kind: 'talk_npc',
     targetNpc: 'selin',
     rewardXp: 25,
+    rewardGold: 25,
     rewardItem: 'potion',
-    rewardLabel: '+25 XP & Trank',
+    rewardLabel: '+25 XP, 25 Gold & Trank',
     offerLines: [
       'Warte. Bevor du weitergehst — im Verlies ist eine Frau gefangen. Selin. Sie... sie ist meine Schwester, Kael.',
       'Ich bin weggerannt und habe sie ZURÜCKGELASSEN. Ich kann ihr nicht unter die Augen treten. Nicht so.',
@@ -378,8 +385,9 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     goal: 3,
     kind: 'gather_essence',
     rewardXp: 25,
+    rewardGold: 25,
     rewardItem: 'shield_charge',
-    rewardLabel: '+25 XP & Schild-Ladung',
+    rewardLabel: '+25 XP, 25 Gold & Schild-Ladung',
     offerLines: [
       'Mein Schutzzauber flackert. Er braucht Essenz — die Funken, die die Schatten hinterlassen, wenn sie fallen.',
       'Ironisch, nicht? Das Dunkel liefert das Licht, das uns vor ihm schützt. Fast, als wollte ein Teil von ihm, dass wir bleiben.',

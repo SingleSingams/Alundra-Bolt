@@ -55,7 +55,6 @@ import {
   ShopItemId,
   SHOP_ITEMS,
   HEART_HEAL_AMOUNT,
-  POTION_HEAL_AMOUNT,
   MaterialId,
   MATERIALS,
   RECIPES,
@@ -64,6 +63,9 @@ import {
   SideQuestState,
   AIM_ASSIST_RANGE,
   AIM_ASSIST_CONE_DEG,
+  GOLD_BY_ENEMY_TYPE,
+  GOLD_DROP_VARIANCE,
+  GOLD_BOSS,
 } from './constants';
 import { ResourceNode, ResourceKind } from './ResourceNode';
 import { Quality } from './Quality';
@@ -240,9 +242,10 @@ export class MainScene extends Phaser.Scene {
         },
         getPotions: () => this.potions,
         addPotions: (delta) => this.addPotions(delta),
+        addGold: (amount) => this.addGold(amount),
         isEnhancedPotions: () => this.enhancedPotions,
         getCurrentZone: () => this.currentZone,
-        getXp: () => this.xp,
+        getGold: () => this.gold,
       },
     );
 
@@ -313,6 +316,7 @@ export class MainScene extends Phaser.Scene {
     this.emitQuestState();
     this.emitMaterialsChange();
     this.emitSideQuests();
+    this.game.events.emit(GAME_EVENTS.GOLD_CHANGE, this.gold);
     this.useItemKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.E);
 
     // The world stands still while the player reads or shops: the boss can
@@ -677,6 +681,7 @@ export class MainScene extends Phaser.Scene {
     this.boss = null;
     this.bossDefeated = true;
     this.gainXpWithCombo(XP_PER_BOSS);
+    this.addGold(GOLD_BOSS);
     SoundSystem.playBossDeath();
     if (!this.questBossKilled) {
       this.questBossKilled = true;
@@ -920,6 +925,7 @@ export class MainScene extends Phaser.Scene {
     }
     this.progressSideQuests('kill_any');
     this.gainXpWithCombo(XP_BY_ENEMY_TYPE[enemyType ?? ''] ?? XP_PER_ENEMY);
+    this.addGold(this.rollGoldDrop(GOLD_BY_ENEMY_TYPE[enemyType ?? ''] ?? 2));
     SoundSystem.playEnemyDeath();
     HapticSystem.death();
     this.juice.spawnParticleBurst(x, y, 0xef4444, 12, 70, 500);
@@ -1153,18 +1159,34 @@ export class MainScene extends Phaser.Scene {
 
   private handleShopBuy(itemId: ShopItemId): void {
     const item = SHOP_ITEMS.find(i => i.id === itemId);
-    if (!item || this.xp < item.xpCost) return;
-    this.xp -= item.xpCost;
-    this.game.events.emit(GAME_EVENTS.XP_CHANGE, { xp: this.xp, level: this.level, nextLevelXp: XP_THRESHOLDS[this.level - 1] ?? null });
+    // Gold buys things; XP only levels (the old XP-as-currency sabotaged leveling).
+    if (!item || this.gold < item.goldCost) return;
+    this.addGold(-item.goldCost, false);
     switch (itemId) {
       case 'heart':              this.player.heal(HEART_HEAL_AMOUNT); SoundSystem.playHeal(); break;
-      case 'heal_potion':        this.player.heal(POTION_HEAL_AMOUNT); SoundSystem.playHeal(); break;
+      case 'heal_potion':        this.grantItem('potion'); break;
       case 'shield_charge':      this.player.addShield(); break;
       case 'projectile_upgrade': this.currentProjectileDamage += 1; break;
     }
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0xfde68a, 8, 50, 350);
     this.saveCurrentState();
-    this.game.events.emit(GAME_EVENTS.SHOP_OPEN, { npcName: 'Händler Aldric', items: SHOP_ITEMS, xp: this.xp });
+    this.game.events.emit(GAME_EVENTS.SHOP_OPEN, { npcName: 'Händler Aldric', items: SHOP_ITEMS, gold: this.gold });
+  }
+
+  /** Adds (or removes) gold, updates the HUD and optionally shows a popup. */
+  private addGold(amount: number, showText = true): void {
+    this.gold = Math.max(0, this.gold + amount);
+    this.game.events.emit(GAME_EVENTS.GOLD_CHANGE, this.gold);
+    if (showText && amount > 0) {
+      this.juice.showFloatingText(this.player.x, this.player.y - 30, `+${amount} Gold`, '#fcd34d');
+    }
+    this.saveCurrentState();
+  }
+
+  /** Enemy gold drop with ±25% variance. */
+  private rollGoldDrop(base: number): number {
+    const v = GOLD_DROP_VARIANCE;
+    return Math.max(1, Math.round(base * (1 - v + Math.random() * 2 * v)));
   }
 
   private handleSkillChosen(skill: LevelUpSkill): void {
@@ -1386,6 +1408,7 @@ export class MainScene extends Phaser.Scene {
     if (!quest) return;
     this.sideQuests[questId] = -1;
     this.gainXp(quest.rewardXp);
+    this.addGold(quest.rewardGold);
     switch (quest.rewardItem) {
       case 'potion':        this.grantItem('potion'); break;
       case 'shield_charge': this.player.addShield(); break;

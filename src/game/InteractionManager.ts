@@ -17,6 +17,8 @@ import {
   RESOURCE_INTERACT_RADIUS,
   SHOP_ITEMS,
   MATERIALS,
+  GOLD_CHEST_MIN,
+  GOLD_CHEST_MAX,
 } from './constants';
 
 const NPC_INTERACT_RADIUS = 42;
@@ -32,9 +34,11 @@ export interface InteractionCallbacks {
   getNpcLines(npcId: string): string[] | null;
   getPotions(): number;
   addPotions(delta: number): void;
+  /** Adds gold (chest bonus etc.); the scene handles HUD + popup. */
+  addGold(amount: number): void;
   isEnhancedPotions(): boolean;
   getCurrentZone(): ZoneId;
-  getXp(): number;
+  getGold(): number;
 }
 
 export class InteractionManager {
@@ -185,7 +189,7 @@ export class InteractionManager {
       return;
     }
     if (npc.isShop && !override) {
-      this.game.events.emit(GAME_EVENTS.SHOP_OPEN, { npcName: npc.npcName, items: SHOP_ITEMS, xp: this.cb.getXp() });
+      this.game.events.emit(GAME_EVENTS.SHOP_OPEN, { npcName: npc.npcName, items: SHOP_ITEMS, gold: this.cb.getGold() });
       return;
     }
     const payload: DialogPayload = {
@@ -203,6 +207,8 @@ export class InteractionManager {
 
   applyChestReward(reward: InventoryItem): void {
     this.cb.grantItem(reward);
+    // Every chest also holds a little gold.
+    this.cb.addGold(Phaser.Math.Between(GOLD_CHEST_MIN, GOLD_CHEST_MAX));
   }
 
   handleUsePotion(): void {

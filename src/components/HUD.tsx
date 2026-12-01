@@ -234,6 +234,7 @@ interface HUDProps {
   isJumping: boolean;
   /** Heiltrank count (the old 3-slot inventory became stats). */
   potions: number;
+  gold: number;
   zone: ZoneId;
   xp: number;
   level: number;
@@ -253,7 +254,7 @@ interface HUDProps {
   onMapToggle?: (open: boolean) => void;
 }
 
-export function HUD({ hp, maxHp, potions, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle }: HUDProps) {
+export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle }: HUDProps) {
   const fullHearts = Math.floor(hp / 2);
   const hasHalf = hp % 2 === 1;
   const totalSlots = Math.ceil(maxHp / 2);
@@ -316,6 +317,14 @@ export function HUD({ hp, maxHp, potions, zone, xp, level, nextLevelXp, minimapD
             </div>
           )}
           <XPBar xp={xp} level={level} nextLevelXp={nextLevelXp} />
+          <div className="flex items-center gap-1 mt-1">
+            <svg width="11" height="11" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" fill="#fbbf24" stroke="#b45309" strokeWidth="2" />
+              <circle cx="12" cy="12" r="6" fill="none" stroke="#b45309" strokeWidth="1.5" />
+            </svg>
+            <span className="text-[10px] font-mono font-bold text-amber-300">{gold}</span>
+            <span className="text-[8px] text-stone-500 uppercase tracking-widest">Gold</span>
+          </div>
         </div>
 
         {/* Right: icon buttons */}
