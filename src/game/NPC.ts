@@ -46,7 +46,7 @@ export class NPC extends Phaser.GameObjects.Container {
     this.isShop = def.isShop ?? false;
     this.station = def.station;
 
-    this.shadow = scene.add.image(0, 17, 'shadow').setAlpha(0.6).setScale(0.8, 0.38);
+    this.shadow = scene.add.image(0, 18, 'shadow-actor').setAlpha(0.9).setScale(0.95, 0.44);
 
     const spriteKey = def.spriteKey && scene.textures.exists(def.spriteKey) ? def.spriteKey : null;
 

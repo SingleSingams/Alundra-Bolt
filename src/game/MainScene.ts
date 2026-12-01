@@ -143,7 +143,6 @@ export class MainScene extends Phaser.Scene {
   private resourceNodes: ResourceNode[] = [];
   private currentZone: ZoneId = 'grasslands';
   private isTransitioning = false;
-  private ambientBreathTime = 0;
   private currentAttackDamage = ATTACK_DAMAGE;
   private currentProjectileDamage = PROJECTILE_DAMAGE;
   private boss: Boss | null = null;
@@ -1677,7 +1676,9 @@ export class MainScene extends Phaser.Scene {
 
   private setupCamera(): void {
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.cameras.main.startFollow(this.player, true, CAMERA_LERP, CAMERA_LERP);
+    // No pixel rounding: the art is painted/antialiased, and rounding the
+    // scroll made the whole world step in 1px jolts while walking.
+    this.cameras.main.startFollow(this.player, false, CAMERA_LERP, CAMERA_LERP);
     this.cameras.main.setZoom(this.computeZoom());
     this.scale.on(Phaser.Scale.Events.RESIZE, () => {
       this.cameras.main.setZoom(this.computeZoom());
@@ -1781,8 +1782,7 @@ export class MainScene extends Phaser.Scene {
       this.interactionMgr.handleUsePotion();
     }
 
-    this.ambientBreathTime += delta * 0.00055;
-    this.cameras.main.setFollowOffset(0, Math.sin(this.ambientBreathTime) * 1.2);
+
 
     // Screen-edge objective hint (updates twice a second).
     this.objectiveTimer += delta;

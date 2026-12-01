@@ -15,7 +15,7 @@ export const MAX_HP = 6;
 export const HEART_HEAL_AMOUNT = 2;
 export const POTION_HEAL_AMOUNT = 4;
 
-export const CAMERA_LERP = 0.08;
+export const CAMERA_LERP = 0.17; // tight follow: the hero stays centred instead of drifting
 
 export const TILE_VARIANTS = 5;
 

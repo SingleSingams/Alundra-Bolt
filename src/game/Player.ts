@@ -51,8 +51,8 @@ const KNIGHT_SCALE = 0.26; // 216px-tall painted pose → ~56px on screen
 /** Local y of the knight's feet (= bottom of the physics body). The sprite is
  *  anchored there so it stands ON its shadow instead of hovering above it. */
 const FEET_Y = 20;
-/** One stride (contact → passing → contact) of the 9fps walk anim, in ms. */
-const STEP_MS = 222;
+/** One stride pose of the 6.5fps walk anim (= one foot contact), in ms. */
+const STEP_MS = 154;
 
 export class Player extends Phaser.GameObjects.Container {
   private shadow: Phaser.GameObjects.Image;
@@ -113,7 +113,7 @@ export class Player extends Phaser.GameObjects.Container {
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
 
-    this.shadow = scene.add.image(0, FEET_Y, 'shadow').setAlpha(0.75).setScale(1.0, 0.42);
+    this.shadow = scene.add.image(0, FEET_Y, 'shadow-actor').setScale(1.1, 0.5);
     this.sprite = scene.add.sprite(0, FEET_Y, 'knight', 0).setScale(KNIGHT_SCALE);
     this.sprite.setOrigin(0.5, 0.875); // feet line of the 256px-high pose frame
     this.sprite.play('knight-idle');
@@ -518,8 +518,8 @@ export class Player extends Phaser.GameObjects.Container {
 
     const jumpProgress = Math.min(1, Math.abs(this.jumpOffset) / 14);
     // More pronounced shadow — shrinks more and fades more during jump
-    this.shadow.setScale(1 - jumpProgress * 0.5, (1 - jumpProgress * 0.45) * 0.42);
-    this.shadow.setAlpha(0.75 - jumpProgress * 0.45);
+    this.shadow.setScale((1 - jumpProgress * 0.5) * 1.1, (1 - jumpProgress * 0.45) * 0.5);
+    this.shadow.setAlpha(1 - jumpProgress * 0.5);
 
     this.directionIndicator.y = this.jumpOffset;
   }
@@ -536,12 +536,13 @@ export class Player extends Phaser.GameObjects.Container {
       const pace = Phaser.Math.Clamp(speed / PLAYER_SPEED, 0.45, 1.4);
       if (this.sprite.anims) this.sprite.anims.timeScale = pace;
       this.walkCycle += (delta * pace * Math.PI) / STEP_MS;
+      // gentle rise mid-step, back on the ground at each contact — no
+      // squash/lean on top of the pose swap (that read as jelly)
       const lift = Math.abs(Math.sin(this.walkCycle));
-      this.sprite.y -= lift * 3.2;
+      this.sprite.y -= lift * 1.8;
       if (!this.isAttacking) {
-        const squash = 1 - lift; // 1 at foot contact
-        this.sprite.setScale(KNIGHT_SCALE * (1 + squash * 0.035), KNIGHT_SCALE * (1 - squash * 0.04));
-        this.sprite.angle = Math.sin(this.walkCycle) * 1.5;
+        this.sprite.setScale(KNIGHT_SCALE);
+        this.sprite.angle = 0;
       }
       // dust on every foot contact
       const contact = Math.floor(this.walkCycle / Math.PI);
@@ -550,7 +551,7 @@ export class Player extends Phaser.GameObjects.Container {
         this.puffStepDust();
       }
       // shadow breathes with the bounce
-      this.shadow.setScale(1.0 - lift * 0.08, 0.42 - lift * 0.03);
+      this.shadow.setScale(1.1 - lift * 0.06, 0.5 - lift * 0.025);
     } else {
       if (this.sprite.anims) this.sprite.anims.timeScale = 1;
       this.walkCycle = 0;

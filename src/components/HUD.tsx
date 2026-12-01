@@ -313,8 +313,10 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, mi
         className="absolute top-0 left-0 right-0 z-30 flex items-start justify-between pointer-events-none select-none"
         style={{ padding: 'max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right)) 0 max(0.5rem, env(safe-area-inset-left))' }}
       >
-        {/* Left: hearts + XP */}
-        <div className="bg-stone-900/70 backdrop-blur-sm border border-stone-700/50 rounded-xl px-2.5 py-2 shadow-lg max-w-[55vw]">
+        {/* Left column: hearts/XP/gold, then the quest card BELOW it (one
+            flex column, so a growing hearts panel can never cover the quests) */}
+        <div className="flex flex-col items-start gap-1.5 max-w-[55vw]">
+        <div className="bg-stone-900/70 backdrop-blur-sm border border-stone-700/50 rounded-xl px-2.5 py-2 shadow-lg">
           <div className="flex items-center gap-0.5">
             {Array.from({ length: totalSlots }).map((_, i) => (
               <Heart
@@ -347,6 +349,52 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, mi
             <span className="text-[10px] font-mono font-bold text-amber-300">{gold}</span>
             <span className="text-[8px] text-stone-500 uppercase tracking-widest">Gold</span>
           </div>
+        </div>
+          {(quest || (sideQuests && sideQuests.some(q => !q.done))) && (
+          <div className="bg-stone-900/80 backdrop-blur-sm border border-amber-700/50 rounded-xl px-2.5 py-1.5 shadow-lg w-[190px] max-w-full">
+            {quest && (
+              <>
+                <div className="text-[8px] font-bold tracking-widest text-amber-500/80 uppercase mb-1">Aufgabe</div>
+                <div className="text-[11px] text-amber-100 font-medium leading-tight">{quest.label}</div>
+                {quest.goal > 1 && (
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <div className="flex-1 h-1 rounded-full bg-stone-700/60 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-500 transition-all duration-500"
+                        style={{ width: `${Math.min((quest.progress / quest.goal) * 100, 100)}%` }}
+                      />
+                    </div>
+                    <span className="text-[9px] font-mono text-stone-400 shrink-0">{quest.progress}/{quest.goal}</span>
+                  </div>
+                )}
+              </>
+            )}
+            {sideQuests && sideQuests.filter(q => !q.done).length > 0 && (
+              <>
+                <div className={cn('text-[8px] font-bold tracking-widest text-emerald-500/80 uppercase mb-1', quest && 'mt-2')}>
+                  Nebenaufgaben
+                </div>
+                {sideQuests.filter(q => !q.done).slice(0, 2).map(q => (
+                  <div key={q.id} className="mb-1 last:mb-0">
+                    <div className="text-[10px] text-emerald-100 font-medium leading-tight">{q.title}</div>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <div className="flex-1 h-1 rounded-full bg-stone-700/60 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                          style={{ width: `${Math.min((q.progress / q.goal) * 100, 100)}%` }}
+                        />
+                      </div>
+                      <span className="text-[9px] font-mono text-stone-400 shrink-0">{q.progress}/{q.goal}</span>
+                    </div>
+                  </div>
+                ))}
+                {sideQuests.filter(q => !q.done).length > 2 && (
+                  <div className="text-[9px] text-stone-500 mt-0.5">+{sideQuests.filter(q => !q.done).length - 2} weitere</div>
+                )}
+              </>
+            )}
+          </div>
+          )}
         </div>
 
         {/* Right: icon buttons */}
@@ -457,58 +505,6 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, mi
               <div className={cn('text-[9px] font-bold tracking-wide mt-0.5', combo >= 10 ? 'text-red-400' : combo >= 6 ? 'text-orange-400' : 'text-amber-400')}>
                 {combo >= 10 ? '×3 XP' : combo >= 6 ? '×2 XP' : '×1.5 XP'}
               </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── Quest badge ── */}
-      {(quest || (sideQuests && sideQuests.length > 0)) && (
-        <div
-          className="absolute pointer-events-none select-none"
-          style={{
-            top: 'calc(max(0.5rem, env(safe-area-inset-top)) + 3.5rem)',
-            left: 'max(0.5rem, env(safe-area-inset-left))',
-          }}
-        >
-          <div className="bg-stone-900/80 backdrop-blur-sm border border-amber-700/50 rounded-xl px-2.5 py-1.5 shadow-lg max-w-[190px]">
-            {quest && (
-              <>
-                <div className="text-[8px] font-bold tracking-widest text-amber-500/80 uppercase mb-1">Aufgabe</div>
-                <div className="text-[11px] text-amber-100 font-medium leading-tight">{quest.label}</div>
-                {quest.goal > 1 && (
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <div className="flex-1 h-1 rounded-full bg-stone-700/60 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-amber-500 transition-all duration-500"
-                        style={{ width: `${Math.min((quest.progress / quest.goal) * 100, 100)}%` }}
-                      />
-                    </div>
-                    <span className="text-[9px] font-mono text-stone-400 shrink-0">{quest.progress}/{quest.goal}</span>
-                  </div>
-                )}
-              </>
-            )}
-            {sideQuests && sideQuests.filter(q => !q.done).length > 0 && (
-              <>
-                <div className={cn('text-[8px] font-bold tracking-widest text-emerald-500/80 uppercase mb-1', quest && 'mt-2')}>
-                  Nebenaufgaben
-                </div>
-                {sideQuests.filter(q => !q.done).map(q => (
-                  <div key={q.id} className="mb-1 last:mb-0">
-                    <div className="text-[10px] text-emerald-100 font-medium leading-tight">{q.title}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <div className="flex-1 h-1 rounded-full bg-stone-700/60 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                          style={{ width: `${Math.min((q.progress / q.goal) * 100, 100)}%` }}
-                        />
-                      </div>
-                      <span className="text-[9px] font-mono text-stone-400 shrink-0">{q.progress}/{q.goal}</span>
-                    </div>
-                  </div>
-                ))}
-              </>
             )}
           </div>
         </div>

@@ -88,7 +88,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       : (type === 'dragon' || type === 'dragon-red') ? 'enemy'
       : 'enemy';
 
-    this.shadow = scene.add.image(0, 11, 'shadow').setAlpha(0.55).setScale(0.5, 0.32);
+    this.shadow = scene.add.image(0, 12, 'shadow-actor').setAlpha(0.9).setScale(0.75, 0.4);
 
     if (realSpriteKey && scene.textures.exists(realSpriteKey)) {
       const spriteScale = (type === 'dragon' || type === 'dragon-red') ? ENEMY_SPRITE_SCALE * 1.45
@@ -306,9 +306,9 @@ export class Enemy extends Phaser.GameObjects.Container {
     if (speed > 2) {
       this.motionTime += dt * (0.012 + speed * 0.00006);
       const step = Math.abs(Math.sin(this.motionTime));
-      this.sprite.y = 12 - step * 2.5;
-      this.sprite.angle = Math.sin(this.motionTime) * 4;
-      this.sprite.setScale(this.baseScale * (1 + step * 0.03), this.baseScale * (1 - step * 0.03));
+      this.sprite.y = 12 - step * 2;
+      this.sprite.angle = Math.sin(this.motionTime) * 2.2;
+      this.sprite.setScale(this.baseScale);
     } else {
       this.motionTime += dt * 0.003;
       const breathe = Math.sin(this.motionTime);

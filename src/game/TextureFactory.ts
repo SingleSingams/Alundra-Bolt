@@ -356,6 +356,26 @@ export function createPlayerTexture(scene: Phaser.Scene): void {
 }
 
 export function createShadowTexture(scene: Phaser.Scene): void {
+  // Characters get a denser contact shadow: on dark ground the soft scenery
+  // shadow vanished and the figures looked like they were floating.
+  if (!scene.textures.exists('shadow-actor')) {
+    const W = 56, H = 24;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d')!;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(1, H / W);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, W / 2);
+    g.addColorStop(0, 'rgba(0,0,0,0.72)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.45)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-W / 2, -W / 2, W, W);
+    ctx.restore();
+    scene.textures.addCanvas('shadow-actor', canvas);
+  }
   if (scene.textures.exists('shadow')) return;
 
   // Soft radial blob shadow (canvas gradient) instead of a hard-edged ellipse.

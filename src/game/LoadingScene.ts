@@ -84,12 +84,14 @@ export class LoadingScene extends Phaser.Scene {
         this.anims.create({ key, frames: [{ key: texture, frame: 0 }], frameRate: 1, repeat: -1 });
       }
     };
-    // The hero has real painted poses: stride / stand / stride / stand.
+    // The hero has real painted poses (idle, two strides, slash).
     this.anims.create({ key: 'knight-idle', frames: [{ key: 'knight', frame: 0 }], frameRate: 1, repeat: -1 });
+    // Only the two stride poses alternate: the idle pose's spread cape made
+    // every other frame "pop" when it was part of the cycle.
     this.anims.create({
       key: 'knight-walk',
-      frames: [1, 0, 2, 0].map(frame => ({ key: 'knight', frame })),
-      frameRate: 9,
+      frames: [1, 2].map(frame => ({ key: 'knight', frame })),
+      frameRate: 6.5,
       repeat: -1,
     });
     this.anims.create({ key: 'knight-attack', frames: [{ key: 'knight', frame: 3 }], frameRate: 1, repeat: 0 });
