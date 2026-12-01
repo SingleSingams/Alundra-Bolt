@@ -39,9 +39,10 @@ function drawTree(
   y: number,
 ): void {
   if (scene.textures.exists('decor-tree')) {
-    const shadow = scene.add.image(x + 4, y + 26, 'shadow').setScale(1.5, 0.95).setAlpha(0.8);
+    // Painted oak: anchored at the trunk base so it towers over the hero.
+    const shadow = scene.add.image(x + 6, y + 8, 'shadow').setScale(2.1, 0.95).setAlpha(0.75);
     shadow.setDepth(0.1);
-    const tree = scene.add.image(x, y - 14, 'decor-tree').setScale(0.38);
+    const tree = scene.add.image(x, y + 10, 'decor-tree').setScale(0.62).setOrigin(0.5, 0.95);
     tree.setDepth(y + 0.5);
     treeGroup.add(shadow);
     treeGroup.add(tree);
@@ -263,9 +264,21 @@ export function placeObstacles(
       if (rng.frac() > density) continue;
       const px = tx * TILE_SIZE + TILE_SIZE / 2;
       const py = ty * TILE_SIZE + TILE_SIZE / 2;
-      const rock = obstacles.create(px, py, 'rock') as Phaser.Physics.Arcade.Image;
+      const painted = _scene.textures.exists('decor-rock');
+      const rock = obstacles.create(px, py, painted ? 'decor-rock' : 'rock') as Phaser.Physics.Arcade.Image;
+      if (painted) {
+        // Painted boulder cluster, sized to one tile; flip/scale jitter so
+        // repeats don't read as copies.
+        const w = TILE_SIZE * (1.05 + rng.frac() * 0.35);
+        rock.setDisplaySize(w, w * 0.62);
+        rock.setFlipX(rng.frac() < 0.5);
+        rock.setOrigin(0.5, 0.6);
+      }
       rock.setDepth(py);
       rock.refreshBody();
+      if (painted) {
+        (rock.body as Phaser.Physics.Arcade.StaticBody).setSize(TILE_SIZE * 0.85, TILE_SIZE * 0.5);
+      }
     }
   }
   for (const pos of TREE_POSITIONS) {
@@ -317,10 +330,19 @@ export function spawnHazards(
   for (const h of spawns) {
     const px = h.tx * TILE_SIZE + TILE_SIZE / 2;
     const py = h.ty * TILE_SIZE + TILE_SIZE / 2;
-    const key = h.kind === 'lava' ? 'hazard-lava' : 'hazard-thorns';
+    // Thorns: the painted bush, darkened into a bramble patch.
+    const paintedThorns = h.kind === 'thorns' && _scene.textures.exists('decor-bush');
+    const key = h.kind === 'lava' ? 'hazard-lava' : paintedThorns ? 'decor-bush' : 'hazard-thorns';
     const tile = hazardGroup.create(px, py, key) as Phaser.Physics.Arcade.Image;
-    tile.setDepth(0.5);
+    if (paintedThorns) {
+      tile.setDisplaySize(TILE_SIZE * 1.15, TILE_SIZE * 1.0);
+      tile.setTint(0x7b5a4e);
+      tile.setDepth(py);
+    } else {
+      tile.setDepth(0.5);
+    }
     tile.refreshBody();
+    if (paintedThorns) (tile.body as Phaser.Physics.Arcade.StaticBody).setSize(TILE_SIZE, TILE_SIZE);
   }
 }
 

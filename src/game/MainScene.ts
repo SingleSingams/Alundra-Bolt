@@ -124,6 +124,8 @@ export class MainScene extends Phaser.Scene {
   private treeGroup!: Phaser.GameObjects.Group;
   private decorGroup!: Phaser.GameObjects.Group;
   private groundLayer!: Phaser.Tilemaps.TilemapLayer;
+  /** Painted seamless ground texture per zone (replaces the tile look). */
+  private groundPaint: Phaser.GameObjects.TileSprite | null = null;
   private obstacles!: Phaser.Physics.Arcade.StaticGroup;
   private treeObstacles!: Phaser.Physics.Arcade.StaticGroup;
   private hazardGroup!: Phaser.Physics.Arcade.StaticGroup;
@@ -218,9 +220,19 @@ export class MainScene extends Phaser.Scene {
     NPC.ensureTextures(this);
 
     // Large soft light/dark patches over the tiled ground — breaks repetition
+    // Painted ground: one seamless 512px texture per zone family, tiled over
+    // the world. Sits above the (fallback) tilemap; the soft detail overlay
+    // on top breaks up visible repetition.
+    if (this.textures.exists('ground-grass')) {
+      this.groundPaint = this.add.tileSprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH, WORLD_HEIGHT, 'ground-grass');
+      this.groundPaint.setTileScale(0.62);
+      this.groundPaint.setDepth(0.01);
+      // Fully covered — don't pay for drawing 3600 tiles underneath.
+      this.groundLayer.setVisible(false);
+    }
     const groundDetail = this.add.tileSprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH, WORLD_HEIGHT, 'ground-detail');
     groundDetail.setDepth(0.02);
-    groundDetail.setAlpha(0.8);
+    groundDetail.setAlpha(this.groundPaint ? 0.35 : 0.8);
 
     this.juice = new JuiceHelper(this);
     this.atmosphere = new AtmosphereSystem(this);
@@ -317,7 +329,7 @@ export class MainScene extends Phaser.Scene {
       this.time.delayedCall(900, () => {
         const introPayload: DialogPayload = {
           npcName: 'Mira die Dorfälteste',
-          portrait: 'assets/portraits/elder-woman.webp',
+          portrait: 'assets/portraits/mira.webp',
           lines: INTRO_LINES,
         };
         this.player.setDialogActive(true);
@@ -451,6 +463,26 @@ export class MainScene extends Phaser.Scene {
     this.clearZoneContent();
     this.exploredChunks.clear();
     this.groundLayer.setTint(ZONES[zone].tint);
+    if (this.groundPaint) {
+      const groundKey = zone === 'grasslands' ? 'ground-grass'
+        : zone === 'forest' ? 'ground-forest'
+        : zone === 'boss_room' ? 'ground-boss'
+        : 'ground-dungeon';
+      if (this.textures.exists(groundKey)) this.groundPaint.setTexture(groundKey);
+      // Per-zone grading: the ground must stay calmer and darker than the
+      // characters so they read clearly on top of it.
+      const look: Record<ZoneId, { scale: number; tint: number }> = {
+        grasslands:       { scale: 0.62, tint: 0xffffff },
+        forest:           { scale: 0.8,  tint: 0x9aa892 },
+        dungeon:          { scale: 0.42, tint: 0x8e8c98 },
+        dungeon_interior: { scale: 0.42, tint: 0x6f6a80 },
+        boss_room:        { scale: 0.55, tint: 0xbfb0d0 },
+      };
+      const l = look[zone];
+      this.groundPaint.setTileScale(l.scale);
+      if (l.tint === 0xffffff) this.groundPaint.clearTint();
+      else this.groundPaint.setTint(l.tint);
+    }
 
     // Seeded layout RNG: the same zone looks the same every visit of a run —
     // landmarks stay landmarks. NG+ reshuffles.
@@ -475,6 +507,17 @@ export class MainScene extends Phaser.Scene {
 
     placeTrees(this, this.treeGroup, config.numTrees, rng);
     placeObstacles(this, this.obstacles, this.treeObstacles, config.obstacleDensity, protectedTiles, rng);
+    // Grade the painted boulders into the zone's light (they're daylight-lit).
+    const rockTint: Partial<Record<ZoneId, number>> = {
+      forest: 0xa3ad96, dungeon: 0x9a98a6, dungeon_interior: 0x85809a, boss_room: 0x9d8cb0,
+    };
+    const rt = rockTint[zone];
+    if (rt !== undefined) {
+      for (const o of this.obstacles.getChildren()) {
+        const img = o as Phaser.Physics.Arcade.Image;
+        if (img.texture?.key === 'decor-rock') img.setTint(rt);
+      }
+    }
     placeDecorations(this, this.decorGroup, this.currentZone, protectedTiles, rng);
     if (this.currentZone === 'grasslands') placeVillage(this, this.obstacles, this.decorGroup);
     if (this.currentZone === 'forest') {

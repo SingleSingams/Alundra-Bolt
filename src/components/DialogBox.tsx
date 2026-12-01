@@ -11,16 +11,16 @@ interface DialogBoxProps {
   onClose: () => void;
 }
 
-// Portrait images are multi-pose sheets (cols × 2 rows).
-// background-size: <cols*100>% shows exactly 1 column (the first/idle pose).
-function Portrait({ src, name, columns = 3 }: { src: string; name: string; columns?: number }) {
+// Portraits are single painted head-and-shoulder images (320×240). A legacy
+// multi-pose sheet can still be shown via `columns` (first pose only).
+function Portrait({ src, name, columns }: { src: string; name: string; columns?: number }) {
   return (
     <div
-      className="w-14 h-14 rounded-lg border-2 border-amber-600/60 shadow-lg flex-shrink-0 overflow-hidden"
+      className="w-16 h-16 rounded-lg border-2 border-amber-600/60 shadow-lg flex-shrink-0 overflow-hidden bg-stone-800"
       style={{
         backgroundImage: `url(${src})`,
-        backgroundSize: `${columns * 100}% auto`,
-        backgroundPosition: '0% 0%',
+        backgroundSize: columns ? `${columns * 100}% auto` : 'cover',
+        backgroundPosition: columns ? '0% 0%' : 'center top',
         backgroundRepeat: 'no-repeat',
         imageRendering: 'auto',
       }}

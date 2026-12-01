@@ -85,6 +85,13 @@ export const ENEMY_SCALE_BY_ZONE: Record<ZoneId, { hpMult: number; contactDamage
   boss_room:        { hpMult: 2.0,  contactDamage: 3 },
 };
 
+/** Every named NPC's own painted sprite sheet (public/assets/<key>.webp). */
+export const NPC_SPRITE_KEYS = [
+  'npc-mira', 'npc-elara', 'npc-torvin', 'npc-magnus', 'npc-bram', 'npc-aldric',
+  'npc-theron', 'npc-lina', 'npc-finn', 'npc-soldier', 'npc-arwen', 'npc-selin',
+  'npc-knight', 'npc-yara',
+] as const;
+
 /** Hard cap for max HP (hp_up skill): 6 hearts. */
 export const MAX_HP_CAP = 12;
 

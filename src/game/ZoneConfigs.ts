@@ -32,8 +32,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'elara',
         name: 'Elara die Kräuterkundige',
-        spriteKey: 'npc-innkeeper-woman',
-        portrait: 'assets/portraits/innkeeper.webp',
+        spriteKey: 'npc-elara',
+        portrait: 'assets/portraits/elara.webp',
         x: cx - 155,
         y: cy + 20,
         station: 'alchemy',
@@ -45,8 +45,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'torvin',
         name: 'Schmied Torvin',
-        spriteKey: 'npc-old-explorer',
-        portrait: 'assets/portraits/explorer.webp',
+        spriteKey: 'npc-torvin',
+        portrait: 'assets/portraits/torvin.webp',
         x: cx - 165,
         y: cy + 185,
         station: 'forge',
@@ -57,8 +57,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'magnus',
         name: 'Alter Magnus',
-        spriteKey: 'npc-old-explorer',
-        portrait: 'assets/portraits/explorer.webp',
+        spriteKey: 'npc-magnus',
+        portrait: 'assets/portraits/magnus.webp',
         x: cx - 100,
         y: cy - 120,
         lines: [
@@ -70,8 +70,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'mira',
         name: 'Mira die Dorfälteste',
-        spriteKey: 'npc-elder-woman',
-        portrait: 'assets/portraits/elder-woman.webp',
+        spriteKey: 'npc-mira',
+        portrait: 'assets/portraits/mira.webp',
         // Keep clear of the spawn point (cx,cy): as an immovable collider she
         // used to block walking east right at game start.
         x: cx + 72,
@@ -85,9 +85,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'guard',
         name: 'Dorfwächter Bram',
-        spriteKey: 'npc-young-man',
-        portrait: 'assets/portraits/boy-npc.webp',
-        portraitColumns: 4,
+        spriteKey: 'npc-bram',
+        portrait: 'assets/portraits/bram.webp',
         x: cx + 200,
         y: cy - 180,
         lines: [
@@ -99,8 +98,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'merchant',
         name: 'Händler Aldric',
-        spriteKey: 'npc-old-pilgrim',
-        portrait: 'assets/portraits/explorer.webp',
+        spriteKey: 'npc-aldric',
+        portrait: 'assets/portraits/aldric.webp',
         x: cx + 160,
         y: cy + 30,
         isShop: true,
@@ -140,9 +139,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'theron',
         name: 'Theron der Wanderer',
-        spriteKey: 'npc-young-man',
-        portrait: 'assets/portraits/boy-npc.webp',
-        portraitColumns: 4,
+        spriteKey: 'npc-theron',
+        portrait: 'assets/portraits/theron.webp',
         x: cx - 120,
         y: cy + 80,
         lines: [
@@ -154,8 +152,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'lina',
         name: 'Lina, verirrtes Kind',
-        spriteKey: 'npc-woman-adventurer',
-        portrait: 'assets/portraits/peasant-girl.webp',
+        spriteKey: 'npc-lina',
+        portrait: 'assets/portraits/lina.webp',
         x: cx + 140,
         y: cy - 100,
         lines: [
@@ -167,8 +165,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'finn',
         name: 'Waldläufer Finn',
-        spriteKey: 'npc-old-explorer',
-        portrait: 'assets/portraits/explorer.webp',
+        spriteKey: 'npc-finn',
+        portrait: 'assets/portraits/finn.webp',
         x: cx - 60,
         y: cy + 180,
         lines: [
@@ -180,8 +178,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'soldier',
         name: 'Verwundeter Soldat',
-        spriteKey: 'npc-young-man',
-        portrait: 'assets/portraits/youngster.webp',
+        spriteKey: 'npc-soldier',
+        portrait: 'assets/portraits/soldier.webp',
         x: cx - 20,
         y: cy + 210,
         lines: [
@@ -226,9 +224,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'arwen',
         name: 'Arwen, Gefallene Späher',
-        spriteKey: 'npc-old-pilgrim',
-        portrait: 'assets/portraits/girl-npc.webp',
-        portraitColumns: 4,
+        spriteKey: 'npc-arwen',
+        portrait: 'assets/portraits/arwen.webp',
         x: cx + 80,
         y: cy - 80,
         lines: [
@@ -240,8 +237,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'selin',
         name: 'Gefangene Selin',
-        spriteKey: 'npc-elder-woman',
-        portrait: 'assets/portraits/elder-woman.webp',
+        spriteKey: 'npc-selin',
+        portrait: 'assets/portraits/selin.webp',
         x: cx - 150,
         y: cy + 120,
         lines: [
@@ -290,8 +287,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'wounded-knight',
         name: 'Verwundeter Ritter',
-        spriteKey: 'npc-young-man',
-        portrait: 'assets/portraits/youngster.webp',
+        spriteKey: 'npc-knight',
+        portrait: 'assets/portraits/knight.webp',
         x: cx + 100,
         y: cy - 80,
         lines: [
@@ -303,8 +300,8 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       {
         id: 'survivor-mage',
         name: 'Magierin Yara',
-        spriteKey: 'npc-woman-adventurer',
-        portrait: 'assets/portraits/peasant-girl.webp',
+        spriteKey: 'npc-yara',
+        portrait: 'assets/portraits/yara.webp',
         x: cx - 100,
         y: cy + 100,
         lines: [

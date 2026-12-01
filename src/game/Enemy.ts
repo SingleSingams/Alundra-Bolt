@@ -37,6 +37,8 @@ export class Enemy extends Phaser.GameObjects.Container {
   private contactDamage: number;
   private hitInvulnTimer = 0;
   private spriteKey: string | null = null;
+  private baseScale = ENEMY_SPRITE_SCALE;
+  private motionTime = Math.random() * 10;
   private knockTimer = 0;
   private stunTimer = 0;
   private knockVX = 0;
@@ -75,6 +77,7 @@ export class Enemy extends Phaser.GameObjects.Container {
     const realSpriteKey = type === 'shielder' ? 'enemy-orc'
       : type === 'speedrunner' ? 'enemy-rat'
       : type === 'basic' ? 'enemy-goblin'
+      : type === 'ranger' ? 'enemy-ranger'
       : type === 'dragon' ? 'enemy-dark-dragon'
       : type === 'dragon-red' ? 'enemy-red-dragon'
       : null;
@@ -88,11 +91,17 @@ export class Enemy extends Phaser.GameObjects.Container {
     this.shadow = scene.add.image(0, 11, 'shadow').setAlpha(0.55).setScale(0.5, 0.32);
 
     if (realSpriteKey && scene.textures.exists(realSpriteKey)) {
-      const spriteScale = (type === 'dragon' || type === 'dragon-red') ? ENEMY_SPRITE_SCALE * 1.35 : ENEMY_SPRITE_SCALE;
+      const spriteScale = (type === 'dragon' || type === 'dragon-red') ? ENEMY_SPRITE_SCALE * 1.45
+        : type === 'speedrunner' ? ENEMY_SPRITE_SCALE * 1.05
+        : ENEMY_SPRITE_SCALE * 1.1;
       const spr = scene.add.sprite(0, 0, realSpriteKey, 0).setScale(spriteScale);
+      // Feet on the shadow: the painted frame's feet line is y=224 of 256.
+      spr.setOrigin(0.5, 0.875);
+      spr.y = 12;
       if (scene.anims.exists(`${realSpriteKey}-idle`)) spr.play(`${realSpriteKey}-idle`);
       this.sprite = spr;
       this.spriteKey = realSpriteKey;
+      this.baseScale = spriteScale;
     } else {
       this.sprite = scene.add.image(0, 0, fallbackKey);
     }
@@ -285,14 +294,27 @@ export class Enemy extends Phaser.GameObjects.Container {
     this.updateWalkAnim(body);
   }
 
-  /** Real walk animation (frames re-anchored in WP3) + facing flip. */
+  /**
+   * Procedural motion for the single-pose painted sprites: a stepping bob +
+   * lean while moving, a slow breathing squash while idle, facing flip.
+   */
   private updateWalkAnim(body: Phaser.Physics.Arcade.Body): void {
     if (!this.spriteKey || !(this.sprite instanceof Phaser.GameObjects.Sprite)) return;
     if (Math.abs(body.velocity.x) > 2) this.sprite.setFlipX(body.velocity.x < 0);
-    const moving = Math.abs(body.velocity.x) > 2 || Math.abs(body.velocity.y) > 2;
-    const want = moving ? `${this.spriteKey}-walk` : `${this.spriteKey}-idle`;
-    if (this.sprite.anims?.currentAnim?.key !== want && this.scene.anims.exists(want)) {
-      this.sprite.play(want);
+    const speed = Math.hypot(body.velocity.x, body.velocity.y);
+    const dt = this.scene.game.loop.delta;
+    if (speed > 2) {
+      this.motionTime += dt * (0.012 + speed * 0.00006);
+      const step = Math.abs(Math.sin(this.motionTime));
+      this.sprite.y = 12 - step * 2.5;
+      this.sprite.angle = Math.sin(this.motionTime) * 4;
+      this.sprite.setScale(this.baseScale * (1 + step * 0.03), this.baseScale * (1 - step * 0.03));
+    } else {
+      this.motionTime += dt * 0.003;
+      const breathe = Math.sin(this.motionTime);
+      this.sprite.y = 12;
+      this.sprite.angle = 0;
+      this.sprite.setScale(this.baseScale, this.baseScale * (1 + breathe * 0.025));
     }
   }
 
@@ -313,7 +335,7 @@ export class Enemy extends Phaser.GameObjects.Container {
 
   private enterChase(): void {
     this.aiState = 'CHASE';
-    this.sprite.setTint(0xff6060);
+    this.sprite.setTint(0xffd6d0); // subtle alert warmth — painted art drowns under a hard red
     this.showAlert();
   }
 
@@ -437,7 +459,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       if (this.dying) return;
       this.sprite.clearTint();
       if (this.aiState === 'CHASE') {
-        this.sprite.setTint(0xff6060);
+        this.sprite.setTint(0xffd6d0); // subtle alert warmth — painted art drowns under a hard red
       }
     });
 

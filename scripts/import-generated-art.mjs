@@ -1,0 +1,136 @@
+// Imports AI-generated painterly art into the game's asset formats.
+//
+// Input: a directory of downloaded PNGs named <key>.png (transparent sprites,
+// opaque ground/title art). Output, written into public/assets/:
+//   characters  -> 4x4 sheet of 256px frames (1024²), every frame the same
+//                  pose bottom-centred at BASELINE_Y (motion is procedural in
+//                  code: bob/lean/squash), so the existing spritesheet loading
+//                  and anims keep working unchanged
+//   portraits   -> head-and-shoulders crop of the NPC sprite (320px wide)
+//   buildings / decor -> trimmed, fitted to the old asset's box (keeps the
+//                  layout scales in WorldBuilder valid)
+//   ground-*    -> 512² seamless texture
+//   title-art   -> 1600px-wide backdrop
+//
+// Usage: node scripts/import-generated-art.mjs <dir-with-pngs>
+import sharp from 'sharp';
+import { existsSync, readdirSync } from 'fs';
+import path from 'path';
+
+const SRC = process.argv[2];
+if (!SRC) throw new Error('usage: import-generated-art.mjs <dir>');
+const OUT = 'public/assets';
+const FRAME = 256;
+const BASELINE_Y = 224;
+const CHAR_BOX_W = 236;
+const CHAR_BOX_H = 216;
+
+const files = readdirSync(SRC).filter(f => f.endsWith('.png'));
+
+async function trimmed(file) {
+  // trim() on transparent edges; threshold keeps soft anti-aliased edges
+  return sharp(file).ensureAlpha().trim({ threshold: 6 }).png().toBuffer({ resolveWithObject: true });
+}
+
+async function characterSheet(key, file) {
+  const { data, info } = await trimmed(file);
+  const scale = Math.min(CHAR_BOX_W / info.width, CHAR_BOX_H / info.height);
+  const w = Math.max(1, Math.round(info.width * scale));
+  const h = Math.max(1, Math.round(info.height * scale));
+  const frame = await sharp(data).resize(w, h, { kernel: 'lanczos3' }).png().toBuffer();
+  const left = Math.round((FRAME - w) / 2);
+  const top = BASELINE_Y - h;
+  const composites = [];
+  for (let fy = 0; fy < 4; fy++) for (let fx = 0; fx < 4; fx++) {
+    composites.push({ input: frame, left: fx * FRAME + left, top: fy * FRAME + top });
+  }
+  await sharp({ create: { width: FRAME * 4, height: FRAME * 4, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite(composites).webp({ quality: 86, alphaQuality: 90 }).toFile(path.join(OUT, `${key}.webp`));
+  return { data, info };
+}
+
+async function portraitFrom(key, trimmedImg) {
+  const { data, info } = trimmedImg;
+  // head + shoulders: the top ~40% of the figure, horizontally centred on the
+  // upper body (widest painted columns in that band)
+  const cropH = Math.round(info.height * 0.4);
+  const cropW = Math.min(info.width, Math.round(cropH * 1.33));
+  const left = Math.max(0, Math.round((info.width - cropW) / 2));
+  await sharp(data)
+    .extract({ left, top: 0, width: cropW, height: cropH })
+    .resize(320, 240, { fit: 'cover', position: 'top' })
+    .flatten({ background: { r: 41, g: 37, b: 36 } })
+    .webp({ quality: 86 })
+    .toFile(path.join(OUT, 'portraits', `${key.replace(/^npc-/, '')}.webp`));
+}
+
+async function fittedImage(key, file) {
+  const old = path.join(OUT, `${key}.webp`);
+  let boxW = 400, boxH = 400;
+  if (existsSync(old)) {
+    const m = await sharp(old).metadata();
+    boxW = m.width; boxH = m.height;
+  }
+  const { data } = await trimmed(file);
+  await sharp(data)
+    .resize(boxW, boxH, { fit: 'inside', kernel: 'lanczos3' })
+    .webp({ quality: 86, alphaQuality: 90 })
+    .toFile(path.join(OUT, `${key}.webp.tmp`));
+  const { renameSync } = await import('fs');
+  renameSync(path.join(OUT, `${key}.webp.tmp`), old);
+}
+
+/**
+ * Makes a texture tile seamlessly: blend the image with a half-offset (rolled)
+ * copy. The rolled copy is seamless at the tile border (its border is the
+ * original's continuous interior); the original covers the rolled copy's
+ * seam cross in the middle. Radial mask between them.
+ */
+async function seamlessSquare(file, size) {
+  const m = await sharp(file).metadata();
+  const side = Math.min(m.width, m.height);
+  const { data } = await sharp(file)
+    .extract({ left: Math.round((m.width - side) / 2), top: Math.round((m.height - side) / 2), width: side, height: side })
+    .resize(size, size)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const out = Buffer.alloc(size * size * 3);
+  const half = size / 2;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const rx = (x + half) % size, ry = (y + half) % size;
+    // weight of the ORIGINAL: 1 in the centre, 0 at the borders
+    const dx = Math.abs(x - half) / half, dy = Math.abs(y - half) / half;
+    const d = Math.max(dx, dy);
+    const w = Math.min(1, Math.max(0, (0.92 - d) / 0.45));
+    const o = (y * size + x) * 3, r = (ry * size + rx) * 3;
+    for (let c = 0; c < 3; c++) out[o + c] = Math.round(data[o + c] * w + data[r + c] * (1 - w));
+  }
+  return sharp(out, { raw: { width: size, height: size, channels: 3 } });
+}
+
+for (const f of files) {
+  const key = f.replace(/\.png$/, '');
+  const file = path.join(SRC, f);
+  if (key === 'hero') {
+    await characterSheet('knight', file);
+  } else if (key === 'boss') {
+    const t = await characterSheet('boss-tyrant', file);
+    await portraitFrom('void-tyrant', t);
+  } else if (key.startsWith('enemy-')) {
+    await characterSheet(key, file);
+  } else if (key.startsWith('npc-')) {
+    const t = await characterSheet(key, file);
+    await portraitFrom(key, t);
+  } else if (key.startsWith('building-') || key.startsWith('decor-')) {
+    await fittedImage(key, file);
+  } else if (key.startsWith('ground-')) {
+    await (await seamlessSquare(file, 512)).webp({ quality: 85 }).toFile(path.join(OUT, `${key}.webp`));
+  } else if (key === 'title-art') {
+    await sharp(file).resize(1600, null).webp({ quality: 82 }).toFile(path.join(OUT, 'title-art.webp'));
+  } else {
+    console.warn('skipped', key);
+    continue;
+  }
+  console.log('imported', key);
+}

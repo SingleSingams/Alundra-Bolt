@@ -39,15 +39,23 @@ export class Boss extends Phaser.GameObjects.Container {
 
     this.ensureTextures(scene);
 
-    // The Void Tyrant deserves real art: the dark-dragon sheet at ~2.2x the
-    // regular dragon size replaces the old 40px placeholder square.
-    if (scene.textures.exists('enemy-dark-dragon')) {
+    // The Void Tyrant: painted art of Arthos, the fallen knight corrupted by
+    // the void (faces left in the source art; flipped towards the player).
+    if (scene.textures.exists('boss-tyrant')) {
       this.usesRealArt = true;
       this.shadow = scene.add.image(0, 30, 'shadow').setAlpha(0.7).setScale(1.5, 0.9);
-      const spr = scene.add.sprite(0, 0, 'enemy-dark-dragon', 0).setScale(0.32);
-      if (scene.anims.exists('enemy-dark-dragon-walk')) spr.play('enemy-dark-dragon-walk');
-      spr.setTint(0xb91c1c); // phase-1 ember glow sets him apart from normal dragons
+      const spr = scene.add.sprite(0, 30, 'boss-tyrant', 0).setScale(0.36);
+      spr.setOrigin(0.5, 0.875);
       this.sprite = spr;
+      // Menacing hover/breathing — he never quite touches the ground.
+      scene.tweens.add({
+        targets: spr,
+        y: 24,
+        duration: 1300,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
     } else {
       this.shadow = scene.add.image(0, 18, 'shadow').setAlpha(0.65).setScale(0.85, 0.6);
       this.sprite = scene.add.image(0, 0, 'boss');
@@ -165,6 +173,8 @@ export class Boss extends Phaser.GameObjects.Container {
     if (this.dying) return;
     this.lastPlayerX = playerX;
     this.lastPlayerY = playerY;
+    // Source art faces left: turn towards the player.
+    if (this.usesRealArt) (this.sprite as Phaser.GameObjects.Sprite).setFlipX(playerX > this.x);
 
     if (this.invulnTimer > 0) {
       this.invulnTimer = Math.max(0, this.invulnTimer - delta);
@@ -283,7 +293,7 @@ export class Boss extends Phaser.GameObjects.Container {
   private enterPhase2(): void {
     this.phase = 2;
     this.speed = BOSS_SPEED_P2;
-    if (this.usesRealArt) this.sprite.setTint(0xd946ef);
+    if (this.usesRealArt) this.applyPhaseTint();
     else this.sprite.setTexture('boss-p2');
     this.nameLabel.setColor('#e879f9');
     this.drawHpBar();
@@ -294,7 +304,7 @@ export class Boss extends Phaser.GameObjects.Container {
   private enterPhase3(): void {
     this.phase = 3;
     this.teleportInterval = 4000;
-    this.sprite.setTint(0x3b0764);
+    this.applyPhaseTint();
     this.nameLabel.setColor('#a78bfa');
     this.scene.game.events.emit('boss-phase-3', {
       x: this.x, y: this.y,
@@ -304,10 +314,10 @@ export class Boss extends Phaser.GameObjects.Container {
 
   /** Restores the tint belonging to the current phase (real-art boss only). */
   private applyPhaseTint(): void {
-    if (!this.usesRealArt) { this.sprite.clearTint(); return; }
-    if (this.phase >= 3) this.sprite.setTint(0x3b0764);
-    else if (this.phase === 2) this.sprite.setTint(0xd946ef);
-    else this.sprite.setTint(0xb91c1c);
+    // The painted art is already dark; phases add a growing violet void cast.
+    if (!this.usesRealArt || this.phase <= 1) { this.sprite.clearTint(); return; }
+    if (this.phase >= 3) this.sprite.setTint(0xa78bfa);
+    else this.sprite.setTint(0xe9d5ff);
   }
 
   canBeHit(): boolean {

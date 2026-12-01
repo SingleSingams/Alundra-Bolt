@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { GAME_EVENTS } from './constants';
+import { GAME_EVENTS, NPC_SPRITE_KEYS } from './constants';
 import {
   createGrassTileset,
   createShadowTexture,
@@ -25,34 +25,30 @@ export class LoadingScene extends Phaser.Scene {
       frameWidth: 256,
       frameHeight: 256,
     });
-    this.load.spritesheet('npc-elder', 'assets/npc-elder.webp', {
-      frameWidth: 256,
-      frameHeight: 256,
-    });
-
-    // NPC character sprites (4×4 grid, 256px frames, RGBA)
-    const npcSprites = [
-      'npc-woman-adventurer',
-      'npc-elder-woman',
-      'npc-old-explorer',
-      'npc-old-pilgrim',
-      'npc-young-man',
-      'npc-innkeeper-woman',
-    ];
-    for (const key of npcSprites) {
+    // Every named NPC has its own painted sprite (4×4 sheet of one pose,
+    // 256px frames — motion is procedural, see NPC/Enemy/Player).
+    for (const key of NPC_SPRITE_KEYS) {
       this.load.spritesheet(key, `assets/${key}.webp`, {
         frameWidth: 256,
         frameHeight: 256,
       });
     }
 
-    // Enemy sprites (4×4 grid, 256px frames, RGBA)
-    const enemySprites = ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-dark-dragon', 'enemy-red-dragon'];
+    // Enemy + boss sprites (same sheet format)
+    const enemySprites = [
+      'enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger',
+      'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant',
+    ];
     for (const key of enemySprites) {
       this.load.spritesheet(key, `assets/${key}.webp`, {
         frameWidth: 256,
         frameHeight: 256,
       });
+    }
+
+    // Painted, seamless ground textures (one per zone family)
+    for (const key of ['ground-grass', 'ground-forest', 'ground-dungeon', 'ground-boss']) {
+      this.load.image(key, `assets/${key}.webp`);
     }
 
     // Village buildings
@@ -78,82 +74,23 @@ export class LoadingScene extends Phaser.Scene {
   create(): void {
     this.progress(0.9);
 
-    // Knight — the WP3 asset pipeline re-anchored every frame bottom-centre,
-    // so the real walk frames are usable now (they used to sit off-centre).
-    this.anims.create({
-      key: 'knight-idle',
-      frames: [{ key: 'knight', frame: 0 }],
-      frameRate: 4,
-      repeat: -1,
-    });
-    this.anims.create({
-      key: 'knight-walk',
-      // Frames 1-3 (sword-carry walk); frame 0 is the shield idle pose and
-      // would flash the shield once per loop.
-      frames: this.anims.generateFrameNumbers('knight', { start: 1, end: 3 }),
-      frameRate: 8,
-      yoyo: true,
-      repeat: -1,
-    });
-    this.anims.create({
-      key: 'knight-attack',
-      frames: this.anims.generateFrameNumbers('knight', { start: 4, end: 7 }),
-      frameRate: 16,
-      repeat: 0,
-    });
-    this.anims.create({
-      key: 'knight-hurt',
-      frames: this.anims.generateFrameNumbers('knight', { start: 8, end: 9 }),
-      frameRate: 10,
-      repeat: 0,
-    });
-    this.anims.create({
-      key: 'knight-death',
-      frames: this.anims.generateFrameNumbers('knight', { start: 12, end: 13 }),
-      frameRate: 5,
-      repeat: 0,
-    });
-
-    // fallback elder (original sprite)
-    this.anims.create({
-      key: 'elder-idle',
-      frames: [{ key: 'npc-elder', frame: 0 }],
-      frameRate: 1,
-      repeat: -1,
-    });
-
-    // Enemy sprites — idle frame 0 + a real walk cycle (frames 0-3, re-anchored)
-    for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-dark-dragon', 'enemy-red-dragon']) {
-      if (this.textures.exists(key)) {
-        this.anims.create({ key: `${key}-idle`, frames: [{ key, frame: 0 }], frameRate: 1, repeat: -1 });
-        this.anims.create({
-          key: `${key}-walk`,
-          frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }),
-          frameRate: 8,
-          repeat: -1,
-        });
+    // All character sheets hold ONE painted pose in every frame (generated
+    // art); walking/attacking is sold procedurally (bob, lean, lunge,
+    // squash) in Player/Enemy/NPC. Every anim is therefore single-frame —
+    // no frame swaps, so no off-centre frame can ever double the sprite.
+    const single = (key: string, texture: string) => {
+      if (this.textures.exists(texture) && !this.anims.exists(key)) {
+        this.anims.create({ key, frames: [{ key: texture, frame: 0 }], frameRate: 1, repeat: -1 });
       }
+    };
+    for (const k of ['knight-idle', 'knight-walk', 'knight-attack', 'knight-hurt', 'knight-death']) {
+      single(k, 'knight');
     }
-
-    // All new NPC types — single static idle frame (frame 0 = front-facing)
-    const npcKeys = [
-      'npc-woman-adventurer',
-      'npc-elder-woman',
-      'npc-old-explorer',
-      'npc-old-pilgrim',
-      'npc-young-man',
-      'npc-innkeeper-woman',
-    ];
-    for (const key of npcKeys) {
-      if (this.textures.exists(key)) {
-        this.anims.create({
-          key: `${key}-idle`,
-          frames: [{ key, frame: 0 }],
-          frameRate: 1,
-          repeat: -1,
-        });
-      }
+    for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant']) {
+      single(`${key}-idle`, key);
+      single(`${key}-walk`, key);
     }
+    for (const key of NPC_SPRITE_KEYS) single(`${key}-idle`, key);
 
     createGrassTileset(this);
     this.progress(0.92);

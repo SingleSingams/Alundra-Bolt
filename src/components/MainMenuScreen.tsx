@@ -85,21 +85,14 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
 
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-stone-950 px-6 overflow-hidden">
-      {/* Hero backdrop from existing art: blurred village tavern at dusk */}
+      {/* Painted key art: Kael on the hill, the village at dusk, the void on the horizon */}
       <img
-        src="assets/building-tavern.webp"
+        src="assets/title-art.webp"
         alt=""
         aria-hidden
-        className="absolute inset-0 w-full h-full object-cover opacity-25 blur-[5px] scale-110 pointer-events-none select-none"
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none animate-in fade-in duration-1000"
       />
-      <div className="absolute inset-0 bg-gradient-to-b from-stone-950/80 via-stone-950/45 to-stone-950 pointer-events-none" />
-      {/* The hero himself: frame 0 of the knight sheet via background cropping */}
-      <div
-        aria-hidden
-        className="absolute bottom-0 right-[6%] w-32 h-32 sm:w-44 sm:h-44 opacity-80 pointer-events-none select-none
-          animate-in fade-in slide-in-from-bottom-4 duration-1000 drop-shadow-[0_8px_18px_rgba(0,0,0,0.8)]"
-        style={{ backgroundImage: 'url(assets/knight.webp)', backgroundSize: '400% 400%', backgroundPosition: '0% 0%' }}
-      />
+      <div className="absolute inset-0 bg-gradient-to-b from-stone-950/55 via-stone-950/25 to-stone-950/90 pointer-events-none" />
 
       <div className="relative w-full max-w-xs space-y-6 text-center">
 

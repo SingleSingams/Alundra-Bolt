@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { NPC_SPRITE_KEYS } from '../constants';
 
 const ASSETS = path.resolve(__dirname, '../../../public/assets');
 
@@ -25,9 +26,10 @@ function referencedAssets(): string[] {
 /** Keys loaded via template strings in LoadingScene (kept in sync by hand —
  *  the test fails loudly if any file goes missing). */
 const TEMPLATE_KEYS = [
-  'npc-woman-adventurer', 'npc-elder-woman', 'npc-old-explorer',
-  'npc-old-pilgrim', 'npc-young-man', 'npc-innkeeper-woman',
-  'enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-dark-dragon', 'enemy-red-dragon',
+  ...NPC_SPRITE_KEYS,
+  'knight', 'boss-tyrant',
+  'enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon',
+  'ground-grass', 'ground-forest', 'ground-dungeon', 'ground-boss', 'title-art',
   'building-farm', 'building-tavern', 'building-apothecary', 'building-market',
   'building-blacksmith', 'building-windmill', 'building-watchtower', 'building-manor',
   'decor-tree', 'decor-rock', 'decor-log', 'decor-stump',
@@ -65,5 +67,29 @@ describe('asset files', () => {
     };
     walk(ASSETS);
     expect(total).toBeLessThan(6 * 1024 * 1024);
+  });
+});
+
+describe('painted character sheets', () => {
+  it('every NPC in the zones uses its own sprite and an existing portrait', async () => {
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const used = new Set<string>();
+    for (const cfg of Object.values(ZONE_CONFIGS)) {
+      for (const npc of cfg.npcs) {
+        expect(npc.spriteKey, `${npc.id} has a sprite`).toBeDefined();
+        expect(NPC_SPRITE_KEYS as readonly string[]).toContain(npc.spriteKey!);
+        expect(used.has(npc.spriteKey!), `${npc.spriteKey} reused by ${npc.id}`).toBe(false);
+        used.add(npc.spriteKey!);
+        expect(existsSync(path.join(ASSETS, npc.portrait!.replace(/^assets\//, ''))), `${npc.id} portrait`).toBe(true);
+      }
+    }
+  });
+
+  it('character sheets are 1024x1024 (4x4 frames of 256px)', async () => {
+    const sharp = (await import('sharp')).default;
+    for (const key of [...NPC_SPRITE_KEYS, 'knight', 'boss-tyrant', 'enemy-goblin', 'enemy-ranger']) {
+      const m = await sharp(path.join(ASSETS, `${key}.webp`)).metadata();
+      expect([m.width, m.height], key).toEqual([1024, 1024]);
+    }
   });
 });

@@ -1,7 +1,9 @@
 import * as Phaser from 'phaser';
 import { CraftStation } from './constants';
+export { NPC_SPRITE_KEYS } from './constants';
 
 const NPC_SCALE = 0.24;
+
 
 export interface NPCDefinition {
   id: string;
@@ -11,7 +13,7 @@ export interface NPCDefinition {
   y: number;
   portrait?: string;
   portraitColumns?: number;
-  spriteKey?: string; // e.g. 'npc-woman-adventurer' — overrides default elder sprite
+  spriteKey?: string; // one of NPC_SPRITE_KEYS — each named NPC has its own painted sprite
   tint?: number;
   isShop?: boolean;
   /** If set, interacting opens the crafting screen for this station. */
@@ -46,18 +48,23 @@ export class NPC extends Phaser.GameObjects.Container {
 
     this.shadow = scene.add.image(0, 17, 'shadow').setAlpha(0.6).setScale(0.8, 0.38);
 
-    const customKey = def.spriteKey && scene.textures.exists(def.spriteKey) ? def.spriteKey : null;
-    const elderKey = scene.textures.exists('npc-elder') ? 'npc-elder' : null;
-    const spriteKey = customKey ?? elderKey;
+    const spriteKey = def.spriteKey && scene.textures.exists(def.spriteKey) ? def.spriteKey : null;
 
     if (spriteKey) {
       this.sprite = scene.add.sprite(0, 0, spriteKey, 0).setScale(NPC_SCALE);
-      const animKey = `${spriteKey}-idle`;
-      if (scene.anims.exists(animKey)) {
-        this.sprite.play(animKey);
-      } else {
-        this.sprite.play('elder-idle');
-      }
+      // Painted art faces right; a gentle breathing sway keeps NPCs alive.
+      this.sprite.setOrigin(0.5, 0.875); // feet line of the 256px frame
+      this.sprite.y = 18;
+      scene.tweens.add({
+        targets: this.sprite,
+        scaleY: NPC_SCALE * 1.025,
+        scaleX: NPC_SCALE * 0.99,
+        duration: 1400 + Math.random() * 500,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+        delay: Math.random() * 800,
+      });
     } else {
       NPC.ensureTextures(scene);
       this.sprite = scene.add.sprite(0, 0, 'npc').setScale(1);
