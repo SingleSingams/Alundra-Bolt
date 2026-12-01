@@ -278,7 +278,7 @@ export class MainScene extends Phaser.Scene {
       this.time.delayedCall(900, () => {
         const introPayload: DialogPayload = {
           npcName: 'Mira die Dorfälteste',
-          portrait: 'assets/portraits/elder-woman.png',
+          portrait: 'assets/portraits/elder-woman.webp',
           lines: INTRO_LINES,
         };
         this.player.setDialogActive(true);

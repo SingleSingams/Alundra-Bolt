@@ -143,7 +143,7 @@ export const STORY_NPC_LINES: Record<string, Partial<Record<StoryStage, string[]
 export const BOSS_INTRO: StoryBeat = {
   id: 'boss_intro',
   npcName: 'Der Leere-Tyrann',
-  portrait: 'assets/portraits/void-tyrant.png',
+  portrait: 'assets/portraits/void-tyrant.webp',
   lines: [
     '...ein Ritter. Wieder ein Ritter. Sie schicken immer wieder Ritter, und ich weiß nicht mehr, warum ich sie fortschicke, statt sie zu zerbrechen.',
     'Was trägst du da. WAS TRÄGST DU DA. Dieses Schild — ich kenne dieses Schild.',
@@ -159,7 +159,7 @@ export const BOSS_PHASE3_LINE = 'Das Lied... es hört nicht auf... HÖR AUF ZU S
 export const ARTHOS_FAREWELL: StoryBeat = {
   id: 'arthos_farewell',
   npcName: 'Arthos',
-  portrait: 'assets/portraits/void-tyrant.png',
+  portrait: 'assets/portraits/void-tyrant.webp',
   lines: [
     '(Die Schatten fallen ab wie Asche. Darunter: eine alte Rüstung. Auf der Brust, kaum noch lesbar — das Wappen von Aelindra.)',
     '...das Lied. Ich erinnere mich an das Lied. Mira sang es, wenn ich Angst hatte. Ich hatte... so lange Angst.',

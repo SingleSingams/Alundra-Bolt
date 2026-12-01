@@ -15,11 +15,11 @@ export class LoadingScene extends Phaser.Scene {
   }
 
   preload(): void {
-    this.load.spritesheet('knight', 'assets/knight.png', {
+    this.load.spritesheet('knight', 'assets/knight.webp', {
       frameWidth: 256,
       frameHeight: 256,
     });
-    this.load.spritesheet('npc-elder', 'assets/npc-elder.png', {
+    this.load.spritesheet('npc-elder', 'assets/npc-elder.webp', {
       frameWidth: 256,
       frameHeight: 256,
     });
@@ -34,7 +34,7 @@ export class LoadingScene extends Phaser.Scene {
       'npc-innkeeper-woman',
     ];
     for (const key of npcSprites) {
-      this.load.spritesheet(key, `assets/${key}.png`, {
+      this.load.spritesheet(key, `assets/${key}.webp`, {
         frameWidth: 256,
         frameHeight: 256,
       });
@@ -43,7 +43,7 @@ export class LoadingScene extends Phaser.Scene {
     // Enemy sprites (4×4 grid, 256px frames, RGBA)
     const enemySprites = ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-dark-dragon', 'enemy-red-dragon'];
     for (const key of enemySprites) {
-      this.load.spritesheet(key, `assets/${key}.png`, {
+      this.load.spritesheet(key, `assets/${key}.webp`, {
         frameWidth: 256,
         frameHeight: 256,
       });
@@ -55,7 +55,7 @@ export class LoadingScene extends Phaser.Scene {
       'building-blacksmith', 'building-windmill', 'building-watchtower', 'building-manor',
     ];
     for (const key of buildings) {
-      this.load.image(key, `assets/${key}.png`);
+      this.load.image(key, `assets/${key}.webp`);
     }
 
     // World decorations (individual RGBA images)
@@ -65,7 +65,7 @@ export class LoadingScene extends Phaser.Scene {
       'decor-dungeon-gate', 'decor-dungeon-wall',
     ];
     for (const key of decors) {
-      this.load.image(key, `assets/${key}.png`);
+      this.load.image(key, `assets/${key}.webp`);
     }
   }
 
