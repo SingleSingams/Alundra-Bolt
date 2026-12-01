@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { Player } from './Player';
 import {
   TILE_SIZE, ENEMY_MAX_HP, ENEMY_HIT_INVULN_MS, ENEMY_FLASH_MS,
-  ENEMY_HP_SCALE, ENEMY_DAMAGE_SCALE,
+  ENEMY_SCALE_BY_ZONE, ZoneId,
   ENEMY_KNOCKBACK_SPEED, ENEMY_KNOCKBACK_MS, ENEMY_STUN_MS,
 } from './constants';
 
@@ -46,17 +46,19 @@ export class Enemy extends Phaser.GameObjects.Container {
   private shootCooldown = 0;
   private chaseSpeed: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, patrolAxis: PatrolAxis = 'x', level = 1, type: EnemyType = 'basic', hpMult = 1, damageMult = 1) {
+  constructor(scene: Phaser.Scene, x: number, y: number, patrolAxis: PatrolAxis = 'x', zone: ZoneId = 'grasslands', type: EnemyType = 'basic', hpMult = 1, damageMult = 1) {
     super(scene, x, y);
 
     this.patrolCenter = new Phaser.Math.Vector2(x, y);
     this.patrolAxis = patrolAxis;
     this.enemyType = type;
     this.flankAngleOffset = (Math.random() - 0.5) * 0.9;
-    const idx = Math.min(level - 1, ENEMY_HP_SCALE.length - 1);
-    this.maxHp = Math.round(ENEMY_MAX_HP * ENEMY_HP_SCALE[idx] * hpMult);
+    // Difficulty scales with the ZONE (each zone is a readable step), never
+    // with the player level — leveling up must make the game easier.
+    const zoneScale = ENEMY_SCALE_BY_ZONE[zone] ?? ENEMY_SCALE_BY_ZONE.grasslands;
+    this.maxHp = Math.round(ENEMY_MAX_HP * zoneScale.hpMult * hpMult);
     this.hp = this.maxHp;
-    this.contactDamage = Math.round(ENEMY_DAMAGE_SCALE[idx] * damageMult);
+    this.contactDamage = Math.round(zoneScale.contactDamage * damageMult);
     if (type === 'dragon' || type === 'dragon-red') {
       this.maxHp = Math.round((type === 'dragon-red' ? 8 : 6) * hpMult);
       this.hp = this.maxHp;

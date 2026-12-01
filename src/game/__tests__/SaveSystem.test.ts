@@ -5,8 +5,8 @@ import type { InventoryItem } from '../constants';
 
 const FULL_SAVE = {
   hp: 4,
+  maxHp: 8,
   zone: 'forest' as const,
-  inventory: ['heart', 'potion'] as InventoryItem[],
   xp: 25,
   level: 3,
   savedAt: 1000,
@@ -20,6 +20,15 @@ const FULL_SAVE = {
   materials: { wood: 2, herb: 1 } as Partial<Record<import('../constants').MaterialId, number>>,
   sideQuests: { elara_herbs: 1 } as Record<string, number>,
   seenStoryBeats: ['enter_forest'] as string[],
+  attackBonus: 2,
+  projectileDamage: 2,
+  shieldCharges: 1,
+  potions: 3,
+  posX: 480 as number | null,
+  posY: 512 as number | null,
+  bossDefeated: false,
+  gold: 25,
+  collectedShards: ['shard_1'] as string[],
 };
 
 describe('SaveSystem', () => {
@@ -41,7 +50,11 @@ describe('SaveSystem', () => {
     expect(loaded).not.toBeNull();
     expect(loaded?.hp).toBe(4);
     expect(loaded?.zone).toBe('forest');
-    expect(loaded?.inventory).toEqual(['heart', 'potion']);
+    expect(loaded?.maxHp).toBe(8);
+    expect(loaded?.potions).toBe(3);
+    expect(loaded?.attackBonus).toBe(2);
+    expect(loaded?.posX).toBe(480);
+    expect(loaded?.gold).toBe(25);
     expect(loaded?.xp).toBe(25);
     expect(loaded?.level).toBe(3);
     expect(loaded?.savedAt).toBe(1000);
@@ -64,7 +77,10 @@ describe('SaveSystem', () => {
     const loaded = SaveSystem.load();
     expect(loaded?.hp).toBe(3);
     expect(loaded?.zone).toBe('grasslands');
-    expect(loaded?.inventory).toEqual([]);
+    expect(loaded?.potions).toBe(0);
+    expect(loaded?.maxHp).toBe(6);
+    expect(loaded?.posX).toBeNull();
+    expect(loaded?.bossDefeated).toBe(false);
     expect(loaded?.xp).toBe(0);
     expect(loaded?.level).toBe(1);
     expect(loaded?.killedEnemies).toEqual([]);
@@ -79,5 +95,49 @@ describe('SaveSystem', () => {
   it('returns null on corrupt JSON', () => {
     localStorage.setItem('verdant-chronicles-save-0', 'not-valid-json{{');
     expect(SaveSystem.load()).toBeNull();
+  });
+
+  // ── Legacy migration (pre-stats saves stored a 3-slot inventory) ──
+
+  it('migrates a legacy inventory into potion/attack stats', () => {
+    const legacy = {
+      hp: 4,
+      zone: 'forest',
+      inventory: ['potion', 'sword_upgrade', 'potion'] as InventoryItem[],
+      xp: 25,
+      level: 3,
+      savedAt: 1000,
+    };
+    localStorage.setItem('verdant-chronicles-save-0', JSON.stringify(legacy));
+    const loaded = SaveSystem.load();
+    expect(loaded?.potions).toBe(2);
+    expect(loaded?.attackBonus).toBe(2); // one sword upgrade = +2
+    expect(loaded?.maxHp).toBe(6);
+    expect(loaded?.posX).toBeNull();
+    expect(loaded?.projectileDamage).toBe(1);
+    expect(loaded?.shieldCharges).toBe(0);
+    expect(loaded?.gold).toBe(0);
+    expect(loaded?.collectedShards).toEqual([]);
+  });
+
+  it('explicit stats win over a leftover legacy inventory', () => {
+    localStorage.setItem('verdant-chronicles-save-0', JSON.stringify({
+      hp: 4,
+      inventory: ['potion'],
+      potions: 5,
+      attackBonus: 4,
+    }));
+    const loaded = SaveSystem.load();
+    expect(loaded?.potions).toBe(5);
+    expect(loaded?.attackBonus).toBe(4);
+  });
+
+  it('round-trips the new stat fields', () => {
+    SaveSystem.save(FULL_SAVE);
+    const loaded = SaveSystem.load();
+    expect(loaded?.projectileDamage).toBe(2);
+    expect(loaded?.shieldCharges).toBe(1);
+    expect(loaded?.posY).toBe(512);
+    expect(loaded?.collectedShards).toEqual(['shard_1']);
   });
 });

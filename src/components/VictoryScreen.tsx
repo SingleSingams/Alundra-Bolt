@@ -13,23 +13,34 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
 
   const handleNgPlus = () => {
     const save = SaveSystem.load();
+    // NG+ keeps everything the player EARNED (level, skills, stats, materials,
+    // gold) — only the world and story reset. Stronger enemies need them.
     SaveSystem.save({
-      hp: 6,
+      hp: save?.maxHp ?? 6,
+      maxHp: save?.maxHp ?? 6,
       zone: 'grasslands',
-      inventory: [],
       xp: save?.xp ?? xp,
       level: save?.level ?? level,
       savedAt: Date.now(),
       killedEnemies: [],
       ngPlus: ngPlus + 1,
-      chosenSkills: [],
+      chosenSkills: save?.chosenSkills ?? [],
       openedSecrets: [],
       questKills: 0,
       questShieldFound: false,
       questBossKilled: false,
-      materials: {},
+      materials: save?.materials ?? {},
       sideQuests: {},
       seenStoryBeats: [],
+      attackBonus: save?.attackBonus ?? 0,
+      projectileDamage: save?.projectileDamage ?? 1,
+      shieldCharges: save?.shieldCharges ?? 0,
+      potions: save?.potions ?? 0,
+      posX: null,
+      posY: null,
+      bossDefeated: false,
+      gold: save?.gold ?? 0,
+      collectedShards: [],
     });
     window.location.reload();
   };

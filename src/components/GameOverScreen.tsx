@@ -18,6 +18,7 @@ export function GameOverScreen({ isOpen, level, xp, zone }: Props) {
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [scores, setScores] = useState<Score[]>([]);
   const [loadingScores, setLoadingScores] = useState(false);
+  const [confirmNew, setConfirmNew] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !supabaseConfigured) return;
@@ -30,10 +31,25 @@ export function GameOverScreen({ isOpen, level, xp, zone }: Props) {
 
   if (!isOpen) return null;
 
+  // Death no longer deletes the save: "Weiter" resumes from the last
+  // checkpoint with full HP. A fresh page load is the cleanest reset for the
+  // Phaser side; the menu auto-continues via the sessionStorage flag.
+  const handleContinue = () => {
+    const save = SaveSystem.load();
+    if (save) {
+      SaveSystem.save({ ...save, hp: save.maxHp, savedAt: Date.now() });
+      try { sessionStorage.setItem('vc-continue-slot', String(SaveSystem.getSlot())); } catch { /* ignore */ }
+    }
+    window.location.reload();
+  };
+
   const handleRestart = () => {
+    if (!confirmNew) { setConfirmNew(true); return; }
     SaveSystem.clear();
     window.location.reload();
   };
+
+  const hasSave = SaveSystem.exists();
 
   const handleSubmit = async () => {
     const trimmed = name.trim().slice(0, 10);
@@ -149,14 +165,30 @@ export function GameOverScreen({ isOpen, level, xp, zone }: Props) {
           </div>
         )}
 
-        <button
-          onClick={handleRestart}
-          className="w-full px-8 py-3 bg-amber-800/70 hover:bg-amber-700 active:scale-95
-            text-amber-200 font-mono text-sm tracking-wider uppercase
-            border border-amber-600/50 rounded transition-all duration-150 shadow-lg"
-        >
-          Neues Spiel
-        </button>
+        <div className="space-y-2">
+          {hasSave && (
+            <button
+              onClick={handleContinue}
+              className="w-full px-8 py-3 bg-emerald-800/80 hover:bg-emerald-700 active:scale-95
+                text-emerald-100 font-mono text-sm tracking-wider uppercase font-bold
+                border border-emerald-500/60 rounded transition-all duration-150 shadow-lg"
+            >
+              Weiter vom letzten Speicherpunkt
+            </button>
+          )}
+          <button
+            onClick={handleRestart}
+            className={[
+              'w-full px-8 py-3 active:scale-95 font-mono text-sm tracking-wider uppercase',
+              'border rounded transition-all duration-150 shadow-lg',
+              confirmNew
+                ? 'bg-red-900/80 hover:bg-red-800 text-red-100 border-red-500/60'
+                : 'bg-stone-800/70 hover:bg-stone-700 text-stone-300 border-stone-600/50',
+            ].join(' ')}
+          >
+            {confirmNew ? 'Wirklich? Spielstand wird gelöscht!' : 'Neues Spiel'}
+          </button>
+        </div>
       </div>
     </div>
   );

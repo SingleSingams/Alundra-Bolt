@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { cn } from '../lib/utils';
 import {
-  InventoryItem,
-  MAX_INVENTORY,
   ZoneId,
   ZONES,
   MinimapData,
@@ -73,29 +71,6 @@ function XPBar({ xp, level, nextLevelXp }: { xp: number; level: number; nextLeve
 
 // ─── Item icons ───────────────────────────────────────────────────────────────
 
-function HeartIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24">
-      <defs>
-        <linearGradient id="inv-heart" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#f87171" /><stop offset="100%" stopColor="#b91c1c" />
-        </linearGradient>
-      </defs>
-      <path d="M12 21C12 21 3 14 3 8c0-2.8 2.2-5 5-5 1.7 0 3.2.9 4 2.2C12.8 3.9 14.3 3 16 3c2.8 0 5 2.2 5 5 0 6-9 13-9 13z" fill="url(#inv-heart)" stroke="#7f1d1d" strokeWidth="1.2" strokeLinejoin="round" />
-      <ellipse cx="8.5" cy="7.5" rx="1.8" ry="1" fill="rgba(255,255,255,0.45)" transform="rotate(-20,8.5,7.5)" />
-    </svg>
-  );
-}
-function SwordIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24">
-      <defs><linearGradient id="inv-blade" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#e5e7eb" /><stop offset="50%" stopColor="#9ca3af" /><stop offset="100%" stopColor="#6b7280" /></linearGradient></defs>
-      <polygon points="17,3 21,3 21,7 8,20 5,20 5,17" fill="url(#inv-blade)" stroke="#4b5563" strokeWidth="0.8" strokeLinejoin="round" />
-      <rect x="3.5" y="15" width="6" height="2" transform="rotate(-45,6.5,16)" fill="#78350f" stroke="#451a03" strokeWidth="0.6" />
-      <circle cx="3" cy="21" r="1.3" fill="#eab308" stroke="#854d0e" strokeWidth="0.5" />
-    </svg>
-  );
-}
 function PotionIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24">
@@ -107,56 +82,31 @@ function PotionIcon() {
     </svg>
   );
 }
-function ShieldIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24">
-      <path d="M12 3L20 6v7c0 4.5-4 8-8 9-4-1-8-4.5-8-9V6z" fill="#1d4ed8" stroke="#1e40af" strokeWidth="1" />
-      <path d="M12 5l6 2.5V13c0 3.5-3 6.5-6 7.5-3-1-6-4-6-7.5V7.5z" fill="#3b82f6" />
-      <path d="M12 8v9M9 12.5h6" stroke="#bfdbfe" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-function ProjectileUpgradeIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="7" fill="#fbbf24" opacity="0.4" />
-      <circle cx="12" cy="12" r="4" fill="#fef3c7" />
-      <circle cx="12" cy="12" r="2.5" fill="#fde68a" />
-    </svg>
-  );
-}
 
 // ─── Inventory panel ─────────────────────────────────────────────────────────
 
-function InventorySlot({ item, index, onUsePotion }: { item?: InventoryItem; index: number; onUsePotion?: () => void }) {
-  const hasItem = !!item;
-  const isPotion = item === 'potion';
+function PotionSlot({ count, onUsePotion }: { count: number; onUsePotion?: () => void }) {
+  const hasPotion = count > 0;
   return (
     <div
-      onClick={isPotion ? onUsePotion : undefined}
+      onClick={hasPotion ? onUsePotion : undefined}
       className={cn(
         'relative rounded-lg border flex flex-col items-center justify-center gap-0.5 w-12 h-12 transition-all duration-200',
-        hasItem
-          ? isPotion
-            ? 'bg-emerald-900/80 border-emerald-400/70 shadow-[0_0_10px_rgba(74,222,128,0.4)] cursor-pointer active:scale-90'
-            : 'bg-stone-800/80 border-amber-600/60'
+        hasPotion
+          ? 'bg-emerald-900/80 border-emerald-400/70 shadow-[0_0_10px_rgba(74,222,128,0.4)] cursor-pointer active:scale-90'
           : 'bg-stone-900/50 border-stone-700/40 border-dashed'
       )}
     >
-      {hasItem ? (
-        <div className="animate-in fade-in zoom-in duration-200">
-          {item === 'heart' ? <HeartIcon /> :
-           item === 'potion' ? <PotionIcon /> :
-           item === 'shield_fragment' ? <ShieldIcon /> :
-           item === 'projectile_upgrade' ? <ProjectileUpgradeIcon /> :
-           <SwordIcon />}
-        </div>
-      ) : (
-        <span className="text-[9px] text-stone-600 font-mono font-bold">{index + 1}</span>
+      <PotionIcon />
+      {hasPotion && (
+        <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white
+          text-[9px] font-mono font-bold flex items-center justify-center border border-emerald-300/60">
+          {count}
+        </span>
       )}
-      {isPotion && (
-        <span className="text-[7px] text-emerald-400 font-bold whitespace-nowrap">Tippen</span>
-      )}
+      <span className={cn('text-[7px] font-bold whitespace-nowrap', hasPotion ? 'text-emerald-400' : 'text-stone-600')}>
+        {hasPotion ? 'Tippen' : 'Leer'}
+      </span>
     </div>
   );
 }
@@ -282,7 +232,8 @@ interface HUDProps {
   hp: number;
   maxHp: number;
   isJumping: boolean;
-  inventory: InventoryItem[];
+  /** Heiltrank count (the old 3-slot inventory became stats). */
+  potions: number;
   zone: ZoneId;
   xp: number;
   level: number;
@@ -302,7 +253,7 @@ interface HUDProps {
   onMapToggle?: (open: boolean) => void;
 }
 
-export function HUD({ hp, maxHp, inventory, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle }: HUDProps) {
+export function HUD({ hp, maxHp, potions, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle }: HUDProps) {
   const fullHearts = Math.floor(hp / 2);
   const hasHalf = hp % 2 === 1;
   const totalSlots = Math.ceil(maxHp / 2);
@@ -330,7 +281,6 @@ export function HUD({ hp, maxHp, inventory, zone, xp, level, nextLevelXp, minima
     prevHpRef.current = hp;
   }, [hp]);
 
-  const slots: (InventoryItem | undefined)[] = Array.from({ length: MAX_INVENTORY }, (_, i) => inventory[i]);
   const zoneMeta = ZONES[zone];
 
   return (
@@ -409,14 +359,10 @@ export function HUD({ hp, maxHp, inventory, zone, xp, level, nextLevelXp, minima
           <div className="bg-stone-900/90 backdrop-blur-sm border border-stone-700/60 rounded-xl px-3 py-2.5 shadow-2xl">
             <div className="text-[9px] font-bold tracking-widest text-stone-500 uppercase mb-2">Rucksack</div>
             <div className="flex gap-2">
-              {slots.map((item, i) => (
-                <InventorySlot
-                  key={i}
-                  item={item}
-                  index={i}
-                  onUsePotion={item === 'potion' ? () => { onUsePotion?.(); setBagOpen(false); } : undefined}
-                />
-              ))}
+              <PotionSlot
+                count={potions}
+                onUsePotion={() => { onUsePotion?.(); setBagOpen(false); }}
+              />
             </div>
             {materials && Object.values(materials).some(v => (v ?? 0) > 0) && (
               <>

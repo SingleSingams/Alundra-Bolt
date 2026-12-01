@@ -13,7 +13,6 @@ import {
   DialogPayload,
   HEART_HEAL_AMOUNT,
   POTION_HEAL_AMOUNT,
-  MAX_HP,
   CHEST_INTERACT_RADIUS,
   RESOURCE_INTERACT_RADIUS,
   SHOP_ITEMS,
@@ -23,20 +22,17 @@ import {
 const NPC_INTERACT_RADIUS = 42;
 
 export interface InteractionCallbacks {
-  addToInventory(item: InventoryItem): void;
+  /** Applies an item's effect (potions, upgrades, shield fragment — all stats now). */
+  grantItem(item: InventoryItem): void;
   addMaterial(id: MaterialId, amount: number): void;
   saveCurrentState(): void;
-  emitQuestState(): void;
-  onShieldQuestFound(): void;
   onNpcTalked(npcId: string): void;
   openCrafting(npc: NPC): void;
   /** Story-stage-dependent dialog override; null = use the NPC's base lines. */
   getNpcLines(npcId: string): string[] | null;
-  getInventory(): InventoryItem[];
-  getProjectileDamage(): number;
-  setProjectileDamage(v: number): void;
+  getPotions(): number;
+  addPotions(delta: number): void;
   isEnhancedPotions(): boolean;
-  emitInventoryChange(): void;
   getCurrentZone(): ZoneId;
   getXp(): number;
 }
@@ -81,12 +77,11 @@ export class InteractionManager {
       item.collect(() => {
         if (isPotion) {
           SoundSystem.playPickup();
-          this.cb.addToInventory('potion');
+          this.cb.grantItem('potion');
           this.juice.spawnParticleBurst(ix, iy, 0x4ade80, 6, 36, 350);
         } else {
-          this.player.heal(HEART_HEAL_AMOUNT);
           SoundSystem.playHeal();
-          this.cb.addToInventory('heart');
+          this.cb.grantItem('heart');
           this.juice.spawnParticleBurst(ix, iy, 0x4ade80, 8, 42, 400);
           this.juice.showDamageNumber(ix, iy - 8, HEART_HEAL_AMOUNT, true);
         }
@@ -207,26 +202,15 @@ export class InteractionManager {
   }
 
   applyChestReward(reward: InventoryItem): void {
-    if (reward === 'heart') this.player.heal(HEART_HEAL_AMOUNT);
-    if (reward === 'shield_fragment') {
-      this.player.addShield();
-      this.cb.onShieldQuestFound();
-    }
-    if (reward === 'projectile_upgrade') {
-      this.cb.setProjectileDamage(this.cb.getProjectileDamage() + 1);
-    }
-    this.cb.addToInventory(reward);
+    this.cb.grantItem(reward);
   }
 
   handleUsePotion(): void {
-    const inv = this.cb.getInventory();
-    const idx = inv.indexOf('potion');
-    if (idx === -1 || this.player.getHp() >= MAX_HP) return;
-    inv.splice(idx, 1);
+    if (this.cb.getPotions() <= 0 || this.player.getHp() >= this.player.getMaxHp()) return;
+    this.cb.addPotions(-1);
     const healAmount = POTION_HEAL_AMOUNT + (this.cb.isEnhancedPotions() ? 2 : 0);
     this.player.heal(healAmount);
     SoundSystem.playHeal();
-    this.cb.emitInventoryChange();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0x4ade80, 10, 50, 450);
     this.juice.showDamageNumber(this.player.x, this.player.y - 20, healAmount, true);
     this.cb.saveCurrentState();

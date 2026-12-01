@@ -2,8 +2,9 @@ import { ZoneId, InventoryItem, LevelUpSkill, MaterialId, ZONES } from './consta
 
 export interface SaveData {
   hp: number;
+  /** Current max HP (grows with the hp_up skill). */
+  maxHp: number;
   zone: ZoneId;
-  inventory: InventoryItem[];
   xp: number;
   level: number;
   savedAt: number;
@@ -19,6 +20,25 @@ export interface SaveData {
   sideQuests: Record<string, number>;
   /** ids of one-time story dialogs the player has already seen */
   seenStoryBeats: string[];
+  // ── Stats (replaced the old 3-slot inventory) ──
+  /** Flat melee bonus from sword upgrades (not from attack_up skills). */
+  attackBonus: number;
+  projectileDamage: number;
+  shieldCharges: number;
+  potions: number;
+  /** Exact position in the saved zone; null = zone centre (legacy saves). */
+  posX: number | null;
+  posY: number | null;
+  /** The boss stays dead once beaten (until NG+). */
+  bossDefeated: boolean;
+  gold: number;
+  /** Collected song-shard ids (Liedfragmente). */
+  collectedShards: string[];
+}
+
+/** The pre-stats save shape (kept only for migration). */
+interface LegacySaveFields {
+  inventory?: InventoryItem[];
 }
 
 export interface SlotPreview {
@@ -36,8 +56,8 @@ let _activeSlot = 0;
 
 const defaults: SaveData = {
   hp: 6,
+  maxHp: 6,
   zone: 'grasslands',
-  inventory: [],
   xp: 0,
   level: 1,
   savedAt: 0,
@@ -51,17 +71,28 @@ const defaults: SaveData = {
   materials: {},
   sideQuests: {},
   seenStoryBeats: [],
+  attackBonus: 0,
+  projectileDamage: 1,
+  shieldCharges: 0,
+  potions: 0,
+  posX: null,
+  posY: null,
+  bossDefeated: false,
+  gold: 0,
+  collectedShards: [],
 };
 
 function parseSlot(slot: number): SaveData | null {
   try {
     const raw = localStorage.getItem(slotKey(slot));
     if (!raw) return null;
-    const p = JSON.parse(raw) as Partial<SaveData>;
+    const p = JSON.parse(raw) as Partial<SaveData> & LegacySaveFields;
+    // Legacy saves stored items in a 3-slot inventory; migrate them to stats.
+    const legacyInv = Array.isArray(p.inventory) ? p.inventory : [];
     return {
       hp: p.hp ?? defaults.hp,
+      maxHp: p.maxHp ?? defaults.maxHp,
       zone: p.zone ?? defaults.zone,
-      inventory: p.inventory ?? defaults.inventory,
       xp: p.xp ?? defaults.xp,
       level: p.level ?? defaults.level,
       savedAt: p.savedAt ?? defaults.savedAt,
@@ -75,6 +106,15 @@ function parseSlot(slot: number): SaveData | null {
       materials: p.materials ?? defaults.materials,
       sideQuests: p.sideQuests ?? defaults.sideQuests,
       seenStoryBeats: p.seenStoryBeats ?? defaults.seenStoryBeats,
+      attackBonus: p.attackBonus ?? legacyInv.filter(i => i === 'sword_upgrade').length * 2,
+      projectileDamage: p.projectileDamage ?? defaults.projectileDamage,
+      shieldCharges: p.shieldCharges ?? defaults.shieldCharges,
+      potions: p.potions ?? legacyInv.filter(i => i === 'potion').length,
+      posX: p.posX ?? defaults.posX,
+      posY: p.posY ?? defaults.posY,
+      bossDefeated: p.bossDefeated ?? defaults.bossDefeated,
+      gold: p.gold ?? defaults.gold,
+      collectedShards: p.collectedShards ?? defaults.collectedShards,
     };
   } catch {
     return null;

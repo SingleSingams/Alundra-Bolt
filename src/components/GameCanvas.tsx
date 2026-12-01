@@ -4,7 +4,6 @@ import { createGameConfig } from '../game/GameConfig';
 import {
   GAME_EVENTS,
   MAX_HP,
-  InventoryItem,
   ZoneId,
   DialogPayload,
   XP_THRESHOLDS,
@@ -38,8 +37,9 @@ export function GameCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const [hp, setHp] = useState(MAX_HP);
+  const [maxHp, setMaxHp] = useState(MAX_HP);
   const [isJumping, setIsJumping] = useState(false);
-  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [potions, setPotions] = useState(0);
   const [zone, setZone] = useState<ZoneId>('grasslands');
   const [dialog, setDialog] = useState<DialogPayload | null>(null);
   const [saveNotice, setSaveNotice] = useState(false);
@@ -81,13 +81,13 @@ export function GameCanvas() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleHpChange = useCallback((newHp: number) => setHp(newHp), []);
+  const handleHpChange = useCallback((data: { hp: number; maxHp: number }) => {
+    setHp(data.hp);
+    setMaxHp(data.maxHp);
+  }, []);
   const handleJump = useCallback(() => setIsJumping(true), []);
   const handleLand = useCallback(() => setIsJumping(false), []);
-  const handleInventoryChange = useCallback(
-    (items: InventoryItem[]) => setInventory(items),
-    []
-  );
+  const handleInventoryChange = useCallback((count: number) => setPotions(count), []);
   const handleZoneChange = useCallback((z: ZoneId) => setZone(z), []);
   const handleDialogOpen = useCallback(
     (payload: DialogPayload) => {
@@ -332,9 +332,9 @@ export function GameCanvas() {
       )}
       <HUD
         hp={hp}
-        maxHp={MAX_HP}
+        maxHp={maxHp}
         isJumping={isJumping}
-        inventory={inventory}
+        potions={potions}
         zone={zone}
         xp={xp}
         level={level}
@@ -358,7 +358,7 @@ export function GameCanvas() {
             skillChoice !== null || paused || gameOver || victory !== null
           }
           interactKind={interactKind}
-          potionCount={inventory.filter(i => i === 'potion').length}
+          potionCount={potions}
           onUsePotion={handleUsePotion}
           onPause={() => setPaused(true)}
           showOnboarding={!settings.touchHintSeen && loaded}

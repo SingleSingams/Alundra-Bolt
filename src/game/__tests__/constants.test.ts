@@ -10,7 +10,6 @@ import {
   ATTACK_DAMAGE,
   PROJECTILE_DAMAGE,
   HEART_HEAL_AMOUNT,
-  MAX_INVENTORY,
   GAME_EVENTS,
 } from '../constants';
 
@@ -67,12 +66,6 @@ describe('Combat constants', () => {
 
   it('heal amount does not exceed max HP in one pickup', () => {
     expect(HEART_HEAL_AMOUNT).toBeLessThanOrEqual(MAX_HP);
-  });
-});
-
-describe('Inventory constants', () => {
-  it('MAX_INVENTORY is at least 1', () => {
-    expect(MAX_INVENTORY).toBeGreaterThanOrEqual(1);
   });
 });
 

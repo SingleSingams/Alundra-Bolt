@@ -32,8 +32,8 @@ import {
   PROJECTILE_DAMAGE,
   CHEST_DROP_CHANCE,
   MAX_HP,
+  MAX_HP_CAP,
   HAZARD_DAMAGE_INTERVAL,
-  MAX_INVENTORY,
   InventoryItem,
   ZoneId,
   ZONES,
@@ -120,7 +120,12 @@ export class MainScene extends Phaser.Scene {
   private secretWallGroup!: Phaser.Physics.Arcade.StaticGroup;
   private hazardCooldown = 0;
 
-  private inventory: InventoryItem[] = [];
+  // Stats (replaced the old 3-slot inventory — upgrades can no longer fall out)
+  private potions = 0;
+  private attackBonus = 0;
+  private gold = 0;
+  private bossDefeated = false;
+  private collectedShards = new Set<string>();
   private materials: Partial<Record<MaterialId, number>> = {};
   private sideQuests: Record<string, number> = {};
   private resourceNodes: ResourceNode[] = [];
@@ -219,20 +224,11 @@ export class MainScene extends Phaser.Scene {
     this.interactionMgr = new InteractionManager(
       this.game, this.player, this.items, this.npcs, this.resourceNodes, this.juice,
       {
-        addToInventory: (item) => this.addToInventory(item),
+        grantItem: (item) => this.grantItem(item),
         addMaterial: (id, amount) => this.addMaterial(id, amount),
         onNpcTalked: (npcId) => this.onNpcTalked(npcId),
         openCrafting: (npc) => this.openCrafting(npc.npcName, npc.station!),
         saveCurrentState: () => this.saveCurrentState(),
-        emitQuestState: () => this.emitQuestState(),
-        onShieldQuestFound: () => {
-          if (!this.questShieldFound) {
-            this.questShieldFound = true;
-            this.emitQuestState();
-            this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, 'Schild-Fragment gefunden!');
-            this.time.delayedCall(700, () => this.showStoryBeat(SHIELD_REVELATION));
-          }
-        },
         getNpcLines: (npcId) => {
           const quest = this.consumeQuestDialog();
           const stage = getStoryStage(this.questKills, this.questShieldFound, this.questBossKilled);
@@ -242,48 +238,62 @@ export class MainScene extends Phaser.Scene {
           if (quest?.important) return quest.lines;
           return story ?? quest?.lines ?? null;
         },
-        getInventory: () => this.inventory,
-        getProjectileDamage: () => this.currentProjectileDamage,
-        setProjectileDamage: (v) => { this.currentProjectileDamage = v; },
+        getPotions: () => this.potions,
+        addPotions: (delta) => this.addPotions(delta),
         isEnhancedPotions: () => this.enhancedPotions,
-        emitInventoryChange: () => this.emitInventoryChange(),
         getCurrentZone: () => this.currentZone,
         getXp: () => this.xp,
       },
     );
 
+    // Apply ALL save fields BEFORE loading the zone: killed enemies, NG+ and
+    // bossDefeated steer what spawns there.
     const save = SaveSystem.load();
+    if (save) {
+      this.xp = save.xp;
+      this.level = save.level;
+      this.ngPlus = save.ngPlus;
+      this.killedEnemyIds = new Set(save.killedEnemies);
+      this.chosenSkills = save.chosenSkills;
+      this.openedSecrets = new Set(save.openedSecrets);
+      this.questKills = save.questKills;
+      this.questShieldFound = save.questShieldFound;
+      this.questBossKilled = save.questBossKilled;
+      this.materials = save.materials;
+      this.sideQuests = save.sideQuests;
+      this.seenStoryBeats = new Set(save.seenStoryBeats);
+      this.potions = save.potions;
+      this.attackBonus = save.attackBonus;
+      this.gold = save.gold;
+      this.bossDefeated = save.bossDefeated;
+      this.collectedShards = new Set(save.collectedShards);
+      this.currentProjectileDamage = save.projectileDamage;
+      this.applySkillEffects();
+      this.player.setHp(save.hp);
+      this.player.setShieldCharges(save.shieldCharges);
+    }
+
     this.loadZone(save?.zone ?? 'grasslands', null);
+
+    // Restore the exact position (legacy saves without one keep the centre).
+    if (save && save.posX !== null && save.posY !== null) {
+      this.player.setPosition(save.posX, save.posY);
+      (this.player.body as Phaser.Physics.Arcade.Body).reset(save.posX, save.posY);
+      this.player.setDepth(this.player.y + 1);
+    }
 
     this.setupCamera();
     this.setupDepth();
 
     if (save) {
-      this.player.setHp(save.hp);
-      this.inventory = save.inventory.slice(0, MAX_INVENTORY);
-      this.xp = save.xp ?? 0;
-      this.level = save.level ?? 1;
-      this.ngPlus = save.ngPlus ?? 0;
-      this.killedEnemyIds = new Set(save.killedEnemies ?? []);
-      this.chosenSkills = save.chosenSkills ?? [];
-      this.openedSecrets = new Set(save.openedSecrets ?? []);
-      this.questKills = save.questKills ?? 0;
-      this.questShieldFound = save.questShieldFound ?? false;
-      this.questBossKilled = save.questBossKilled ?? false;
-      this.materials = save.materials ?? {};
-      this.sideQuests = save.sideQuests ?? {};
-      this.seenStoryBeats = new Set(save.seenStoryBeats ?? []);
-      this.recalculateAttackDamage();
-      this.checkSynergies();
-      this.emitInventoryChange();
+      this.emitPotionsChange();
       this.game.events.emit(GAME_EVENTS.XP_CHANGE, {
         xp: this.xp, level: this.level, nextLevelXp: XP_THRESHOLDS[this.level - 1] ?? null,
       });
       this.game.events.emit(GAME_EVENTS.SHIELD_CHANGE, this.player.getShieldCharges());
       this.game.events.emit(GAME_EVENTS.SAVE_LOADED);
     } else {
-      this.inventory = [];
-      this.emitInventoryChange();
+      this.emitPotionsChange();
       this.game.events.emit(GAME_EVENTS.XP_CHANGE, {
         xp: 0, level: 1, nextLevelXp: XP_THRESHOLDS[0],
       });
@@ -455,7 +465,7 @@ export class MainScene extends Phaser.Scene {
         spawnSecretWall(this, this.secretWallGroup, secretId, config.secretWall);
     }
     this.spawnNPCs(config.npcs);
-    if (config.bossSpawn) this.spawnBoss(config.bossSpawn.tx, config.bossSpawn.ty);
+    if (config.bossSpawn && !this.bossDefeated) this.spawnBoss(config.bossSpawn.tx, config.bossSpawn.ty);
     this.createTransitionZones(config.transitions);
 
     if (enteredFrom === 'east') {
@@ -518,7 +528,7 @@ export class MainScene extends Phaser.Scene {
       const py = spawn.ty * TILE_SIZE + TILE_SIZE / 2;
       const hpMult = Math.pow(NG_PLUS_HP_MULT, this.ngPlus);
       const dmgMult = Math.pow(NG_PLUS_DAMAGE_MULT, this.ngPlus);
-      const enemy = new Enemy(this, px, py, spawn.axis, this.level, spawn.type ?? 'basic', hpMult, dmgMult);
+      const enemy = new Enemy(this, px, py, spawn.axis, this.currentZone, spawn.type ?? 'basic', hpMult, dmgMult);
       enemy.setName(id);
       this.enemies.push(enemy);
       this.zoneColliders.push(
@@ -665,6 +675,7 @@ export class MainScene extends Phaser.Scene {
 
   private onBossDeath(x: number, y: number): void {
     this.boss = null;
+    this.bossDefeated = true;
     this.gainXpWithCombo(XP_PER_BOSS);
     SoundSystem.playBossDeath();
     if (!this.questBossKilled) {
@@ -1069,11 +1080,14 @@ export class MainScene extends Phaser.Scene {
 
   private flushSave(): void {
     if (!this.saveDirty) return;
+    // Never overwrite the checkpoint with a dead state — "Weiter" after a
+    // game over resumes from the last living save.
+    if (this.player.getHp() <= 0) { this.saveDirty = false; return; }
     this.saveDirty = false;
     SaveSystem.save({
       hp: this.player.getHp(),
+      maxHp: this.player.getMaxHp(),
       zone: this.currentZone,
-      inventory: [...this.inventory],
       xp: this.xp,
       level: this.level,
       savedAt: Date.now(),
@@ -1087,6 +1101,15 @@ export class MainScene extends Phaser.Scene {
       materials: { ...this.materials },
       sideQuests: { ...this.sideQuests },
       seenStoryBeats: [...this.seenStoryBeats],
+      attackBonus: this.attackBonus,
+      projectileDamage: this.currentProjectileDamage,
+      shieldCharges: this.player.getShieldCharges(),
+      potions: this.potions,
+      posX: this.player.x,
+      posY: this.player.y,
+      bossDefeated: this.bossDefeated,
+      gold: this.gold,
+      collectedShards: [...this.collectedShards],
     });
   }
 
@@ -1108,7 +1131,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   private onLevelUp(): void {
-    this.player.setHp(MAX_HP);
+    this.player.setHp(this.player.getMaxHp());
     SoundSystem.playLevelUp();
     HapticSystem.levelUp();
     this.game.events.emit(GAME_EVENTS.LEVEL_UP, this.level);
@@ -1147,39 +1170,82 @@ export class MainScene extends Phaser.Scene {
   private handleSkillChosen(skill: LevelUpSkill): void {
     this.scene.resume();
     this.chosenSkills.push(skill);
+    // Persistent effects derive idempotently from chosenSkills (restored on load).
+    this.applySkillEffects();
+    // One-time effects of this specific pick:
     switch (skill) {
-      case 'hp_up': this.player.setHp(Math.min(MAX_HP + 2, this.player.getHp() + 2)); break;
-      case 'attack_up': this.currentAttackDamage += 2; break;
+      case 'hp_up': this.player.heal(2); break; // fill the two new half-hearts
       case 'shield': this.player.addShield(); break;
       case 'xp_boost': this.gainXp(20); break;
-      case 'speed_up': this.player.applySpeedBoost(1.15); break;
-      case 'double_shot': this.doubleShot = true; break;
-      case 'vampire': this.vampireActive = true; break;
-      case 'dash': this.dashUnlocked = true; this.player.setDodgeSkilled(true); break;
     }
-    this.checkSynergies();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0xfde68a, 18, 90, 550);
     this.saveCurrentState();
   }
 
-  // ─── Inventory ────────────────────────────────────────────────────────────
+  // ─── Items & stats (the old 3-slot inventory is gone: upgrades are stats) ──
 
-  private addToInventory(item: InventoryItem): void {
-    this.inventory = [...this.inventory, item];
-    if (this.inventory.length > MAX_INVENTORY)
-      this.inventory = this.inventory.slice(this.inventory.length - MAX_INVENTORY);
-    this.recalculateAttackDamage();
-    this.emitInventoryChange();
+  /** Applies a found/rewarded item's effect. The single place items turn into stats. */
+  private grantItem(item: InventoryItem): void {
+    switch (item) {
+      case 'heart':
+        this.player.heal(HEART_HEAL_AMOUNT);
+        break;
+      case 'potion':
+        this.addPotions(1);
+        break;
+      case 'sword_upgrade':
+        this.attackBonus += 2;
+        this.recalculateAttackDamage();
+        this.juice.showFloatingText(this.player.x, this.player.y - 24, '+2 Schwertschaden ⚔', '#fbbf24');
+        break;
+      case 'projectile_upgrade':
+        this.currentProjectileDamage += 1;
+        this.juice.showFloatingText(this.player.x, this.player.y - 24, '+1 Bogenschaden 🏹', '#fbbf24');
+        break;
+      case 'shield_fragment':
+        this.player.addShield();
+        if (!this.questShieldFound) {
+          this.questShieldFound = true;
+          this.emitQuestState();
+          this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, 'Schild-Fragment gefunden!');
+          this.time.delayedCall(700, () => this.showStoryBeat(SHIELD_REVELATION));
+        }
+        break;
+    }
+    this.saveCurrentState();
+  }
+
+  private addPotions(delta: number): void {
+    this.potions = Math.max(0, this.potions + delta);
+    this.emitPotionsChange();
     this.saveCurrentState();
   }
 
   private recalculateAttackDamage(): void {
-    const upgrades = this.inventory.filter(i => i === 'sword_upgrade').length;
-    this.currentAttackDamage = ATTACK_DAMAGE + upgrades * 2;
+    const attackUps = this.chosenSkills.filter(s => s === 'attack_up').length;
+    this.currentAttackDamage = ATTACK_DAMAGE + this.attackBonus + attackUps * 2;
   }
 
-  private emitInventoryChange(): void {
-    this.game.events.emit(GAME_EVENTS.INVENTORY_CHANGE, [...this.inventory]);
+  /**
+   * Derives ALL persistent skill effects from chosenSkills — idempotent, so
+   * loading a save restores exactly what was picked (M1). One-time effects
+   * (shield charge, xp boost, heals) stay in handleSkillChosen.
+   */
+  private applySkillEffects(): void {
+    const count = (s: LevelUpSkill) => this.chosenSkills.filter(k => k === s).length;
+    this.recalculateAttackDamage();
+    this.player.setMaxHp(Math.min(MAX_HP_CAP, MAX_HP + 2 * count('hp_up')));
+    this.player.setSpeedMult(Math.pow(1.15, count('speed_up')));
+    this.doubleShot = count('double_shot') > 0;
+    this.vampireActive = count('vampire') > 0;
+    const dash = count('dash') > 0;
+    this.dashUnlocked = dash;
+    this.player.setDodgeSkilled(dash);
+    this.checkSynergies();
+  }
+
+  private emitPotionsChange(): void {
+    this.game.events.emit(GAME_EVENTS.INVENTORY_CHANGE, this.potions);
   }
 
   // ─── Materials & crafting ─────────────────────────────────────────────────
@@ -1221,12 +1287,12 @@ export class MainScene extends Phaser.Scene {
       this.materials[mat] = (this.materials[mat] ?? 0) - needed;
     }
     switch (recipe.output) {
-      case 'potion':             this.addToInventory('potion'); break;
-      case 'sword_upgrade':      this.addToInventory('sword_upgrade'); break;
+      case 'potion':             this.grantItem('potion'); break;
+      case 'sword_upgrade':      this.grantItem('sword_upgrade'); break;
       case 'shield_charge':      this.player.addShield(); break;
       case 'projectile_upgrade': this.currentProjectileDamage += 1; break;
       case 'heal_2':             this.player.heal(2); SoundSystem.playHeal(); break;
-      case 'heal_full':          this.player.setHp(MAX_HP); SoundSystem.playHeal(); break;
+      case 'heal_full':          this.player.setHp(this.player.getMaxHp()); SoundSystem.playHeal(); break;
     }
     SoundSystem.playChestOpen();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0xfde68a, 12, 60, 420);
@@ -1321,10 +1387,10 @@ export class MainScene extends Phaser.Scene {
     this.sideQuests[questId] = -1;
     this.gainXp(quest.rewardXp);
     switch (quest.rewardItem) {
-      case 'potion':        this.addToInventory('potion'); break;
+      case 'potion':        this.grantItem('potion'); break;
       case 'shield_charge': this.player.addShield(); break;
-      case 'sword_upgrade': this.addToInventory('sword_upgrade'); break;
-      case 'heal_full':     this.player.setHp(MAX_HP); SoundSystem.playHeal(); break;
+      case 'sword_upgrade': this.grantItem('sword_upgrade'); break;
+      case 'heal_full':     this.player.setHp(this.player.getMaxHp()); SoundSystem.playHeal(); break;
     }
     SoundSystem.playLevelUp();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0x4ade80, 14, 70, 500);

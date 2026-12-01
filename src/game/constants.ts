@@ -70,11 +70,21 @@ export const ENEMY_FLASH_MS = 55;
 export const CHEST_DROP_CHANCE = 0.5;
 export const HAZARD_DAMAGE_INTERVAL = 1000;
 
-// Multipliers indexed by (level - 1): HP and contact damage scale with player level
-export const ENEMY_HP_SCALE    = [1, 1, 1.25, 1.5, 1.75, 2] as const;
-export const ENEMY_DAMAGE_SCALE = [2, 2, 2,    2,   3,    3] as const;
+/**
+ * Enemies scale with the ZONE, not the player level — leveling up must make
+ * the game easier, and each zone is a readable difficulty step.
+ * NG+ multipliers stack on top.
+ */
+export const ENEMY_SCALE_BY_ZONE: Record<ZoneId, { hpMult: number; contactDamage: number }> = {
+  grasslands:       { hpMult: 1.0,  contactDamage: 1 },
+  forest:           { hpMult: 1.25, contactDamage: 2 },
+  dungeon:          { hpMult: 1.5,  contactDamage: 2 },
+  dungeon_interior: { hpMult: 1.75, contactDamage: 3 },
+  boss_room:        { hpMult: 2.0,  contactDamage: 3 },
+};
 
-export const MAX_INVENTORY = 3;
+/** Hard cap for max HP (hp_up skill): 6 hearts. */
+export const MAX_HP_CAP = 12;
 export const CHEST_INTERACT_RADIUS = 44;
 
 export const GAME_EVENTS = {

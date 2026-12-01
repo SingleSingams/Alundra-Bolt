@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SaveSystem, SlotPreview } from '../game/SaveSystem';
 import { SettingsSystem, Settings } from '../game/SettingsSystem';
 
@@ -63,6 +63,19 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
   const [settings, setSettings] = useState<Settings>(() => SettingsSystem.load());
   const slots = SaveSystem.listSlots();
   const hasAnySave = slots.some(Boolean);
+
+  // "Weiter vom letzten Speicherpunkt" after a game over: the reload lands
+  // here with a flag and jumps straight back into the run.
+  useEffect(() => {
+    try {
+      const flag = sessionStorage.getItem('vc-continue-slot');
+      if (flag === null) return;
+      sessionStorage.removeItem('vc-continue-slot');
+      const slot = parseInt(flag, 10);
+      if (!Number.isNaN(slot)) onContinue(slot);
+    } catch { /* sessionStorage unavailable */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSettingChange = (key: keyof Settings, value: number | boolean) => {
     const next = { ...settings, [key]: value };

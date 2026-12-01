@@ -72,6 +72,7 @@ export class Player extends Phaser.GameObjects.Container {
   private facing: Direction = 'idle';
   private lastDirection: FacingDirection = 's';
   private hp: number = MAX_HP;
+  private maxHp: number = MAX_HP;
   private invincibleTimer = 0;
   private isAttacking = false;
   private attackCooldown = 0;
@@ -550,7 +551,7 @@ export class Player extends Phaser.GameObjects.Container {
       this.knockVY = (dy / len) * PLAYER_PUSHBACK_SPEED;
       this.knockTimer = PLAYER_PUSHBACK_MS;
     }
-    this.scene.game.events.emit(GAME_EVENTS.HP_CHANGE, this.hp);
+    this.emitHp();
     this.scene.game.events.emit(GAME_EVENTS.PLAYER_DAMAGED, { x: this.x, y: this.y, amount });
     this.scene.cameras.main.shake(250, 0.008);
     if (this.hp <= 0) {
@@ -577,8 +578,12 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   heal(amount: number): void {
-    this.hp = Math.min(MAX_HP, this.hp + amount);
-    this.scene.game.events.emit(GAME_EVENTS.HP_CHANGE, this.hp);
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    this.emitHp();
+  }
+
+  private emitHp(): void {
+    this.scene.game.events.emit(GAME_EVENTS.HP_CHANGE, { hp: this.hp, maxHp: this.maxHp });
   }
 
   setZone(_zone: ZoneId): void {
@@ -590,8 +595,30 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   setHp(value: number): void {
-    this.hp = Math.max(0, Math.min(MAX_HP, value));
-    this.scene.game.events.emit(GAME_EVENTS.HP_CHANGE, this.hp);
+    this.hp = Math.max(0, Math.min(this.maxHp, value));
+    this.emitHp();
+  }
+
+  getMaxHp(): number {
+    return this.maxHp;
+  }
+
+  /** Sets max HP (hp_up skill / save load); current HP is clamped, never raised. */
+  setMaxHp(value: number): void {
+    this.maxHp = Math.max(2, value);
+    this.hp = Math.min(this.hp, this.maxHp);
+    this.emitHp();
+  }
+
+  /** Absolute speed multiplier (idempotent — for applySkillEffects on load). */
+  setSpeedMult(mult: number): void {
+    this.speedMult = mult;
+  }
+
+  /** Restores shield charges from a save. */
+  setShieldCharges(n: number): void {
+    this.shieldCharges = Math.max(0, n);
+    this.scene.game.events.emit(GAME_EVENTS.SHIELD_CHANGE, this.shieldCharges);
   }
 
   isInAir(): boolean {
