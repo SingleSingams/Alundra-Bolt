@@ -1,133 +1,157 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { VirtualInput } from '../game/VirtualInput';
+import { Sword, Crosshair, Wind, FlaskConical, Pause, Hand, MessageCircle, Package } from 'lucide-react';
 
-// ─── Virtual Joystick ────────────────────────────────────────────────────────
+// ─── Floating analog joystick ────────────────────────────────────────────────
+// The whole left side of the screen is the touch zone; the stick base appears
+// wherever the thumb lands. Angle + magnitude feed VirtualInput.moveX/moveY.
 
-const BASE_R = 52;   // outer ring radius (px)
-const KNOB_R = 22;   // knob radius (px)
-const MAX_DIST = 38; // max knob travel from center
-const DEAD = 10;     // dead-zone radius
+const BASE_R = 68;    // ring radius (px)
+const KNOB_R = 30;    // knob radius (px)
+const MAX_DIST = 52;  // max knob travel from center
+const DEADZONE = 0.12;
+const FULL_AT = 0.7;  // full speed at 70% of travel
 
-function Joystick() {
-  const baseRef = useRef<HTMLDivElement>(null);
+function FloatingJoystick() {
+  const zoneRef = useRef<HTMLDivElement>(null);
   const activePtr = useRef<number | null>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const origin = useRef({ x: 0, y: 0 });
+  const [stick, setStick] = useState<{ x: number; y: number; kx: number; ky: number } | null>(null);
 
-  const getCenter = () => {
-    const r = baseRef.current!.getBoundingClientRect();
-    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
-  };
-
-  const applyKnob = useCallback((dx: number, dy: number) => {
+  const applyVector = useCallback((dx: number, dy: number) => {
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(dist, MAX_DIST);
     const ratio = dist > 0 ? clamped / dist : 0;
-    const nx = dx * ratio;
-    const ny = dy * ratio;
-    setKnob({ x: nx, y: ny });
+    const kx = dx * ratio;
+    const ky = dy * ratio;
 
-    VirtualInput.right = nx >  DEAD;
-    VirtualInput.left  = nx < -DEAD;
-    VirtualInput.down  = ny >  DEAD;
-    VirtualInput.up    = ny < -DEAD;
-  }, []);
-
-  const resetKnob = useCallback(() => {
-    setKnob({ x: 0, y: 0 });
-    VirtualInput.right = false;
-    VirtualInput.left  = false;
-    VirtualInput.up    = false;
-    VirtualInput.down  = false;
+    // deadzone → 0; full speed from FULL_AT; smooth in between
+    const norm = clamped / MAX_DIST;
+    let mag = 0;
+    if (norm > DEADZONE) {
+      mag = Math.min(1, (norm - DEADZONE) / (FULL_AT - DEADZONE));
+    }
+    if (mag > 0 && dist > 0) {
+      VirtualInput.setMove((dx / dist) * mag, (dy / dist) * mag);
+    } else {
+      VirtualInput.setMove(0, 0);
+    }
+    return { kx, ky };
   }, []);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (activePtr.current !== null) return;
     activePtr.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const { cx, cy } = getCenter();
-    applyKnob(e.clientX - cx, e.clientY - cy);
+    origin.current = { x: e.clientX, y: e.clientY };
+    setStick({ x: e.clientX, y: e.clientY, kx: 0, ky: 0 });
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (e.pointerId !== activePtr.current) return;
-    const { cx, cy } = getCenter();
-    applyKnob(e.clientX - cx, e.clientY - cy);
+    const { kx, ky } = applyVector(e.clientX - origin.current.x, e.clientY - origin.current.y);
+    setStick(s => (s ? { ...s, kx, ky } : s));
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
     if (e.pointerId !== activePtr.current) return;
     activePtr.current = null;
-    resetKnob();
+    VirtualInput.setMove(0, 0);
+    setStick(null);
   };
-
-  const D = BASE_R * 2;
 
   return (
     <div
-      ref={baseRef}
-      style={{
-        width: D,
-        height: D,
-        borderRadius: '50%',
-        background: 'rgba(28,25,23,0.45)',
-        border: '2px solid rgba(120,113,108,0.45)',
-        position: 'relative',
-        touchAction: 'none',
-        userSelect: 'none',
-      }}
+      ref={zoneRef}
+      className="absolute inset-y-0 left-0"
+      style={{ width: '45%', touchAction: 'none' }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* knob */}
-      <div
-        style={{
-          position: 'absolute',
-          width: KNOB_R * 2,
-          height: KNOB_R * 2,
-          borderRadius: '50%',
-          background: 'rgba(168,162,158,0.80)',
-          border: '2px solid rgba(214,211,209,0.60)',
-          top: BASE_R - KNOB_R + knob.y,
-          left: BASE_R - KNOB_R + knob.x,
-          pointerEvents: 'none',
-          transition: activePtr.current === null ? 'top 0.08s,left 0.08s' : undefined,
-        }}
-      />
+      {stick && (
+        <div
+          className="fixed pointer-events-none"
+          style={{ left: stick.x - BASE_R, top: stick.y - BASE_R, width: BASE_R * 2, height: BASE_R * 2 }}
+        >
+          <div
+            className="absolute inset-0 rounded-full"
+            style={{ background: 'rgba(28,25,23,0.35)', border: '2px solid rgba(214,211,209,0.35)' }}
+          />
+          <div
+            className="absolute rounded-full"
+            style={{
+              width: KNOB_R * 2,
+              height: KNOB_R * 2,
+              left: BASE_R - KNOB_R + stick.kx,
+              top: BASE_R - KNOB_R + stick.ky,
+              background: 'rgba(214,211,209,0.75)',
+              border: '2px solid rgba(250,250,249,0.6)',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-// ─── Action button ────────────────────────────────────────────────────────────
-
-const ACT_BTN = [
-  'rounded-full bg-stone-800/70 border flex items-center justify-center',
-  'text-stone-200 text-xs font-bold select-none active:bg-stone-600/80 touch-none',
-].join(' ');
+// ─── Action buttons ──────────────────────────────────────────────────────────
 
 function ActionBtn({
-  onDown, onUp, label, borderColor,
-}: { onDown: () => void; onUp: () => void; label: string; borderColor: string }) {
+  onDown, onUp, size, borderColor, bg, label, children, badge,
+}: {
+  onDown: () => void; onUp?: () => void; size: number;
+  borderColor: string; bg?: string; label?: string;
+  children: React.ReactNode; badge?: number;
+}) {
   return (
-    <button
-      className={ACT_BTN}
-      style={{ width: 52, height: 52, borderColor }}
-      onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); onDown(); }}
-      onPointerUp={onUp}
-      onPointerLeave={onUp}
-      onPointerCancel={onUp}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {label}
-    </button>
+    <div className="flex flex-col items-center gap-0.5">
+      <button
+        className="relative rounded-full flex items-center justify-center text-stone-100 select-none touch-none active:scale-95 transition-transform"
+        style={{
+          width: size, height: size, borderWidth: 2, borderStyle: 'solid', borderColor,
+          background: bg ?? 'rgba(28,25,23,0.6)',
+          boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
+        }}
+        onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); onDown(); }}
+        onPointerUp={onUp}
+        onPointerLeave={onUp}
+        onPointerCancel={onUp}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {children}
+        {badge !== undefined && badge > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 border border-emerald-300/70 text-[10px] font-bold flex items-center justify-center">
+            {badge}
+          </span>
+        )}
+      </button>
+      {label && <span className="text-[9px] font-semibold text-stone-300/90 drop-shadow select-none">{label}</span>}
+    </div>
   );
 }
 
 // ─── Layout ───────────────────────────────────────────────────────────────────
 
-export function TouchControls({ hidden = false }: { hidden?: boolean }) {
+export interface TouchControlsProps {
+  hidden?: boolean;
+  /** 'npc' | 'chest' | 'node' | null — shows the context interact button. */
+  interactKind?: string | null;
+  potionCount?: number;
+  onUsePotion?: () => void;
+  onPause?: () => void;
+  /** First-run onboarding: show hints until dismissed. */
+  showOnboarding?: boolean;
+  onOnboardingDone?: () => void;
+}
+
+export function TouchControls({
+  hidden = false, interactKind = null, potionCount = 0,
+  onUsePotion, onPause, showOnboarding = false, onOnboardingDone,
+}: TouchControlsProps) {
   // Belt and braces: whenever the controls hide (modal opened) or unmount,
   // clear every held/latched input so the knight never keeps walking or
   // swallows the first tap after a dialog.
@@ -136,45 +160,116 @@ export function TouchControls({ hidden = false }: { hidden?: boolean }) {
   }, [hidden]);
   useEffect(() => () => VirtualInput.reset(), []);
 
+  const childPE = hidden ? 'none' as const : 'auto' as const;
+
   return (
     <div
       className="fixed inset-0 pointer-events-none select-none z-40"
-      style={{
-        touchAction: 'none',
-        // Hide via opacity instead of unmounting: captured pointers keep
-        // delivering pointerup to their capture target, so no stuck inputs.
-        opacity: hidden ? 0 : 1,
-        transition: 'opacity 0.15s',
-      }}
+      style={{ touchAction: 'none', opacity: hidden ? 0 : 1, transition: 'opacity 0.15s' }}
       aria-hidden={hidden}
     >
-      {/* Joystick — bottom left */}
+      {/* Left half: floating joystick zone */}
+      <div className="absolute inset-0" style={{ pointerEvents: 'none' }}>
+        <div className="absolute inset-0" style={{ pointerEvents: childPE }}>
+          <FloatingJoystick />
+        </div>
+      </div>
+
+      {/* Pause — top right */}
       <div
         className="absolute"
         style={{
-          pointerEvents: hidden ? 'none' : 'auto',
-          left: 'max(1rem, env(safe-area-inset-left))',
-          bottom: 'max(1rem, env(safe-area-inset-bottom))',
+          pointerEvents: childPE,
+          top: 'max(0.5rem, env(safe-area-inset-top))',
+          right: 'max(5.8rem, env(safe-area-inset-right))',
         }}
       >
-        <Joystick />
+        <ActionBtn size={40} borderColor="rgba(168,162,158,0.5)" onDown={() => onPause?.()}>
+          <Pause className="w-4 h-4" />
+        </ActionBtn>
       </div>
 
-      {/* Action buttons — bottom right */}
+      {/* Context interact — appears near the action cluster when something is in range */}
+      {interactKind && (
+        <div
+          className="absolute animate-in zoom-in fade-in duration-150"
+          style={{
+            pointerEvents: childPE,
+            right: 'max(9.5rem, env(safe-area-inset-right))',
+            bottom: 'max(5.5rem, env(safe-area-inset-bottom))',
+          }}
+        >
+          <ActionBtn
+            size={64}
+            borderColor="rgba(252,211,77,0.9)"
+            bg="rgba(120,80,20,0.75)"
+            label={interactKind === 'npc' ? 'Reden' : interactKind === 'chest' ? 'Öffnen' : 'Sammeln'}
+            onDown={() => VirtualInput.pressJump()}
+            onUp={() => VirtualInput.releaseJump()}
+          >
+            {interactKind === 'npc' ? <MessageCircle className="w-6 h-6" /> :
+             interactKind === 'chest' ? <Package className="w-6 h-6" /> :
+             <Hand className="w-6 h-6" />}
+          </ActionBtn>
+        </div>
+      )}
+
+      {/* Action cluster — bottom right */}
       <div
-        className="absolute flex flex-col items-end gap-2"
+        className="absolute flex items-end gap-2.5"
         style={{
-          pointerEvents: hidden ? 'none' : 'auto',
+          pointerEvents: childPE,
           right: 'max(1rem, env(safe-area-inset-right))',
-          bottom: 'max(1rem, env(safe-area-inset-bottom))',
+          bottom: 'max(0.9rem, env(safe-area-inset-bottom))',
         }}
       >
-        <div className="flex gap-2">
-          <ActionBtn label="Y" borderColor="rgba(56,189,248,0.6)" onDown={() => VirtualInput.pressShoot()} onUp={() => VirtualInput.releaseShoot()} />
-          <ActionBtn label="X" borderColor="rgba(239,68,68,0.6)" onDown={() => VirtualInput.pressAttack()} onUp={() => VirtualInput.releaseAttack()} />
+        <ActionBtn
+          size={50} borderColor="rgba(52,211,153,0.6)" label="Trank" badge={potionCount}
+          onDown={() => { if (potionCount > 0) onUsePotion?.(); }}
+        >
+          <FlaskConical className="w-5 h-5 text-emerald-300" />
+        </ActionBtn>
+        <ActionBtn
+          size={56} borderColor="rgba(103,232,249,0.6)" label="Rolle"
+          onDown={() => VirtualInput.pressJump()} onUp={() => VirtualInput.releaseJump()}
+        >
+          <Wind className="w-5 h-5 text-cyan-300" />
+        </ActionBtn>
+        <div className="flex flex-col items-center gap-2">
+          <ActionBtn
+            size={54} borderColor="rgba(125,211,252,0.6)" label="Bogen"
+            onDown={() => VirtualInput.pressShoot()} onUp={() => VirtualInput.releaseShoot()}
+          >
+            <Crosshair className="w-5 h-5 text-sky-300" />
+          </ActionBtn>
+          <ActionBtn
+            size={76} borderColor="rgba(248,113,113,0.75)" bg="rgba(80,20,20,0.6)" label="Schwert"
+            onDown={() => VirtualInput.pressAttack()} onUp={() => VirtualInput.releaseAttack()}
+          >
+            <Sword className="w-8 h-8 text-red-300" />
+          </ActionBtn>
         </div>
-        <ActionBtn label="Z" borderColor="rgba(217,119,6,0.6)" onDown={() => VirtualInput.pressJump()} onUp={() => VirtualInput.releaseJump()} />
       </div>
+
+      {/* One-time onboarding */}
+      {showOnboarding && !hidden && (
+        <div
+          className="absolute inset-0 flex items-center justify-center"
+          style={{ pointerEvents: childPE, background: 'rgba(0,0,0,0.55)' }}
+          onPointerDown={() => onOnboardingDone?.()}
+        >
+          <div className="mx-6 max-w-md text-center space-y-3">
+            <div className="text-amber-200 font-bold text-lg">Steuerung</div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-left text-[13px] text-stone-200">
+              <div>👈 <b>Linke Hälfte:</b> Finger auflegen &amp; ziehen zum Laufen</div>
+              <div>⚔️ <b>Schwert:</b> Nahkampf-Angriff</div>
+              <div>🏹 <b>Bogen:</b> Fernangriff</div>
+              <div>💨 <b>Rolle:</b> Ausweichen · bei NPCs erscheint „Reden“</div>
+            </div>
+            <div className="text-stone-400 text-xs">Tippen zum Starten</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

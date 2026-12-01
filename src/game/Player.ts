@@ -210,45 +210,46 @@ export class Player extends Phaser.GameObjects.Container {
     }
   }
 
+  /** 8 equal 45° sectors centered on the compass directions. */
+  private static facingFromAngle(angleRad: number): Direction {
+    const sectors: Direction[] = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
+    const idx = Math.round(angleRad / (Math.PI / 4)) & 7;
+    return sectors[(idx + 8) % 8];
+  }
+
   private handleMovement(): void {
     const body = this.body as Phaser.Physics.Arcade.Body;
     const { up, down, left, right, upW, downS, leftA, rightD } = this.keys;
 
-    const goUp    = up.isDown    || upW.isDown    || VirtualInput.up;
-    const goDown  = down.isDown  || downS.isDown  || VirtualInput.down;
-    const goLeft  = left.isDown  || leftA.isDown  || VirtualInput.left;
-    const goRight = right.isDown || rightD.isDown || VirtualInput.right;
+    // Keyboard: digital vector
+    let mx = (left.isDown || leftA.isDown ? -1 : 0) + (right.isDown || rightD.isDown ? 1 : 0);
+    let my = (up.isDown || upW.isDown ? -1 : 0) + (down.isDown || downS.isDown ? 1 : 0);
+    let mag = Math.hypot(mx, my);
+    if (mag > 0) {
+      mx /= mag; my /= mag; mag = 1;
+    }
 
-    let vx = 0;
-    let vy = 0;
+    // Virtual joystick: analog vector wins when active (magnitude = speed)
+    const jx = VirtualInput.moveX;
+    const jy = VirtualInput.moveY;
+    const jmag = Math.min(1, Math.hypot(jx, jy));
+    if (jmag > 0.001) {
+      const jlen = Math.hypot(jx, jy);
+      mx = jx / jlen;
+      my = jy / jlen;
+      mag = jmag;
+    }
 
-    if (goLeft) vx -= 1;
-    if (goRight) vx += 1;
-    if (goUp) vy -= 1;
-    if (goDown) vy += 1;
-
-    if (vx !== 0 || vy !== 0) {
-      const len = Math.sqrt(vx * vx + vy * vy);
-      const spd = PLAYER_SPEED * this.speedMult;
-      vx = (vx / len) * spd;
-      vy = (vy / len) * spd;
-
-      if (goUp && goRight) this.facing = 'ne';
-      else if (goDown && goRight) this.facing = 'se';
-      else if (goDown && goLeft) this.facing = 'sw';
-      else if (goUp && goLeft) this.facing = 'nw';
-      else if (goUp) this.facing = 'n';
-      else if (goDown) this.facing = 's';
-      else if (goLeft) this.facing = 'w';
-      else if (goRight) this.facing = 'e';
-
+    if (mag > 0) {
+      const spd = PLAYER_SPEED * this.speedMult * mag;
+      body.setVelocity(mx * spd, my * spd);
+      this.facing = Player.facingFromAngle(Math.atan2(my, mx));
       this.lastDirection = this.facing as FacingDirection;
       this.drawDirectionIndicator(this.facing);
     } else {
+      body.setVelocity(0, 0);
       this.facing = 'idle';
     }
-
-    body.setVelocity(vx, vy);
   }
 
   private handleJump(): void {

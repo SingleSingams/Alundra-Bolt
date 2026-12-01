@@ -1,20 +1,28 @@
 /**
  * Shared state between the React touch controls and the Phaser game loop.
  *
+ * Movement is an ANALOG vector (moveX/moveY in -1..1) fed by the floating
+ * joystick; magnitude scales walk speed. Keyboard input is combined with it
+ * inside Player.
+ *
  * Button presses are LATCHED: a press sets a latch that stays on until the
  * game loop consumes it via `endFrame()`. This way a short tap that starts
  * and ends between two frames (common at low FPS on phones) is never lost.
  * Holding a button does not re-trigger — a new press is required.
  */
 class VirtualInputClass {
-  up = false;
-  down = false;
-  left = false;
-  right = false;
+  /** Analog movement vector from the virtual joystick, each -1..1. */
+  moveX = 0;
+  moveY = 0;
 
   private _jumpLatched = false;
   private _attackLatched = false;
   private _shootLatched = false;
+
+  setMove(x: number, y: number): void {
+    this.moveX = x;
+    this.moveY = y;
+  }
 
   pressJump()    { this._jumpLatched = true; }
   releaseJump()  { /* latch persists until consumed */ }
@@ -35,15 +43,13 @@ class VirtualInputClass {
   }
 
   /**
-   * Clear everything — held directions AND latched presses. Called when a
+   * Clear everything — analog vector AND latched presses. Called when a
    * modal (dialog/shop/crafting) opens or the touch controls unmount, so no
    * input survives into or out of a UI screen (stuck-walking bug).
    */
   reset(): void {
-    this.up = false;
-    this.down = false;
-    this.left = false;
-    this.right = false;
+    this.moveX = 0;
+    this.moveY = 0;
     this._jumpLatched = false;
     this._attackLatched = false;
     this._shootLatched = false;

@@ -65,6 +65,7 @@ export function GameCanvas() {
   const [loadProgress, setLoadProgress] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [gameStarted, setGameStarted] = useState(false);
+  const [interactKind, setInteractKind] = useState<string | null>(null);
   const levelRef = useRef(1);
 
   const handleSettingsChange = useCallback((s: Settings) => {
@@ -206,6 +207,7 @@ export function GameCanvas() {
     []
   );
   const handleSideQuestsUpdate = useCallback((list: SideQuestState[]) => setSideQuests(list), []);
+  const handleInteractAvailable = useCallback((kind: string | null) => setInteractKind(kind), []);
 
   const handleNewGame = useCallback((slot: number) => {
     SaveSystem.setSlot(slot);
@@ -256,6 +258,7 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
     game.events.on(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
     game.events.on(GAME_EVENTS.SIDE_QUESTS_UPDATE, handleSideQuestsUpdate);
+    game.events.on(GAME_EVENTS.INTERACT_AVAILABLE, handleInteractAvailable);
 
     return () => {
       game.events.off(GAME_EVENTS.HP_CHANGE, handleHpChange);
@@ -282,6 +285,7 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
       game.events.off(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
       game.events.off(GAME_EVENTS.SIDE_QUESTS_UPDATE, handleSideQuestsUpdate);
+      game.events.off(GAME_EVENTS.INTERACT_AVAILABLE, handleInteractAvailable);
       game.destroy(true);
       gameRef.current = null;
     };
@@ -353,6 +357,12 @@ export function GameCanvas() {
             dialog !== null || shop !== null || crafting !== null ||
             skillChoice !== null || paused || gameOver || victory !== null
           }
+          interactKind={interactKind}
+          potionCount={inventory.filter(i => i === 'potion').length}
+          onUsePotion={handleUsePotion}
+          onPause={() => setPaused(true)}
+          showOnboarding={!settings.touchHintSeen && loaded}
+          onOnboardingDone={() => handleSettingsChange({ ...settings, touchHintSeen: true })}
         />
       )}
       {levelUpNotice !== null && (

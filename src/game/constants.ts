@@ -101,6 +101,9 @@ export const GAME_EVENTS = {
   /** React → Phaser: minimap panel visibility (gates the 10 Hz minimap emit). */
   MAP_OPEN: 'map-open',
   MAP_CLOSE: 'map-close',
+  /** Phaser → React: what the context-interact touch button should offer
+   *  ('npc' | 'chest' | 'node' | null). */
+  INTERACT_AVAILABLE: 'interact-available',
 } as const;
 
 // ─── Crafting ────────────────────────────────────────────────────────────────

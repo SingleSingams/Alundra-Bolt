@@ -8,19 +8,17 @@ function resetVirtualInput() {
 describe('VirtualInput', () => {
   beforeEach(resetVirtualInput);
 
-  describe('directional flags', () => {
-    it('all start as false', () => {
-      expect(VirtualInput.up).toBe(false);
-      expect(VirtualInput.down).toBe(false);
-      expect(VirtualInput.left).toBe(false);
-      expect(VirtualInput.right).toBe(false);
+  describe('analog move vector', () => {
+    it('starts at zero', () => {
+      expect(VirtualInput.moveX).toBe(0);
+      expect(VirtualInput.moveY).toBe(0);
     });
 
-    it('can be set and cleared', () => {
-      VirtualInput.up = true;
-      expect(VirtualInput.up).toBe(true);
-      VirtualInput.up = false;
-      expect(VirtualInput.up).toBe(false);
+    it('setMove stores the vector', () => {
+      VirtualInput.setMove(0.5, -0.25);
+      expect(VirtualInput.moveX).toBe(0.5);
+      expect(VirtualInput.moveY).toBe(-0.25);
+      VirtualInput.setMove(0, 0);
     });
   });
 
@@ -108,15 +106,14 @@ describe('VirtualInput', () => {
   });
 
   describe('reset()', () => {
-    it('clears held directions and latched presses', () => {
-      VirtualInput.up = true;
-      VirtualInput.left = true;
+    it('clears the move vector and latched presses', () => {
+      VirtualInput.setMove(1, 0.3);
       VirtualInput.pressJump();
       VirtualInput.pressAttack();
       VirtualInput.pressShoot();
       VirtualInput.reset();
-      expect(VirtualInput.up).toBe(false);
-      expect(VirtualInput.left).toBe(false);
+      expect(VirtualInput.moveX).toBe(0);
+      expect(VirtualInput.moveY).toBe(0);
       expect(VirtualInput.isJumpJustDown()).toBe(false);
       expect(VirtualInput.isAttackJustDown()).toBe(false);
       expect(VirtualInput.isShootJustDown()).toBe(false);

@@ -45,6 +45,7 @@ export class InteractionManager {
   activeChest: Item | null = null;
   activeNpc: NPC | null = null;
   activeNode: ResourceNode | null = null;
+  private lastInteractKind: string | null = null;
 
   constructor(
     private game: Phaser.Game,
@@ -132,6 +133,13 @@ export class InteractionManager {
     if (nearestNode !== this.activeNode) {
       this.activeNode?.showInteractPrompt(false);
       this.activeNode = nearestNode;
+    }
+
+    // Tell the touch UI what the context button should offer right now.
+    const interactKind = this.activeNpc ? 'npc' : this.activeChest ? 'chest' : this.activeNode ? 'node' : null;
+    if (interactKind !== this.lastInteractKind) {
+      this.lastInteractKind = interactKind;
+      this.game.events.emit(GAME_EVENTS.INTERACT_AVAILABLE, interactKind);
     }
 
     if (this.activeNpc) {
@@ -228,5 +236,9 @@ export class InteractionManager {
     this.activeChest = null;
     this.activeNpc = null;
     this.activeNode = null;
+    if (this.lastInteractKind !== null) {
+      this.lastInteractKind = null;
+      this.game.events.emit(GAME_EVENTS.INTERACT_AVAILABLE, null);
+    }
   }
 }
