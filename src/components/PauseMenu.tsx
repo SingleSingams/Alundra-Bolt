@@ -104,6 +104,25 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: Paus
             </div>
           </div>
 
+          {/* FPS counter */}
+          <label className="flex items-center justify-between cursor-pointer">
+            <span className="text-[11px] text-stone-400">FPS anzeigen</span>
+            <button
+              role="switch"
+              aria-checked={settings.showFps}
+              onClick={() => onSettingsChange({ ...settings, showFps: !settings.showFps })}
+              className={`w-9 h-5 rounded-full transition-colors relative ${
+                settings.showFps ? 'bg-amber-600' : 'bg-stone-600'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                  settings.showFps ? 'translate-x-4' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </label>
+
           {/* Touch controls */}
           <label className="flex items-center justify-between cursor-pointer">
             <span className="text-[11px] text-stone-400">Touch-Steuerung</span>

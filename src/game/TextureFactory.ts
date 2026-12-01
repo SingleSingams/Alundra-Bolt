@@ -264,6 +264,25 @@ export function createButterflyTexture(scene: Phaser.Scene): void {
   scene.textures.addCanvas('butterfly', canvas);
 }
 
+/** Small gull-shaped bird silhouette for flocks crossing the sky. */
+export function createBirdTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('bird')) return;
+  const W = 18, H = 8;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  ctx.strokeStyle = 'rgba(41, 37, 36, 0.9)';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(1, 3);
+  ctx.quadraticCurveTo(5, 0, 9, 5);
+  ctx.quadraticCurveTo(13, 0, 17, 3);
+  ctx.stroke();
+  scene.textures.addCanvas('bird', canvas);
+}
+
 /** Round dirt "stamp" used to build organic-looking paths by stamping along a line. */
 export function createPathStampTexture(scene: Phaser.Scene): void {
   if (scene.textures.exists('path-stamp')) return;

@@ -173,3 +173,35 @@ describe('done-stage NPC lines (WP11)', () => {
     }
   });
 });
+
+describe('intro, quest steps and barks', () => {
+  it('the illustrated intro has 4 panels with image, title and text', async () => {
+    const { INTRO_PANELS } = await import('../StoryScript');
+    expect(INTRO_PANELS).toHaveLength(4);
+    for (const p of INTRO_PANELS) {
+      expect(p.image).toMatch(/^assets\/story\/.+\.webp$/);
+      expect(p.title.length).toBeGreaterThan(0);
+      expect(p.text.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('every main quest step says what, where and why', async () => {
+    const { MAIN_QUEST_STEPS } = await import('../StoryScript');
+    for (const step of Object.values(MAIN_QUEST_STEPS)) {
+      expect(step.act).toMatch(/^Akt /);
+      expect(step.label.length).toBeGreaterThan(5);
+      expect(step.hint.length).toBeGreaterThan(30);
+    }
+  });
+
+  it('barks only exist for real NPCs and are short enough for a bubble', async () => {
+    const { NPC_BARKS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const ids = new Set(Object.values(ZONE_CONFIGS).flatMap(c => c.npcs.map(n => n.id)));
+    for (const [id, lines] of Object.entries(NPC_BARKS)) {
+      expect(ids.has(id), `bark for unknown NPC ${id}`).toBe(true);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const l of lines) expect(l.length, l).toBeLessThanOrEqual(70);
+    }
+  });
+});

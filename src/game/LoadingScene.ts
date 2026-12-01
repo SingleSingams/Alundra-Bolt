@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
-import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H } from './constants';
+import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H,
+  HERO_ATTACK_VIEWS, HERO_ATTACK_FRAMES, HERO_ATTACK_FRAME_W, HERO_ATTACK_FRAME_H, ATTACK_DURATION } from './constants';
 import {
   createGrassTileset,
   createShadowTexture,
@@ -30,6 +31,11 @@ export class LoadingScene extends Phaser.Scene {
     this.load.spritesheet('knight-walk', 'assets/knight-walk.webp', {
       frameWidth: HERO_WALK_FRAME_W,
       frameHeight: HERO_WALK_FRAME_H,
+    });
+    // Directional sword strikes: rows profile/front/back.
+    this.load.spritesheet('knight-attacks', 'assets/knight-attacks.webp', {
+      frameWidth: HERO_ATTACK_FRAME_W,
+      frameHeight: HERO_ATTACK_FRAME_H,
     });
     // Every named NPC has its own painted sprite (4×4 sheet of one pose,
     // 256px frames — motion is procedural, see NPC/Enemy/Player).
@@ -101,6 +107,17 @@ export class LoadingScene extends Phaser.Scene {
       repeat: -1,
     });
     this.anims.create({ key: 'knight-attack', frames: [{ key: 'knight', frame: 3 }], frameRate: 1, repeat: 0 });
+    // Directional strikes, timed to the attack's active window.
+    if (this.textures.exists('knight-attacks')) {
+      HERO_ATTACK_VIEWS.forEach((view, row) => {
+        this.anims.create({
+          key: `knight-attack-${view}`,
+          frames: Array.from({ length: HERO_ATTACK_FRAMES }, (_, i) => ({ key: 'knight-attacks', frame: row * HERO_ATTACK_FRAMES + i })),
+          frameRate: (HERO_ATTACK_FRAMES * 1000) / ATTACK_DURATION,
+          repeat: 0,
+        });
+      });
+    }
     // Real walk cycles per view (side faces right like the pose sheet; the
     // player mirrors it for left). Idle per view = the cycle's legs-together frame.
     if (this.textures.exists('knight-walk')) {

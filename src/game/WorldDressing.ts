@@ -35,7 +35,17 @@ export interface DressingContext {
   atmosphere: AtmosphereSystem;
 }
 
-type Ctx = DressingContext & { blocked: Set<string> };
+interface SwayItem { img: Phaser.GameObjects.Image; amp: number; speed: number; phase: number }
+type Ctx = DressingContext & { blocked: Set<string>; swayers: SwayItem[]; smoke: Array<{ x: number; y: number }> };
+
+/** What dressZone hands to DecorRuntime for per-frame life. */
+export interface DressingResult {
+  swayers: SwayItem[];
+  /** chimney tops that emit smoke puffs while on screen */
+  smoke: Array<{ x: number; y: number }>;
+  /** flocks of birds cross the sky now and then */
+  birds: boolean;
+}
 
 const tileKey = (x: number, y: number) =>
   `${Math.floor(x / TILE_SIZE)},${Math.floor(y / TILE_SIZE)}`;
@@ -118,14 +128,9 @@ function addProp(c: Ctx, key: string, x: number, y: number, o: PropOpts = {}): P
 
 /** Gentle wind sway for tall plants (pivot at the base). */
 function sway(c: Ctx, img: Phaser.GameObjects.Image, amp: number): void {
-  c.scene.tweens.add({
-    targets: img,
-    angle: { from: -amp, to: amp },
-    duration: 1600 + c.rng.frac() * 1400,
-    delay: c.rng.frac() * 1200,
-    yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-  });
-  autoKillTweens(c.scene, img);
+  // Driven by DecorRuntime.update (one loop over the visible plants) instead
+  // of one looping tween per plant — hundreds of tweens cost real frame time.
+  c.swayers.push({ img, amp, speed: (Math.PI * 2) / (3200 + c.rng.frac() * 2800), phase: c.rng.frac() * Math.PI * 2 });
 }
 
 /** Soft colour blobs on the ground so the tiled texture never reads as a grid. */
@@ -306,6 +311,8 @@ function dressGrasslands(c: Ctx): void {
     if (img) c.atmosphere.addLightHalo(cx + lx, cy + ly - img.displayHeight * 0.85, 34, 0xffc46b, 0.4);
   }
   butterflies(c, 10);
+  // chimneys: tavern, Elara's apothecary, Torvin's forge
+  c.smoke.push({ x: cx - 152, y: cy - 206 }, { x: cx - 250, y: cy - 24 }, { x: cx - 200, y: cy + 150 });
 }
 
 function dressForest(c: Ctx): void {
@@ -379,14 +386,14 @@ function dressBossRoom(c: Ctx): void {
 }
 
 /** Dress the current zone. Call after trees/obstacles are placed. */
-export function dressZone(ctx: DressingContext): void {
+export function dressZone(ctx: DressingContext): DressingResult {
   const blocked = new Set<string>();
   for (const p of TREE_POSITIONS) blocked.add(tileKey(p.x, p.y));
   for (const o of ctx.obstacles.getChildren()) {
     const img = o as Phaser.Physics.Arcade.Image;
     blocked.add(tileKey(img.x, img.y));
   }
-  const c: Ctx = { ...ctx, blocked };
+  const c: Ctx = { ...ctx, blocked, swayers: [], smoke: [] };
   switch (ctx.zone) {
     case 'grasslands': dressGrasslands(c); break;
     case 'forest': dressForest(c); break;
@@ -396,4 +403,147 @@ export function dressZone(ctx: DressingContext): void {
   }
   // Later placement (resource nodes) must not land inside a prop.
   for (const k of blocked) ctx.protectedTiles.add(k);
+  return { swayers: c.swayers, smoke: c.smoke, birds: ctx.zone === 'grasslands' || ctx.zone === 'forest' };
+}
+
+/**
+ * Per-frame upkeep of the static world: culls everything outside the camera
+ * (Phaser draws every visible object, on-screen or not — a zone has ~1000
+ * decor images, of which only a few dozen are ever on screen) and drives the
+ * wind sway of the visible plants.
+ */
+export class DecorRuntime {
+  private cullables: Array<Phaser.GameObjects.Image | Phaser.GameObjects.Text> = [];
+  /** Tall art (trees, buildings) that fades when the hero walks behind it. */
+  private occluders: Phaser.GameObjects.Image[] = [];
+  private swayers: SwayItem[] = [];
+  private nextCullAt = 0;
+  private smoke: Array<{ x: number; y: number }> = [];
+  private nextSmokeAt = 0;
+  private puffPool: Phaser.GameObjects.Image[] = [];
+  private birds = false;
+  private nextFlockAt = 0;
+
+  constructor(private scene: Phaser.Scene) {}
+
+  /** Collect cullable objects after a zone is built. */
+  setup(groups: Array<Phaser.GameObjects.Group>, dressed: DressingResult): void {
+    this.cullables = [];
+    this.occluders = [];
+    this.smoke = dressed.smoke;
+    this.birds = dressed.birds;
+    this.nextFlockAt = this.scene.time.now + 4000;
+    for (const g of groups) {
+      for (const child of g.getChildren()) {
+        // Graphics draw in absolute coords (no usable bounds); invisible
+        // objects (physics blockers) must stay invisible.
+        if (!(child instanceof Phaser.GameObjects.Image || child instanceof Phaser.GameObjects.Text)) continue;
+        if (!child.visible) continue;
+        this.cullables.push(child);
+        if (child instanceof Phaser.GameObjects.Image) {
+          const key = child.texture.key;
+          if (key === 'decor-tree' || key.startsWith('building-') || key === 'decor-statue' || key === 'decor-ruin-pillar') {
+            this.occluders.push(child);
+          }
+        }
+      }
+    }
+    this.swayers = dressed.swayers;
+    this.nextCullAt = 0;
+  }
+
+  clear(): void {
+    this.cullables = [];
+    this.occluders = [];
+    this.swayers = [];
+    this.smoke = [];
+    this.birds = false;
+  }
+
+  /** `focus`: the hero (feet position + draw depth) — art drawn over him fades. */
+  update(time: number, focus?: { x: number; y: number; depth: number }): void {
+    if (time >= this.nextCullAt) {
+      this.nextCullAt = time + 150;
+      const view = this.scene.cameras.main.worldView;
+      const cx = view.centerX, cy = view.centerY;
+      const hw = view.width / 2 + 48, hh = view.height / 2 + 48;
+      for (const o of this.cullables) {
+        if (!o.active) continue;
+        const inside = Math.abs(o.x - cx) < hw + o.displayWidth && Math.abs(o.y - cy) < hh + o.displayHeight;
+        if (o.visible !== inside) o.setVisible(inside);
+      }
+    }
+    for (const s of this.swayers) {
+      if (s.img.visible && s.img.active) s.img.angle = Math.sin(time * s.speed + s.phase) * s.amp;
+    }
+    if (this.smoke.length && time >= this.nextSmokeAt) {
+      this.nextSmokeAt = time + 420;
+      const view = this.scene.cameras.main.worldView;
+      for (const src of this.smoke) if (view.contains(src.x, src.y + 40)) this.puff(src.x, src.y);
+    }
+    if (this.birds && time >= this.nextFlockAt) {
+      this.nextFlockAt = time + 14000 + Math.random() * 12000;
+      this.flock();
+    }
+    if (focus) {
+      const bounds = this.tmpRect;
+      for (const o of this.occluders) {
+        if (!o.visible || !o.active) continue;
+        // hero's body (feet up to the head) inside the art and behind it?
+        o.getBounds(bounds);
+        const covered = o.depth > focus.depth
+          && focus.x > bounds.left + 6 && focus.x < bounds.right - 6
+          && focus.y - 10 > bounds.top && focus.y - 40 < bounds.bottom;
+        const target = covered ? 0.42 : 1;
+        if (o.alpha !== target) o.setAlpha(Phaser.Math.Linear(o.alpha, target, 0.25) );
+        if (Math.abs(o.alpha - target) < 0.02) o.setAlpha(target);
+      }
+    }
+  }
+
+  private tmpRect = new Phaser.Geom.Rectangle();
+
+  /** One soft smoke puff rising from a chimney (pooled images). */
+  private puff(x: number, y: number): void {
+    if (!this.scene.textures.exists('particle-soft')) return;
+    let p = this.puffPool.find(i => !i.visible && i.active);
+    if (!p) {
+      p = this.scene.add.image(0, 0, 'particle-soft').setTint(0xd6d3d1).setDepth(4150);
+      this.puffPool.push(p);
+    }
+    const img = p;
+    img.setPosition(x + (Math.random() - 0.5) * 3, y).setScale(0.7).setAlpha(0.55).setVisible(true);
+    this.scene.tweens.add({
+      targets: img,
+      x: img.x + 10 + Math.random() * 10,
+      y: y - 36 - Math.random() * 14,
+      scale: 2.1,
+      alpha: 0,
+      duration: 2400,
+      ease: 'Sine.easeOut',
+      onComplete: () => img.setVisible(false),
+    });
+  }
+
+  /** A small flock of birds crossing the visible sky. */
+  private flock(): void {
+    if (!this.scene.textures.exists('bird')) return;
+    const view = this.scene.cameras.main.worldView;
+    const ltr = Math.random() < 0.5;
+    const n = 3 + Math.floor(Math.random() * 3);
+    const y0 = view.y + view.height * (0.15 + Math.random() * 0.4);
+    for (let i = 0; i < n; i++) {
+      const sx = ltr ? view.x - 40 - i * 18 : view.right + 40 + i * 18;
+      const bird = this.scene.add.image(sx, y0 + (i % 2 ? 12 : -6) * Math.ceil(i / 2), 'bird')
+        .setDepth(4600).setScale(0.9 + Math.random() * 0.3).setFlipX(!ltr).setAlpha(0.85);
+      this.scene.tweens.add({ targets: bird, scaleY: 0.3, duration: 160 + Math.random() * 60, yoyo: true, repeat: -1 });
+      this.scene.tweens.add({
+        targets: bird,
+        x: ltr ? view.right + 80 : view.x - 80,
+        y: bird.y - 40 - Math.random() * 30,
+        duration: 6500 + Math.random() * 1500,
+        onComplete: () => { this.scene.tweens.killTweensOf(bird); bird.destroy(); },
+      });
+    }
+  }
 }

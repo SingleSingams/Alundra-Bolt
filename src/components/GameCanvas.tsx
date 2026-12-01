@@ -33,6 +33,8 @@ import { MainMenuScreen } from './MainMenuScreen';
 import { VictoryScreen } from './VictoryScreen';
 import { ShopScreen } from './ShopScreen';
 import { CraftingScreen } from './CraftingScreen';
+import { IntroScreen } from './IntroScreen';
+import { INTRO_PANELS } from '../game/StoryScript';
 
 export function GameCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -57,6 +59,11 @@ export function GameCanvas() {
   const [victory, setVictory] = useState<{ ngPlus: number } | null>(null);
   const [combo, setCombo] = useState(0);
   const [quest, setQuest] = useState<QuestState | null>(null);
+  /** Illustrated story intro on a new game (the game boots underneath). */
+  const [showIntro, setShowIntro] = useState(false);
+  /** "Neues Ziel" toast when the main quest advances (or the card is tapped). */
+  const [questToast, setQuestToast] = useState<QuestState | null>(null);
+  const lastQuestLabel = useRef<string | null>(null);
   const [questCompleteNotice, setQuestCompleteNotice] = useState<string | null>(null);
   const [shop, setShop] = useState<{ npcName: string; items: ShopItem[]; gold: number } | null>(null);
   const [gold, setGold] = useState(0);
@@ -110,7 +117,12 @@ export function GameCanvas() {
   const handleGameOver = useCallback(() => setGameOver(true), []);
   const handleVictory = useCallback((data: { ngPlus: number }) => setVictory(data), []);
   const handleComboChange = useCallback((c: number) => setCombo(c), []);
-  const handleQuestUpdate = useCallback((q: QuestState | null) => setQuest(q), []);
+  const handleQuestUpdate = useCallback((q: QuestState | null) => {
+    setQuest(q);
+    // a new step (not just progress) gets announced with its where/why hint
+    if (q && q.label !== lastQuestLabel.current && q.hint) setQuestToast(q);
+    lastQuestLabel.current = q?.label ?? null;
+  }, []);
   const handleQuestComplete = useCallback((label: string) => {
     setQuestCompleteNotice(label);
     setTimeout(() => setQuestCompleteNotice(null), 2800);
@@ -227,8 +239,17 @@ export function GameCanvas() {
   const handleNewGame = useCallback((slot: number) => {
     SaveSystem.setSlot(slot);
     SaveSystem.clear();
+    setShowIntro(true);
     setGameStarted(true);
   }, []);
+
+  // The quest toast waits until no dialog/intro covers it, then stays 7 s.
+  const toastVisible = !!questToast && !dialog && !showIntro && loaded;
+  useEffect(() => {
+    if (!toastVisible) return;
+    const id = window.setTimeout(() => setQuestToast(null), 7000);
+    return () => window.clearTimeout(id);
+  }, [toastVisible, questToast]);
 
   const handleContinue = useCallback((slot: number) => {
     SaveSystem.setSlot(slot);
@@ -372,7 +393,9 @@ export function GameCanvas() {
         materials={materials}
         onUsePotion={handleUsePotion}
         onMapToggle={handleMapToggle}
+        onQuestTap={() => quest && setQuestToast(quest)}
       />
+      {settings.showFps && gameStarted && <FpsCounter game={gameRef} />}
       {settings.showTouchControls && gameStarted && (
         <TouchControls
           hidden={
@@ -413,6 +436,17 @@ export function GameCanvas() {
           </div>
         </div>
       )}
+      {toastVisible && questToast && !paused && (
+        <div
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,460px)] rounded-xl border border-amber-600/60 bg-stone-950/90 px-4 py-2.5 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-500 cursor-pointer"
+          onClick={() => setQuestToast(null)}
+        >
+          <div className="text-[9px] font-bold tracking-[0.25em] text-amber-400 uppercase">Neues Ziel · {questToast.act}</div>
+          <div className="mt-0.5 text-sm font-semibold text-amber-100">{questToast.label}</div>
+          <div className="mt-1 text-[11px] leading-snug text-stone-300">{questToast.hint}</div>
+        </div>
+      )}
+      {showIntro && gameStarted && <IntroScreen panels={INTRO_PANELS} onDone={() => setShowIntro(false)} />}
       {zoneBanner && (
         <div className="absolute top-[16%] inset-x-0 z-40 pointer-events-none text-center animate-in fade-in zoom-in-95 duration-500">
           <div className="font-serif text-3xl text-amber-100 tracking-[0.3em] uppercase drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
@@ -432,7 +466,9 @@ export function GameCanvas() {
         </div>
       )}
       <DialogBox
-        isOpen={dialog !== null}
+        // held back while the story intro is on screen, so Mira's first
+        // lines start typing when the player can actually read them
+        isOpen={dialog !== null && !showIntro}
         npcName={dialog?.npcName ?? ''}
         lines={dialog?.lines ?? []}
         portrait={dialog?.portrait}
@@ -472,6 +508,22 @@ export function GameCanvas() {
         settings={settings}
         onSettingsChange={handleSettingsChange}
       />
+    </div>
+  );
+}
+
+/** Tiny corner FPS readout (Pause → „FPS anzeigen"). Polls the game loop
+ *  twice a second instead of re-rendering React every frame. */
+function FpsCounter({ game }: { game: React.MutableRefObject<Phaser.Game | null> }) {
+  const [fps, setFps] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setFps(Math.round(game.current?.loop.actualFps ?? 0)), 500);
+    return () => window.clearInterval(id);
+  }, [game]);
+  const color = fps >= 50 ? 'text-emerald-300' : fps >= 30 ? 'text-amber-300' : 'text-red-400';
+  return (
+    <div className={`fixed top-1 left-1/2 -translate-x-1/2 z-50 pointer-events-none rounded bg-black/70 px-1.5 py-0.5 font-mono text-[10px] ${color}`}>
+      {fps} FPS
     </div>
   );
 }

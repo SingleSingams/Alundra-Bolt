@@ -1,6 +1,9 @@
 export const TILE_SIZE = 32;
-export const MAP_WIDTH = 60;
-export const MAP_HEIGHT = 60;
+// Compact zones (44x44 tiles = 1408px): shorter empty stretches between
+// points of interest. Zone data was authored for 60x60 and scaled towards
+// the centre by 0.73 when the map shrank.
+export const MAP_WIDTH = 44;
+export const MAP_HEIGHT = 44;
 
 export const PLAYER_SPEED = 160;
 
@@ -141,6 +144,18 @@ export const HERO_WALK_FRAME_H = 256;
  * sliding low; front/back/3/4 hide the stride length and read fine slower.
  */
 export const HERO_WALK_FPS: Record<HeroView, number> = { side: 18, front: 18, back: 18, profile: 26 };
+
+/**
+ * Directional sword strikes (knight-attacks.webp, scripts/build-attack-sheet.mjs
+ * from AI slash videos): one row per view, wind-up -> strike -> follow-through.
+ * 512x384 frames, feet at (256, 336) = the same normalised origin (0.5, 0.875)
+ * as the walk sheet. Played over ATTACK_DURATION.
+ */
+export const HERO_ATTACK_VIEWS = ['profile', 'front', 'back'] as const;
+export type HeroAttackView = typeof HERO_ATTACK_VIEWS[number];
+export const HERO_ATTACK_FRAMES = 7;
+export const HERO_ATTACK_FRAME_W = 512;
+export const HERO_ATTACK_FRAME_H = 384;
 
 /** Hard cap for max HP (hp_up skill): 6 hearts. */
 export const MAX_HP_CAP = 12;
@@ -429,7 +444,11 @@ export interface DialogPayload {
 }
 
 export interface QuestState {
+  /** Act title shown as the quest card header. */
+  act?: string;
   label: string;
+  /** Where/why — shown in the "Neues Ziel" toast and when tapping the card. */
+  hint?: string;
   progress: number;
   goal: number;
 }

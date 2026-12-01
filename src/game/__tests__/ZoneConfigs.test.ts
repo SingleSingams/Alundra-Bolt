@@ -198,7 +198,8 @@ describe('enemy density (WP10)', () => {
   it('no enemy spawns inside the spawn-safe centre', () => {
     for (const cfg of Object.values(WP9_CONFIGS)) {
       for (const sp of cfg.enemySpawns) {
-        const d = Math.max(Math.abs(sp.tx - 30), Math.abs(sp.ty - 30));
+        const c = Math.floor(WP9_MAP_W / 2);
+        const d = Math.max(Math.abs(sp.tx - c), Math.abs(sp.ty - c));
         expect(d).toBeGreaterThanOrEqual(3);
       }
     }

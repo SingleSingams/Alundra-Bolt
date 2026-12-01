@@ -21,6 +21,7 @@ import {
   ATTACK_OFFSET,
   ZoneId,
   HeroView,
+  HeroAttackView,
 } from './constants';
 import { VirtualInput } from './VirtualInput';
 
@@ -242,6 +243,16 @@ export class Player extends Phaser.GameObjects.Container {
     }
   }
 
+  /** Strike view: away from the camera when attacking upwards, towards it
+   *  when attacking downwards, the side profile for left/right. */
+  private attackView(): HeroAttackView {
+    switch (this.lastDirection) {
+      case 'n': case 'ne': case 'nw': return 'back';
+      case 's': case 'se': case 'sw': return 'front';
+      default: return 'profile';
+    }
+  }
+
   /** Per-view walk/idle anim, falling back to the old pose sheet. */
   private animKey(kind: 'walk' | 'idle'): string {
     const key = `knight-${kind}-${this.heroView()}`;
@@ -382,7 +393,10 @@ export class Player extends Phaser.GameObjects.Container {
     // Real attack frames (WP3 re-anchored them bottom-centre; the old
     // off-centre frames were what made the knight appear to double) plus a
     // punchy lunge towards the strike and a squash.
-    if (this.scene.anims.exists('knight-attack')) this.sprite.play('knight-attack');
+    // Painted strike in the attack direction (falls back to the old pose).
+    const strike = `knight-attack-${this.attackView()}`;
+    if (this.scene.anims.exists(strike)) this.sprite.play(strike);
+    else if (this.scene.anims.exists('knight-attack')) this.sprite.play('knight-attack');
     const angle = Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection]);
     this.scene.tweens.killTweensOf(this.sprite);
     this.scene.tweens.killTweensOf(this);
@@ -399,8 +413,8 @@ export class Player extends Phaser.GameObjects.Container {
     });
     this.scene.tweens.add({
       targets: this.sprite,
-      scaleX: KNIGHT_SCALE * 1.12,
-      scaleY: KNIGHT_SCALE * 0.92,
+      scaleX: KNIGHT_SCALE * 1.05,
+      scaleY: KNIGHT_SCALE * 0.97,
       duration: 80,
       yoyo: true,
       ease: 'Sine.easeOut',

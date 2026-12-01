@@ -39,6 +39,82 @@ export const INTRO_LINES: string[] = [
   '(Leise) Und Kael... komm zurück. Ich habe es satt, Ritter in den Osten zu schicken und nur den Wind zurückzubekommen.',
 ];
 
+// ─── Illustrated intro (shown once when a new game starts) ───────────────────
+
+export interface IntroPanel {
+  image: string;
+  title: string;
+  text: string;
+}
+
+export const INTRO_PANELS: IntroPanel[] = [
+  {
+    image: 'assets/story/intro-1.webp',
+    title: 'Aelindra',
+    text: 'Seit Generationen lebt das Dorf Aelindra von seinem Lied — einer alten Melodie, die die Schatten jenseits des Waldes fernhält.',
+  },
+  {
+    image: 'assets/story/intro-2.webp',
+    title: 'Vor hundert Jahren',
+    text: 'Als die Leere schon einmal erwachte, stieg ein Held in das Verlies im Osten hinab und versiegelte sie mit dem Lied. Er kehrte nie zurück.',
+  },
+  {
+    image: 'assets/story/intro-3.webp',
+    title: 'Das Siegel bröckelt',
+    text: 'Jetzt reißt das Siegel. Schattenwesen kriechen aus dem Verlies in den Wald — und Nacht für Nacht wird das Lied leiser.',
+  },
+  {
+    image: 'assets/story/intro-4.webp',
+    title: 'Kael',
+    text: 'Du bist Kael und trägst die Rüstung deines Vaters. Mira, die Dorfälteste, hat dich rufen lassen. Aelindra braucht einen Ritter.',
+  },
+];
+
+// ─── Main quest steps (HUD card + "Neues Ziel" toast) ────────────────────────
+
+export type MainQuestStep = 'kills' | 'shield' | 'boss';
+
+/** What to do, where, and why — the quest card shows act + label, the toast
+ *  and a tap on the card show the hint. */
+export const MAIN_QUEST_STEPS: Record<MainQuestStep, { act: string; label: string; hint: string }> = {
+  kills: {
+    act: 'Akt I · Die Schatten erwachen',
+    label: 'Besiege 5 Schattenwesen',
+    hint: 'Mira: Die Schatten kriechen aus dem Wald im Osten. Folge dem Weg nach Osten und zeig ihnen, dass Aelindra noch Zähne hat.',
+  },
+  shield: {
+    act: 'Akt II · Das Erbe des Helden',
+    label: 'Finde das Schild im Verlies-Eingang',
+    hint: 'Der alte Held hat sein Schild im Verlies zurückgelassen — im Westflügel, hinter einer rissigen Wand. Schlag mit dem Schwert dagegen.',
+  },
+  boss: {
+    act: 'Akt III · Das Herz der Leere',
+    label: 'Stelle dich dem Tyrannen der Leere',
+    hint: 'Tief im Verlies, hinter dem Inneren, wartet der Tyrann in der Bosskammer. Das Schild schützt dich — und vielleicht auch das Lied.',
+  },
+};
+
+// ─── Ambient barks (speech bubbles when Kael walks past) ─────────────────────
+
+/** Short lines NPCs call out on their own when Kael is nearby — they make the
+ *  world feel inhabited and quietly point at what to do next. */
+export const NPC_BARKS: Record<string, string[]> = {
+  mira: ['Der Wald liegt im Osten, Kael. Folge dem Weg.', 'Das Lied wird leiser… hörst du es auch?', 'Komm heil zurück, hörst du?'],
+  elara: ['Bring mir Kräuter aus dem Wald — ich braue dir Tränke!', 'Ein Heiltrank zur rechten Zeit rettet Leben.', 'Riechst du das? Salbei und Mondkraut.'],
+  torvin: ['Stein und Erz, und ich schärfe deine Klinge.', 'Eine stumpfe Klinge ist ein Abschiedsbrief.', 'Hörst du den Amboss? Der singt auch.'],
+  magnus: ['Früher war der Wald voller Lieder…', 'Den Helden von damals hab ich als Kind gesehen. Glaube ich.', 'Pass auf die Schatten auf, Junge.'],
+  guard: ['Augen auf — die Schatten werden mutiger.', 'Hinter dem Wald liegt das Verlies. Kein guter Ort.', 'Ich halte hier die Stellung, Kael.'],
+  merchant: ['Tränke! Schilde! Alles für Gold!', 'Gold findest du bei den Schatten — und in Truhen.', 'Komm näher, Ritter, ich hab was für dich!'],
+  theron: ['Die Bäume flüstern von einem Ritter, der nie zurückkam.', 'Siehst du die Ruinen? Dort stand einst ein Schrein.'],
+  lina: ['La-la-laa… so geht das Lied, oder?', 'Hast du meinen Weg nach Hause gesehen?'],
+  finn: ['Abseits der Wege stehen Truhen, wenn man genau hinsieht.', 'Die Schatten meiden das Feuer.'],
+  soldier: ['Wir hielten die Linie… bis die Schatten kamen.', 'Das Verlies liegt weiter im Osten.'],
+  arwen: ['Bleib in Bewegung, dann treffen sie dich nicht.', 'Nimm dich vor den Drachen in Acht.'],
+  selin: ['Der Westflügel! Hinter der rissigen Wand liegt sein Schild!', 'Schlag mit dem Schwert gegen die Wand mit den Rissen!'],
+  'wounded-knight': ['Geh weiter… das Herz der Leere ist nah.', 'Ich hab ihn summen hören… dort unten.'],
+  'survivor-mage': ['Die Leere hasst das Lied. Vergiss das nicht.', 'Meine Magie reicht nicht mehr… deine Klinge schon.'],
+};
+
 // ─── One-time story beats (first zone entry / key events) ────────────────────
 
 export interface StoryBeat {
@@ -172,7 +248,7 @@ export const ARTHOS_TRACES: ArthosTrace[] = [
   {
     id: 'trace_crest',
     zone: 'forest',
-    tx: 22, ty: 24,
+    tx: 16, ty: 18,
     radiusTiles: 2.5,
     npcName: 'Kael (bei sich)',
     lines: [
@@ -184,7 +260,7 @@ export const ARTHOS_TRACES: ArthosTrace[] = [
   {
     id: 'trace_campfire',
     zone: 'dungeon',
-    tx: 36, ty: 24,
+    tx: 26, ty: 18,
     radiusTiles: 2.5,
     npcName: 'Kael (bei sich)',
     lines: [
@@ -196,7 +272,7 @@ export const ARTHOS_TRACES: ArthosTrace[] = [
   {
     id: 'trace_sword',
     zone: 'dungeon_interior',
-    tx: 26, ty: 36,
+    tx: 19, ty: 26,
     radiusTiles: 2.5,
     npcName: 'Kael (bei sich)',
     lines: [
@@ -208,7 +284,7 @@ export const ARTHOS_TRACES: ArthosTrace[] = [
   {
     id: 'mira_checkpoint',
     zone: 'dungeon_interior',
-    tx: 8, ty: 30,
+    tx: 6, ty: 22,
     radiusTiles: 3,
     npcName: 'Miras Lied (fern)',
     lines: [

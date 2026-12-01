@@ -41,6 +41,8 @@ export interface InteractionCallbacks {
   isEnhancedPotions(): boolean;
   getCurrentZone(): ZoneId;
   getGold(): number;
+  /** A chest was opened (treasure chests are remembered in the save). */
+  onChestOpened?(chest: Item): void;
 }
 
 export class InteractionManager {
@@ -162,11 +164,13 @@ export class InteractionManager {
       if (this.player.wantsInteract()) {
         const chestX = this.activeChest.x;
         const chestY = this.activeChest.y;
-        const reward = this.activeChest.openChest(this.cb.getCurrentZone());
+        const chest = this.activeChest;
+        const reward = chest.openChest(this.cb.getCurrentZone());
         if (reward) {
           SoundSystem.playChestOpen();
           this.applyChestReward(reward);
           this.juice.spawnParticleBurst(chestX, chestY, 0x4ade80, 10, 55, 480);
+          this.cb.onChestOpened?.(chest);
         }
         this.activeChest = null;
       }

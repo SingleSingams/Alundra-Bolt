@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { NPC_SPRITE_KEYS, DRESSING, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H } from '../constants';
+import { NPC_SPRITE_KEYS, DRESSING, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H, HERO_ATTACK_VIEWS, HERO_ATTACK_FRAMES, HERO_ATTACK_FRAME_W, HERO_ATTACK_FRAME_H } from '../constants';
 
 const ASSETS = path.resolve(__dirname, '../../../public/assets');
 
@@ -27,7 +27,7 @@ function referencedAssets(): string[] {
  *  the test fails loudly if any file goes missing). */
 const TEMPLATE_KEYS = [
   ...NPC_SPRITE_KEYS,
-  'knight', 'knight-walk', 'boss-tyrant',
+  'knight', 'knight-walk', 'knight-attacks', 'boss-tyrant',
   'enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon',
   'ground-grass', 'ground-forest', 'ground-dungeon', 'ground-boss', 'title-art',
   'building-farm', 'building-tavern', 'building-apothecary', 'building-market',
@@ -57,7 +57,7 @@ describe('asset files', () => {
     }
   });
 
-  it('total asset weight stays mobile-friendly (< 6 MB)', () => {
+  it('total asset weight stays mobile-friendly (< 7 MB)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const e of require('node:fs').readdirSync(dir, { withFileTypes: true })) {
@@ -67,7 +67,7 @@ describe('asset files', () => {
       }
     };
     walk(ASSETS);
-    expect(total).toBeLessThan(6 * 1024 * 1024);
+    expect(total).toBeLessThan(7 * 1024 * 1024);
   });
 });
 
@@ -105,6 +105,17 @@ describe('painted character sheets', () => {
     expect(HERO_WALK_FRAME_H).toBe(256);
     // stays within the 4096px texture limit of mobile GPUs
     expect(m.width).toBeLessThanOrEqual(4096);
+  });
+});
+
+describe('hero strike sheet', () => {
+  it('one row per attack view, frames share the walk sheet\'s feet origin', async () => {
+    const sharp = (await import('sharp')).default;
+    const m = await sharp(path.join(ASSETS, 'knight-attacks.webp')).metadata();
+    expect([m.width, m.height]).toEqual([HERO_ATTACK_FRAMES * HERO_ATTACK_FRAME_W, HERO_ATTACK_VIEWS.length * HERO_ATTACK_FRAME_H]);
+    expect(m.width).toBeLessThanOrEqual(4096);
+    // feet at 0.875 of the frame height in every hero sheet -> one sprite origin
+    expect(336 / HERO_ATTACK_FRAME_H).toBeCloseTo(224 / HERO_WALK_FRAME_H);
   });
 });
 

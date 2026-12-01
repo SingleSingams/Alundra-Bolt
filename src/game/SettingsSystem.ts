@@ -8,13 +8,15 @@ export interface Settings {
   quality: QualityMode;
   /** One-time touch-controls onboarding overlay already shown? */
   touchHintSeen: boolean;
+  /** Small FPS counter in the corner (to judge performance on a device). */
+  showFps: boolean;
 }
 
 const SETTINGS_KEY = 'verdant-chronicles-settings';
 
 function getDefaults(): Settings {
   const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  return { volume: 1, showHints: true, showTouchControls: touch, quality: 'auto', touchHintSeen: false };
+  return { volume: 1, showHints: true, showTouchControls: touch, quality: 'auto', touchHintSeen: false, showFps: false };
 }
 
 export const SettingsSystem = {
@@ -34,6 +36,7 @@ export const SettingsSystem = {
           : (p.showTouchControls ?? false),
         quality: p.quality ?? d.quality,
         touchHintSeen: p.touchHintSeen ?? d.touchHintSeen,
+        showFps: p.showFps ?? d.showFps,
       };
     } catch {
       return getDefaults();

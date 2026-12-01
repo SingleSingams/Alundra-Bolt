@@ -4,7 +4,7 @@ import { Quality } from '../Quality';
 
 const base: Settings = {
   volume: 1, showHints: true, showTouchControls: false,
-  quality: 'auto', touchHintSeen: false,
+  quality: 'auto', touchHintSeen: false, showFps: false,
 };
 
 describe('SettingsSystem', () => {
@@ -22,7 +22,7 @@ describe('SettingsSystem', () => {
   });
 
   it('saves and loads all settings', () => {
-    SettingsSystem.save({ ...base, volume: 0.5, showHints: false, showTouchControls: true, quality: 'low', touchHintSeen: true });
+    SettingsSystem.save({ ...base, volume: 0.5, showHints: false, showTouchControls: true, quality: 'low', touchHintSeen: true, showFps: true });
     const loaded = SettingsSystem.load();
     expect(loaded.volume).toBe(0.5);
     expect(loaded.showHints).toBe(false);

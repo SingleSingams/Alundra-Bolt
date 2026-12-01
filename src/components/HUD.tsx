@@ -274,9 +274,11 @@ interface HUDProps {
   /** Reports minimap panel visibility so the game only computes minimap
    *  data (allocations + full React re-render) while it is open. */
   onMapToggle?: (open: boolean) => void;
+  /** Tap on the quest card: re-show the current goal's where/why hint. */
+  onQuestTap?: () => void;
 }
 
-export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle }: HUDProps) {
+export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, minimapData, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle, onQuestTap }: HUDProps) {
   const fullHearts = Math.floor(hp / 2);
   const hasHalf = hp % 2 === 1;
   const totalSlots = Math.ceil(maxHp / 2);
@@ -351,10 +353,14 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, mi
           </div>
         </div>
           {(quest || (sideQuests && sideQuests.some(q => !q.done))) && (
-          <div className="bg-stone-900/80 backdrop-blur-sm border border-amber-700/50 rounded-xl px-2.5 py-1.5 shadow-lg w-[190px] max-w-full">
+          <div
+            className="bg-stone-900/80 backdrop-blur-sm border border-amber-700/50 rounded-xl px-2.5 py-1.5 shadow-lg w-[190px] max-w-full pointer-events-auto cursor-pointer"
+            onClick={onQuestTap}
+            title="Antippen: Wohin und warum?"
+          >
             {quest && (
               <>
-                <div className="text-[8px] font-bold tracking-widest text-amber-500/80 uppercase mb-1">Aufgabe</div>
+                <div className="text-[8px] font-bold tracking-widest text-amber-500/80 uppercase mb-1 truncate">{quest.act ?? 'Aufgabe'}</div>
                 <div className="text-[11px] text-amber-100 font-medium leading-tight">{quest.label}</div>
                 {quest.goal > 1 && (
                   <div className="mt-1 flex items-center gap-1.5">

@@ -15,6 +15,7 @@ import {
   createLightHaloTexture,
   createSoftParticleTexture,
   createButterflyTexture,
+  createBirdTexture,
   createPathStampTexture,
   createOreNodeTexture,
 } from './TextureFactory';
@@ -90,6 +91,8 @@ import {
   ArthosTrace,
   SHARD_MEMORIES,
   ALL_SHARDS_BEAT,
+  MAIN_QUEST_STEPS,
+  NPC_BARKS,
 } from './StoryScript';
 import { SaveSystem } from './SaveSystem';
 import { Boss } from './Boss';
@@ -106,7 +109,7 @@ import {
   spawnHazards,
   spawnSecretWall,
 } from './WorldBuilder';
-import { dressZone } from './WorldDressing';
+import { dressZone, DecorRuntime } from './WorldDressing';
 import { InteractionManager } from './InteractionManager';
 
 const centerX = WORLD_WIDTH / 2;
@@ -126,6 +129,7 @@ export class MainScene extends Phaser.Scene {
   private transitionZones: Array<{ zone: Phaser.GameObjects.Zone; target: ZoneId; edge: EdgeDirection }> = [];
   private treeGroup!: Phaser.GameObjects.Group;
   private decorGroup!: Phaser.GameObjects.Group;
+  private decorRuntime = new DecorRuntime(this);
   private groundLayer!: Phaser.Tilemaps.TilemapLayer;
   /** Painted seamless ground texture per zone (replaces the tile look). */
   private groundPaint: Phaser.GameObjects.TileSprite | null = null;
@@ -217,6 +221,7 @@ export class MainScene extends Phaser.Scene {
     createLightHaloTexture(this);
     createSoftParticleTexture(this);
     createButterflyTexture(this);
+    createBirdTexture(this);
     createPathStampTexture(this);
     createOreNodeTexture(this);
     Item.ensureTextures(this);
@@ -273,6 +278,7 @@ export class MainScene extends Phaser.Scene {
         collectShard: (id) => this.collectShard(id),
         isEnhancedPotions: () => this.enhancedPotions,
         getCurrentZone: () => this.currentZone,
+        onChestOpened: (chest) => this.onTreasureChestOpened(chest),
         getGold: () => this.gold,
       },
     );
@@ -306,8 +312,11 @@ export class MainScene extends Phaser.Scene {
 
     this.loadZone(save?.zone ?? 'grasslands', null);
 
-    // Restore the exact position (legacy saves without one keep the centre).
-    if (save && save.posX !== null && save.posY !== null) {
+    // Restore the exact position (legacy saves without one keep the centre;
+    // saves from the old 60x60 maps can lie outside today's smaller world).
+    if (save && save.posX !== null && save.posY !== null
+      && save.posX > TILE_SIZE && save.posX < WORLD_WIDTH - TILE_SIZE
+      && save.posY > TILE_SIZE && save.posY < WORLD_HEIGHT - TILE_SIZE) {
       this.player.setPosition(save.posX, save.posY);
       (this.player.body as Phaser.Physics.Arcade.Body).reset(save.posX, save.posY);
       this.player.setDepth(this.player.y + 1);
@@ -531,12 +540,13 @@ export class MainScene extends Phaser.Scene {
       placeCampfire(this, this.decorGroup, centerX - 50, centerY + 195, this.atmosphere);
       placeCampfire(this, this.decorGroup, centerX + 80, centerY + 195, this.atmosphere);
     }
-    dressZone({
+    const dressed = dressZone({
       scene: this, decorGroup: this.decorGroup, obstacles: this.obstacles,
       zone, protectedTiles, rng, atmosphere: this.atmosphere,
     });
     this.atmosphere.applyZone(zone);
     this.spawnResourceNodes(zone, protectedTiles);
+    this.spawnTreasureChests(zone, rng, protectedTiles);
     this.spawnEnemies(config.enemySpawns);
     this.spawnInitialItems(config.heartSpawns);
     if (config.hazardSpawns) spawnHazards(this, this.hazardGroup, config.hazardSpawns);
@@ -582,6 +592,8 @@ export class MainScene extends Phaser.Scene {
     }
     if (config.bossSpawn && !this.bossDefeated) this.spawnBoss(config.bossSpawn.tx, config.bossSpawn.ty);
     this.createTransitionZones(config.transitions);
+    // everything static is in place: start culling + plant sway
+    this.decorRuntime.setup([this.decorGroup, this.treeGroup, this.obstacles], dressed);
 
     if (enteredFrom === 'east') {
       this.player.setPosition(TILE_SIZE * 3, centerY);
@@ -604,6 +616,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   private clearZoneContent(): void {
+    this.decorRuntime.clear();
     if (this.boss) {
       this.boss.destroy();
       this.boss = null;
@@ -683,6 +696,59 @@ export class MainScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  // ─── Treasure chests (fixed per zone, remembered once opened) ─────────────
+
+  private static readonly TREASURE_CHESTS: Record<ZoneId, number> = {
+    grasslands: 3, forest: 4, dungeon: 3, dungeon_interior: 3, boss_room: 1,
+  };
+
+  /** Hidden chests off the main road: rewards for exploring the edges. The
+   *  spots come from the zone's seeded RNG (stable per run); opened ones are
+   *  stored in openedSecrets as `chest:<zone>:<n>`. */
+  private spawnTreasureChests(zone: ZoneId, rng: Phaser.Math.RandomDataGenerator, protectedTiles: Set<string>): void {
+    const count = MainScene.TREASURE_CHESTS[zone];
+    const cTile = Math.floor(MAP_WIDTH / 2);
+    const spots: Array<{ tx: number; ty: number }> = [];
+    for (let attempt = 0; attempt < 200 && spots.length < count; attempt++) {
+      const tx = rng.between(4, MAP_WIDTH - 5);
+      const ty = rng.between(4, MAP_HEIGHT - 5);
+      if (Math.abs(ty - cTile) < 4) continue;                                   // off the road
+      if (Math.max(Math.abs(tx - cTile), Math.abs(ty - cTile)) < 9) continue;   // away from spawn
+      let free = true;
+      for (let dy = -1; dy <= 1 && free; dy++)
+        for (let dx = -1; dx <= 1 && free; dx++)
+          if (protectedTiles.has(`${tx + dx},${ty + dy}`)) free = false;
+      if (!free) continue;
+      if (spots.some(s => Math.max(Math.abs(s.tx - tx), Math.abs(s.ty - ty)) < 8)) continue;
+      spots.push({ tx, ty });
+    }
+    spots.forEach((spot, i) => {
+      const id = `chest:${zone}:${i}`;
+      if (this.openedSecrets.has(id)) return;
+      const px = spot.tx * TILE_SIZE + TILE_SIZE / 2;
+      const py = spot.ty * TILE_SIZE + TILE_SIZE / 2;
+      const chest = this.spawnWorldItem(px, py, 'chest');
+      chest.setName(id);
+      if (this.textures.exists('particle-soft')) {
+        // golden glint so a chest catches the eye from across the screen
+        const glint = this.add.image(px, py - 10, 'particle-soft')
+          .setTint(0xfde68a).setBlendMode(Phaser.BlendModes.ADD).setScale(1.2).setDepth(py + 2);
+        this.tweens.add({ targets: glint, alpha: { from: 0.2, to: 0.9 }, scale: { from: 0.9, to: 1.5 }, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.easeInOut' });
+        glint.once(Phaser.GameObjects.Events.DESTROY, () => this.tweens.killTweensOf(glint));
+        this.decorGroup.add(glint);
+        chest.setData('glint', glint);
+      }
+    });
+  }
+
+  private onTreasureChestOpened(chest: Item): void {
+    (chest.getData('glint') as Phaser.GameObjects.Image | undefined)?.destroy();
+    if (!chest.name.startsWith('chest:')) return;
+    this.openedSecrets.add(chest.name);
+    this.addGold(10 + Math.floor(Math.random() * 11)); // treasure bonus on top of the loot
+    this.saveCurrentState();
   }
 
   // ─── Items ────────────────────────────────────────────────────────────────
@@ -1220,16 +1286,43 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
+  // ─── Ambient barks ────────────────────────────────────────────────────────
+
+  private nextBarkCheck = 0;
+  private barkGlobalReadyAt = 0;
+  private barkReadyAt = new Map<string, number>();
+
+  /** NPCs near Kael call out short lines (NPC_BARKS) now and then — the
+   *  world talks to the player instead of waiting to be talked to. */
+  private updateBarks(time: number): void {
+    if (time < this.nextBarkCheck) return;
+    this.nextBarkCheck = time + 500;
+    if (time < this.barkGlobalReadyAt) return;
+    let best: NPC | null = null;
+    let bestDist = 230;
+    for (const npc of this.npcs) {
+      if (!npc.active || !NPC_BARKS[npc.npcId]) continue;
+      if ((this.barkReadyAt.get(npc.npcId) ?? 0) > time) continue;
+      const d = Phaser.Math.Distance.Between(npc.x, npc.y, this.player.x, this.player.y);
+      if (d < bestDist) { bestDist = d; best = npc; }
+    }
+    if (!best) return;
+    const lines = NPC_BARKS[best.npcId];
+    best.say(lines[Math.floor(Math.random() * lines.length)]);
+    this.barkReadyAt.set(best.npcId, time + 11000 + Math.random() * 7000);
+    this.barkGlobalReadyAt = time + 4200;
+  }
+
   // ─── Quest tracking ───────────────────────────────────────────────────────
 
   private emitQuestState(): void {
     let state: QuestState | null;
     if (this.questKills < 5) {
-      state = { label: '5 Feinde besiegen', progress: this.questKills, goal: 5 };
+      state = { ...MAIN_QUEST_STEPS.kills, progress: this.questKills, goal: 5 };
     } else if (!this.questShieldFound) {
-      state = { label: 'Schild-Fragment finden', progress: 0, goal: 1 };
+      state = { ...MAIN_QUEST_STEPS.shield, progress: 0, goal: 1 };
     } else if (!this.questBossKilled) {
-      state = { label: 'Den Tyrannen besiegen', progress: 0, goal: 1 };
+      state = { ...MAIN_QUEST_STEPS.boss, progress: 0, goal: 1 };
     } else {
       state = null;
     }
@@ -1736,7 +1829,10 @@ export class MainScene extends Phaser.Scene {
 
   // ─── Game loop ────────────────────────────────────────────────────────────
 
-  update(_time: number, delta: number): void {
+  update(time: number, delta: number): void {
+    this.decorRuntime.update(time, this.player
+      ? { x: this.player.x, y: this.player.y + 20, depth: this.player.depth }
+      : undefined);
     // World paused by a modal: only the player's input bookkeeping runs
     // (consumes latched touch presses, ticks the interact cooldown).
     if (this.worldPaused) {
@@ -1808,6 +1904,7 @@ export class MainScene extends Phaser.Scene {
 
     if (!this.isTransitioning && !this.player.isDialogActive()) {
       this.interactionMgr.update();
+      this.updateBarks(time);
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.useItemKey) && !this.player.isDialogActive()) {
