@@ -1,25 +1,35 @@
-# Verdant Chronicles
+# Verdant Chronicles — Das Lied von Aelindra
 
-Ein 2D-Abenteuer-RPG für den Mobilbrowser – entwickelt mit React, TypeScript, Phaser 4 und Tailwind CSS.
+Ein 2D-Action-Adventure (Alundra/Zelda-like) – entwickelt mit React, TypeScript, Phaser 4 und Tailwind CSS.
 
-[![Open in Bolt](https://bolt.new/static/open-in-bolt.svg)](https://bolt.new/~/sb1-g5h8k3wp)
+**▶ Im Browser spielen:** https://singlesingams.github.io/Alundra-Bolt/
+**📱 Android-APK (fester Link, aktualisiert sich bei jedem Release):**
+https://github.com/SingleSingams/Alundra-Bolt/releases/download/latest-apk/verdant-chronicles.apk
 
 ---
 
 ## Spielprinzip
 
-Erkunde fünf Zonen (Grasland → Wald → Verlies-Eingang → Verlies-Inneres → Bosskammer), besiege Feinde, sammle Items und level auf, bevor du dem **Leere-Tyrannen** gegenübertrittst.
+Erkunde fünf Zonen (Grasland → Wald → Verlies-Eingang → Verlies-Inneres → Bosskammer), besiege Feinde, sammle Gold und Liedfragmente, erfülle Nebenquests und level auf, bevor du dem **Leere-Tyrannen** gegenübertrittst — und erfährst, wer er wirklich ist.
+
+### Features
+
+- **Story:** „Das Lied von Aelindra" — Hauptquest, 7 Nebenquests mit Mini-Geschichten, Arthos-Spuren in der Welt, 6 sammelbare Liedfragmente mit Erinnerungen, Bonus-Epilog
+- **Kampf:** Ausweichrolle mit i-Frames, Gegner-Rückstoß & Betäubung, Zielhilfe für den Bogen, Welt pausiert in Dialogen
+- **Progression:** XP levelt (Skill-Wahl), Gold kauft (Shop), Materialien craften (Schmiede/Alchemie); Gegner skalieren pro Zone, nicht pro Level
+- **Mobile-first:** Floating-Analog-Joystick, Kontext-Interakt-Taste, Qualitätsstufen (auto), Capacitor-APK
+- **Orientierung:** Wegweiser, Zielpfeil am Bildschirmrand, Zonen-Banner, Minimap mit Ausgängen & NPCs
 
 ### Steuerung
 
 | Aktion | Tastatur | Touch |
 |---|---|---|
-| Bewegen | W / A / S / D | Virtueller Joystick (links) |
-| Springen / Öffnen | Z / Leertaste | Z-Taste (rechts) |
-| Nahkampfangriff | X | X-Taste (rechts) |
-| Fernkampf | Y | Y-Taste (rechts) |
-| Trank benutzen | E | Trank-Slot antippen |
-| Pause | ESC / P | – |
+| Bewegen | W / A / S / D | Floating-Joystick (linke Bildschirmhälfte) |
+| Ausweichrolle / Interagieren | Z / Leertaste / Shift | Rolle-Taste bzw. Kontext-Taste |
+| Nahkampfangriff | X | Schwert-Taste |
+| Fernkampf (mit Zielhilfe) | Y | Bogen-Taste |
+| Trank benutzen | E | Trank-Quickslot |
+| Pause | ESC / P | Pause-Taste oben rechts |
 | Vollbild | F | Pause-Menü → Vollbild |
 
 ---

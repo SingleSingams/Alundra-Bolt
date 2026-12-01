@@ -124,7 +124,7 @@ export function DialogBox({ isOpen, npcName, lines, portrait, portraitColumns, o
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <div className="text-amber-100 font-bold text-sm leading-tight truncate">{npcName}</div>
+              <div className="text-amber-200 font-serif font-bold text-sm tracking-wide leading-tight truncate drop-shadow">{npcName}</div>
               <div className="flex gap-1 mt-1">
                 {lines.map((_, i) => (
                   <div

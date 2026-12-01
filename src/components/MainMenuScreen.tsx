@@ -84,26 +84,45 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
   };
 
   return (
-    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-stone-950 px-6">
-      <div className="w-full max-w-xs space-y-6 text-center">
+    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-stone-950 px-6 overflow-hidden">
+      {/* Hero backdrop from existing art: blurred village tavern at dusk */}
+      <img
+        src="assets/building-tavern.webp"
+        alt=""
+        aria-hidden
+        className="absolute inset-0 w-full h-full object-cover opacity-25 blur-[5px] scale-110 pointer-events-none select-none"
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-stone-950/80 via-stone-950/45 to-stone-950 pointer-events-none" />
+      {/* The hero himself: frame 0 of the knight sheet via background cropping */}
+      <div
+        aria-hidden
+        className="absolute bottom-0 right-[6%] w-32 h-32 sm:w-44 sm:h-44 opacity-80 pointer-events-none select-none
+          animate-in fade-in slide-in-from-bottom-4 duration-1000 drop-shadow-[0_8px_18px_rgba(0,0,0,0.8)]"
+        style={{ backgroundImage: 'url(assets/knight.webp)', backgroundSize: '400% 400%', backgroundPosition: '0% 0%' }}
+      />
+
+      <div className="relative w-full max-w-xs space-y-6 text-center">
 
         {/* Title */}
-        <div className="space-y-1">
-          <p className="text-[10px] font-mono tracking-[0.3em] text-emerald-600 uppercase">
-            Ein Abenteuer wartet
+        <div className="space-y-1 animate-in fade-in slide-in-from-top-2 duration-700">
+          <p className="text-[10px] font-serif tracking-[0.45em] text-sky-400/90 uppercase">
+            Das Lied von Aelindra
           </p>
-          <h1 className="text-4xl font-extrabold font-mono text-emerald-300 tracking-wider drop-shadow-lg">
+          <h1 className="text-[2.6rem] leading-none font-extrabold font-serif text-emerald-200 tracking-wide drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)]">
             Verdant
           </h1>
-          <h1 className="text-4xl font-extrabold font-mono text-amber-300 tracking-wider -mt-1 drop-shadow-lg">
+          <h1 className="text-[2.6rem] leading-none font-extrabold font-serif text-amber-300 tracking-wide drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)]">
             Chronicles
           </h1>
-          <div className="h-px bg-gradient-to-r from-transparent via-emerald-700/60 to-transparent mt-3" />
+          <div className="h-px bg-gradient-to-r from-transparent via-amber-500/70 to-transparent mt-3" />
+          <p className="text-[10px] font-mono text-stone-500 pt-1 animate-in fade-in duration-1000">
+            Ein Ritter. Ein Lied. Hundert Jahre Dunkelheit.
+          </p>
         </div>
 
         {/* MAIN */}
         {screen === 'main' && (
-          <div className="space-y-3">
+          <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-700">
             {hasAnySave && (
               <button
                 onClick={() => setScreen('slots-continue')}
