@@ -1071,7 +1071,7 @@ export class MainScene extends Phaser.Scene {
       case 'speed_up': this.player.applySpeedBoost(1.15); break;
       case 'double_shot': this.doubleShot = true; break;
       case 'vampire': this.vampireActive = true; break;
-      case 'dash': this.dashUnlocked = true; break;
+      case 'dash': this.dashUnlocked = true; this.player.setDodgeSkilled(true); break;
     }
     this.checkSynergies();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0xfde68a, 18, 90, 550);
@@ -1334,11 +1334,6 @@ export class MainScene extends Phaser.Scene {
       }
       this.player.markShot();
       SoundSystem.playProjectile();
-    }
-
-    if (this.dashUnlocked && this.player.wantsDash()) {
-      this.player.startDash();
-      this.juice.spawnParticleBurst(this.player.x, this.player.y, 0x60a5fa, 8, 40, 250);
     }
 
     if (this.vampireActive && this.vampireCooldown > 0) {

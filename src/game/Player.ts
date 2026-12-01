@@ -1,9 +1,15 @@
 import * as Phaser from 'phaser';
 import {
   PLAYER_SPEED,
-  JUMP_DURATION,
-  JUMP_HEIGHT,
-  JUMP_SCALE_PEAK,
+  DODGE_DURATION,
+  DODGE_SPEED,
+  DODGE_COOLDOWN,
+  DODGE_COOLDOWN_SKILLED,
+  DODGE_SPEED_SKILLED,
+  PLAYER_PUSHBACK_SPEED,
+  PLAYER_PUSHBACK_MS,
+  ATTACK_BUFFER_MS,
+  BOW_COOLDOWN,
   MAX_HP,
   WORLD_WIDTH,
   WORLD_HEIGHT,
@@ -52,9 +58,17 @@ export class Player extends Phaser.GameObjects.Container {
   private attackZone!: Phaser.GameObjects.Zone;
 
   private keys!: InputKeys;
-  private isJumping = false;
+  private isJumping = false; // during a dodge roll (kept name: HUD events reuse jump/land)
   private jumpTween: Phaser.Tweens.Tween | null = null;
   private jumpOffset = 0;
+  private dodgeDirX = 0;
+  private dodgeDirY = 1;
+  private dodgeCooldown = 0;
+  private dodgeSkilled = false;
+  private knockTimer = 0;
+  private knockVX = 0;
+  private knockVY = 0;
+  private attackBufferTimer = 0;
   private facing: Direction = 'idle';
   private lastDirection: FacingDirection = 's';
   private hp: number = MAX_HP;
@@ -71,8 +85,6 @@ export class Player extends Phaser.GameObjects.Container {
 
   private speedMult = 1.0;
 
-  private dashCooldown = 0;
-  private dashTimer = 0;
   private dashPressedThisFrame = false;
 
   // Procedural movement feel (the sheet's walk/attack frames are off-centre,
@@ -159,14 +171,9 @@ export class Player extends Phaser.GameObjects.Container {
     this.dashPressedThisFrame =
       Phaser.Input.Keyboard.JustDown(this.keys.dashShift);
 
-    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - delta);
-    if (this.dashTimer > 0) {
-      this.dashTimer = Math.max(0, this.dashTimer - delta);
-      if (this.dashTimer === 0) {
-        this.invincibleTimer = 0;
-        this.speedMult = Math.max(1, this.speedMult / 1.8);
-      }
-    }
+    if (this.dodgeCooldown > 0) this.dodgeCooldown = Math.max(0, this.dodgeCooldown - delta);
+    if (this.attackBufferTimer > 0) this.attackBufferTimer = Math.max(0, this.attackBufferTimer - delta);
+    if (this.knockTimer > 0) this.knockTimer = Math.max(0, this.knockTimer - delta);
 
     if (this.dialogActive || this.frozen) {
       const body = this.body as Phaser.Physics.Arcade.Body;
@@ -179,7 +186,23 @@ export class Player extends Phaser.GameObjects.Container {
       return;
     }
 
-    this.handleMovement();
+    // Dodge roll: fixed-direction burst with i-frames; movement is locked.
+    if (this.isJumping) {
+      const spd = this.dodgeSkilled ? DODGE_SPEED_SKILLED : DODGE_SPEED;
+      (this.body as Phaser.Physics.Arcade.Body).setVelocity(this.dodgeDirX * spd, this.dodgeDirY * spd);
+      this.updateSpritePosition();
+      this.updateInvincibility(delta);
+      this.updateAttackZonePosition();
+      VirtualInput.endFrame();
+      return;
+    }
+
+    // Knockback from damage overrides steering briefly.
+    if (this.knockTimer > 0) {
+      (this.body as Phaser.Physics.Arcade.Body).setVelocity(this.knockVX, this.knockVY);
+    } else {
+      this.handleMovement();
+    }
     this.handleJump();
     this.handleAttack(delta);
     if (this.shootCooldown > 0) this.shootCooldown = Math.max(0, this.shootCooldown - delta);
@@ -253,8 +276,12 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   private handleJump(): void {
-    if (this.jumpPressedThisFrame && !this.isJumping && !this.nearChest) {
-      this.startJump();
+    // Z/Space rolls only when not next to something interactable (there the
+    // same key talks/opens/gathers); Shift always rolls.
+    const wantsRoll =
+      (this.jumpPressedThisFrame && !this.nearChest) || this.dashPressedThisFrame;
+    if (wantsRoll && !this.isJumping && this.dodgeCooldown <= 0) {
+      this.startDodge();
     }
   }
 
@@ -269,7 +296,13 @@ export class Player extends Phaser.GameObjects.Container {
       }
     }
 
-    if (this.attackPressedThisFrame && !this.isAttacking && this.attackCooldown <= 0) {
+    // Input buffering: a press during cooldown is remembered for a moment,
+    // so mashing on a phone never drops the follow-up swing.
+    if (this.attackPressedThisFrame) {
+      this.attackBufferTimer = ATTACK_BUFFER_MS;
+    }
+    if (this.attackBufferTimer > 0 && !this.isAttacking && this.attackCooldown <= 0) {
+      this.attackBufferTimer = 0;
       this.startAttack();
     }
   }
@@ -361,37 +394,55 @@ export class Player extends Phaser.GameObjects.Container {
     });
   }
 
-  private startJump(): void {
+  /** Dodge roll: a short directional burst with full i-frames and a spin. */
+  private startDodge(): void {
     this.isJumping = true;
+    this.dodgeCooldown = this.dodgeSkilled ? DODGE_COOLDOWN_SKILLED : DODGE_COOLDOWN;
+    this.invincibleTimer = Math.max(this.invincibleTimer, DODGE_DURATION);
     this.scene.game.events.emit(GAME_EVENTS.PLAYER_JUMP);
 
+    // Roll along current movement, falling back to the facing direction.
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    let dx = body.velocity.x;
+    let dy = body.velocity.y;
+    if (Math.hypot(dx, dy) < 1) {
+      const angle = Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection] ?? 90);
+      dx = Math.cos(angle);
+      dy = Math.sin(angle);
+    }
+    const len = Math.hypot(dx, dy) || 1;
+    this.dodgeDirX = dx / len;
+    this.dodgeDirY = dy / len;
+
+    // Visual: full spin + small hop; flips with travel direction.
+    const spin = this.dodgeDirX >= 0 ? 360 : -360;
     this.jumpTween?.stop();
+    this.sprite.angle = 0;
     this.jumpTween = this.scene.tweens.add({
-      targets: this,
-      jumpOffset: -JUMP_HEIGHT,
-      duration: JUMP_DURATION * 0.45,
-      ease: 'Sine.easeOut',
-      yoyo: true,
-      hold: 30,
-      onYoyo: () => {
-        this.scene.tweens.add({
-          targets: this.sprite,
-          scaleX: KNIGHT_SCALE * JUMP_SCALE_PEAK,
-          scaleY: KNIGHT_SCALE * JUMP_SCALE_PEAK,
-          duration: JUMP_DURATION * 0.2,
-          yoyo: true,
-          ease: 'Sine.easeOut',
-          onComplete: () => { this.sprite.setScale(KNIGHT_SCALE); },
-        });
-      },
-      onComplete: () => {
-        this.isJumping = false;
-        this.jumpOffset = 0;
-        this.sprite.setScale(KNIGHT_SCALE);
-        this.scene.game.events.emit(GAME_EVENTS.PLAYER_LAND);
-        this.spawnLandDust();
-      },
+      targets: this.sprite,
+      angle: spin,
+      duration: DODGE_DURATION,
+      ease: 'Sine.easeInOut',
     });
+    this.scene.tweens.add({
+      targets: this,
+      jumpOffset: -14,
+      duration: DODGE_DURATION / 2,
+      yoyo: true,
+      ease: 'Sine.easeOut',
+    });
+    this.scene.time.delayedCall(DODGE_DURATION, () => {
+      this.isJumping = false;
+      this.jumpOffset = 0;
+      this.sprite.angle = 0;
+      this.scene.game.events.emit(GAME_EVENTS.PLAYER_LAND);
+      this.spawnLandDust();
+    });
+  }
+
+  /** Marks the dodge as upgraded by the 'dash' skill. */
+  setDodgeSkilled(value: boolean): void {
+    this.dodgeSkilled = value;
   }
 
   private spawnLandDust(): void {
@@ -413,7 +464,7 @@ export class Player extends Phaser.GameObjects.Container {
     this.sprite.x = this.attackLungeX;
     this.sprite.y = this.jumpOffset + this.attackLungeY;
 
-    const jumpProgress = Math.abs(this.jumpOffset) / JUMP_HEIGHT;
+    const jumpProgress = Math.min(1, Math.abs(this.jumpOffset) / 14);
     // More pronounced shadow — shrinks more and fades more during jump
     this.shadow.setScale((1 - jumpProgress * 0.6) * 0.9, (1 - jumpProgress * 0.55) * 0.42);
     this.shadow.setAlpha(0.7 - jumpProgress * 0.5);
@@ -477,7 +528,7 @@ export class Player extends Phaser.GameObjects.Container {
     }
   }
 
-  takeDamage(rawAmount: number): void {
+  takeDamage(rawAmount: number, fromX?: number, fromY?: number): void {
     if (this.invincibleTimer > 0) return;
     let amount = rawAmount;
     if (this.shieldCharges > 0) {
@@ -489,8 +540,18 @@ export class Player extends Phaser.GameObjects.Container {
     }
     this.hp = Math.max(0, this.hp - amount);
     this.invincibleTimer = 1500;
+    // Pushback away from the damage source: enemies can no longer sit on
+    // the player and re-hit on every i-frame expiry.
+    if (fromX !== undefined && fromY !== undefined) {
+      const dx = this.x - fromX;
+      const dy = this.y - fromY;
+      const len = Math.hypot(dx, dy) || 1;
+      this.knockVX = (dx / len) * PLAYER_PUSHBACK_SPEED;
+      this.knockVY = (dy / len) * PLAYER_PUSHBACK_SPEED;
+      this.knockTimer = PLAYER_PUSHBACK_MS;
+    }
     this.scene.game.events.emit(GAME_EVENTS.HP_CHANGE, this.hp);
-    this.scene.game.events.emit(GAME_EVENTS.PLAYER_DAMAGED, { x: this.x, y: this.y });
+    this.scene.game.events.emit(GAME_EVENTS.PLAYER_DAMAGED, { x: this.x, y: this.y, amount });
     this.scene.cameras.main.shake(250, 0.008);
     if (this.hp <= 0) {
       this.frozen = true;
@@ -512,7 +573,7 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   markShot(): void {
-    this.shootCooldown = 450;
+    this.shootCooldown = BOW_COOLDOWN;
   }
 
   heal(amount: number): void {
@@ -579,14 +640,7 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   wantsDash(): boolean {
-    return !this.dialogActive && !this.frozen && this.dashPressedThisFrame && this.dashCooldown <= 0 && this.dashTimer <= 0;
-  }
-
-  startDash(): void {
-    this.dashCooldown = 8000;
-    this.dashTimer = 300;
-    this.invincibleTimer = Math.max(this.invincibleTimer, 300);
-    this.speedMult *= 1.8;
+    return false; // legacy hook — the dodge roll replaced the dash skill
   }
 
   setFrozen(value: boolean): void {

@@ -3,9 +3,13 @@ export const MAP_WIDTH = 60;
 export const MAP_HEIGHT = 60;
 
 export const PLAYER_SPEED = 160;
-export const JUMP_DURATION = 480;
-export const JUMP_HEIGHT = 44;
-export const JUMP_SCALE_PEAK = 1.18;
+
+// ─── Dodge roll (replaces the old cosmetic jump) ─────────────────────────────
+export const DODGE_DURATION = 320;      // ms of rolling (i-frames for the whole roll)
+export const DODGE_SPEED = 340;         // px/s during the roll
+export const DODGE_COOLDOWN = 900;      // ms between rolls
+export const DODGE_COOLDOWN_SKILLED = 500; // with the 'dash' skill
+export const DODGE_SPEED_SKILLED = 408; // +20% distance with the 'dash' skill
 
 export const MAX_HP = 6;
 export const HEART_HEAL_AMOUNT = 2;
@@ -20,11 +24,22 @@ export const WORLD_HEIGHT = MAP_HEIGHT * TILE_SIZE;
 
 export const ATTACK_DURATION = 200;
 export const ATTACK_COOLDOWN = 600;
-export const ATTACK_ZONE_WIDTH = 34;
-export const ATTACK_ZONE_HEIGHT = 26;
-export const ATTACK_OFFSET = 18;
+export const ATTACK_ZONE_WIDTH = 40;
+export const ATTACK_ZONE_HEIGHT = 30;
+export const ATTACK_OFFSET = 24;
 export const ATTACK_DAMAGE = 2;
 export const PROJECTILE_DAMAGE = 1;
+export const ATTACK_BUFFER_MS = 150;    // presses during cooldown are queued
+export const BOW_COOLDOWN = 900;
+
+// Combat feel
+export const ENEMY_KNOCKBACK_SPEED = 220;  // px/s applied to an enemy on hit
+export const ENEMY_KNOCKBACK_MS = 140;
+export const ENEMY_STUN_MS = 180;          // AI pause after being hit
+export const PLAYER_PUSHBACK_SPEED = 170;  // px/s away from the damage source
+export const PLAYER_PUSHBACK_MS = 150;
+export const AIM_ASSIST_RANGE = 400;       // px
+export const AIM_ASSIST_CONE_DEG = 30;     // ± degrees around the facing
 
 export const XP_PER_ENEMY = 5;
 export const XP_PER_BOSS = 50;
