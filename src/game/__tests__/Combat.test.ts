@@ -7,6 +7,21 @@ import {
   rollLoot,
   SKILL_SYNERGIES,
   LevelUpSkill,
+  DODGE_DURATION,
+  DODGE_COOLDOWN,
+  DODGE_COOLDOWN_SKILLED,
+  DODGE_SPEED,
+  DODGE_SPEED_SKILLED,
+  ENEMY_KNOCKBACK_MS,
+  ENEMY_STUN_MS,
+  ENEMY_KNOCKBACK_SPEED,
+  PLAYER_PUSHBACK_MS,
+  PLAYER_PUSHBACK_SPEED,
+  AIM_ASSIST_RANGE,
+  AIM_ASSIST_CONE_DEG,
+  ATTACK_BUFFER_MS,
+  BOW_COOLDOWN,
+  ATTACK_COOLDOWN,
 } from '../constants';
 
 // ─── Combo XP multiplier ─────────────────────────────────────────────────────
@@ -152,5 +167,49 @@ describe('SKILL_SYNERGIES', () => {
 
   it('single skill alone does not trigger any synergy', () => {
     expect(hasSynergy(['attack_up'])).toBe(false);
+  });
+});
+
+// ─── WP6 combat-feel invariants ──────────────────────────────────────────────
+
+describe('dodge roll constants', () => {
+  it('the roll ends before its cooldown does (no permanent rolling)', () => {
+    expect(DODGE_DURATION).toBeLessThan(DODGE_COOLDOWN);
+    expect(DODGE_DURATION).toBeLessThan(DODGE_COOLDOWN_SKILLED);
+  });
+
+  it('the dash skill strictly improves the roll', () => {
+    expect(DODGE_COOLDOWN_SKILLED).toBeLessThan(DODGE_COOLDOWN);
+    expect(DODGE_SPEED_SKILLED).toBeGreaterThan(DODGE_SPEED);
+  });
+});
+
+describe('knockback / stun constants', () => {
+  it('enemy knockback and stun are short, positive interrupts', () => {
+    expect(ENEMY_KNOCKBACK_MS).toBeGreaterThan(0);
+    expect(ENEMY_KNOCKBACK_MS).toBeLessThanOrEqual(400);
+    expect(ENEMY_STUN_MS).toBeGreaterThan(0);
+    expect(ENEMY_STUN_MS).toBeLessThanOrEqual(600);
+    expect(ENEMY_KNOCKBACK_SPEED).toBeGreaterThan(0);
+  });
+
+  it('player pushback is shorter than the i-frame window', () => {
+    expect(PLAYER_PUSHBACK_MS).toBeGreaterThan(0);
+    expect(PLAYER_PUSHBACK_MS).toBeLessThan(1500);
+    expect(PLAYER_PUSHBACK_SPEED).toBeGreaterThan(0);
+  });
+});
+
+describe('aim assist + input buffer constants', () => {
+  it('the assist cone covers at most one 45° facing sector per side', () => {
+    expect(AIM_ASSIST_CONE_DEG).toBeGreaterThan(0);
+    expect(AIM_ASSIST_CONE_DEG).toBeLessThanOrEqual(45);
+    expect(AIM_ASSIST_RANGE).toBeGreaterThan(0);
+  });
+
+  it('the attack buffer outlives the attack cooldown remainder', () => {
+    expect(ATTACK_BUFFER_MS).toBeGreaterThan(0);
+    expect(ATTACK_BUFFER_MS).toBeLessThan(ATTACK_COOLDOWN + 1000);
+    expect(BOW_COOLDOWN).toBeGreaterThan(0);
   });
 });

@@ -62,6 +62,8 @@ import {
   RESOURCE_NODE_COUNTS,
   ESSENCE_DROP_CHANCE,
   SideQuestState,
+  AIM_ASSIST_RANGE,
+  AIM_ASSIST_CONE_DEG,
 } from './constants';
 import { ResourceNode, ResourceKind } from './ResourceNode';
 import { Quality } from './Quality';
@@ -131,6 +133,8 @@ export class MainScene extends Phaser.Scene {
   private projectiles: Projectile[] = [];
   private xp = 0;
   private level = 1;
+  /** True while a modal (dialog/shop/crafting) pauses the world. */
+  private worldPaused = false;
   private minimapThrottle = 0;
   private mapOpen = false;
   private saveDirty = false;
@@ -301,7 +305,14 @@ export class MainScene extends Phaser.Scene {
     this.emitSideQuests();
     this.useItemKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.E);
 
+    // The world stands still while the player reads or shops: the boss can
+    // no longer shoot into an open dialog.
+    this.game.events.on(GAME_EVENTS.DIALOG_OPEN, this.pauseWorld, this);
+    this.game.events.on(GAME_EVENTS.SHOP_OPEN, this.pauseWorld, this);
+    this.game.events.on(GAME_EVENTS.CRAFT_OPEN, this.pauseWorld, this);
+
     this.game.events.on(GAME_EVENTS.DIALOG_CLOSE, () => {
+      this.resumeWorld();
       this.interactionMgr.closeDialog();
       if (this.pendingVictory) {
         const data = this.pendingVictory;
@@ -315,9 +326,15 @@ export class MainScene extends Phaser.Scene {
     this.game.events.on(GAME_EVENTS.USE_POTION, () => this.interactionMgr.handleUsePotion(), this);
     this.game.events.on(GAME_EVENTS.LEVEL_UP_CHOSEN, this.handleSkillChosen, this);
     this.game.events.on(GAME_EVENTS.SHOP_BUY, this.handleShopBuy, this);
-    this.game.events.on(GAME_EVENTS.SHOP_CLOSE, () => this.interactionMgr.closeDialog(), this);
+    this.game.events.on(GAME_EVENTS.SHOP_CLOSE, () => {
+      this.resumeWorld();
+      this.interactionMgr.closeDialog();
+    }, this);
     this.game.events.on(GAME_EVENTS.CRAFT, this.handleCraft, this);
-    this.game.events.on(GAME_EVENTS.CRAFT_CLOSE, () => this.interactionMgr.closeDialog(), this);
+    this.game.events.on(GAME_EVENTS.CRAFT_CLOSE, () => {
+      this.resumeWorld();
+      this.interactionMgr.closeDialog();
+    }, this);
 
     // Minimap data is only computed/emitted while the map panel is open.
     this.game.events.on(GAME_EVENTS.MAP_OPEN, this.onMapOpen, this);
@@ -330,6 +347,9 @@ export class MainScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.flushSave();
       document.removeEventListener('visibilitychange', onVisibility);
+      this.game.events.off(GAME_EVENTS.DIALOG_OPEN, this.pauseWorld, this);
+      this.game.events.off(GAME_EVENTS.SHOP_OPEN, this.pauseWorld, this);
+      this.game.events.off(GAME_EVENTS.CRAFT_OPEN, this.pauseWorld, this);
       this.game.events.off(GAME_EVENTS.DIALOG_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.PLAYER_DAMAGED, this.onPlayerDamaged, this);
       this.game.events.off(GAME_EVENTS.SHIELD_BLOCK, this.onShieldBlock, this);
@@ -343,6 +363,26 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.MAP_OPEN, this.onMapOpen, this);
       this.game.events.off(GAME_EVENTS.MAP_CLOSE, this.onMapClose, this);
     });
+  }
+
+  // ─── World pause (dialogs / shop / crafting) ──────────────────────────────
+
+  private pauseWorld(): void {
+    if (this.worldPaused) return;
+    this.worldPaused = true;
+    this.juice.worldPaused = true;
+    this.physics.world.pause();
+    // Safety net for modal dialogs opened outside the InteractionManager
+    // (story beats fired by events, the boss's phase-3 line).
+    this.player.setDialogActive(true);
+  }
+
+  private resumeWorld(): void {
+    if (!this.worldPaused) return;
+    this.worldPaused = false;
+    this.juice.worldPaused = false;
+    this.physics.world.resume();
+    this.player.setDialogActive(false);
   }
 
   private onMapOpen(): void {
@@ -565,7 +605,7 @@ export class MainScene extends Phaser.Scene {
       this.player as any, this.boss as any,
       () => {
         if (!this.boss || this.boss.isDying()) return;
-        this.player.takeDamage(2);
+        this.player.takeDamage(2, this.boss.x, this.boss.y);
       }
     ));
 
@@ -755,7 +795,7 @@ export class MainScene extends Phaser.Scene {
       (_p, enemyObj) => {
         const enemy = enemyObj as Enemy;
         if (enemy.isDying()) return;
-        this.player.takeDamage(enemy.getContactDamage());
+        this.player.takeDamage(enemy.getContactDamage(), enemy.x, enemy.y);
       },
       undefined, this
     );
@@ -768,7 +808,7 @@ export class MainScene extends Phaser.Scene {
         if (!enemy.canBeHit()) return;
         const eid = enemy.name;
         const etype = enemy.enemyType;
-        enemy.takeDamage(this.currentAttackDamage, (ex, ey) => this.onEnemyDeath(ex, ey, eid, etype));
+        enemy.takeDamage(this.currentAttackDamage, (ex, ey) => this.onEnemyDeath(ex, ey, eid, etype), this.player.x, this.player.y);
         SoundSystem.playEnemyHit();
         HapticSystem.hit();
         this.cameras.main.shake(120, 0.004);
@@ -797,7 +837,7 @@ export class MainScene extends Phaser.Scene {
         if (hitResult === 'normal') proj.hit();
         const eid2 = enemy.name;
         const etype2 = enemy.enemyType;
-        enemy.takeDamage(this.currentProjectileDamage, (ex, ey) => this.onEnemyDeath(ex, ey, eid2, etype2));
+        enemy.takeDamage(this.currentProjectileDamage, (ex, ey) => this.onEnemyDeath(ex, ey, eid2, etype2), proj.x, proj.y);
         SoundSystem.playProjectileHit();
         this.juice.spawnParticleBurst(enemy.x, enemy.y, 0xfbbf24, 5, 40, 280);
         this.juice.showDamageNumber(enemy.x, enemy.y - 10, this.currentProjectileDamage, false);
@@ -813,10 +853,31 @@ export class MainScene extends Phaser.Scene {
       (projObj) => {
         const proj = projObj as Projectile;
         if (proj.isSpent() || !proj.isEnemyProjectile) return;
+        const px = proj.x;
+        const py = proj.y;
         proj.hit();
-        this.player.takeDamage(1);
+        this.player.takeDamage(1, px, py);
       },
       undefined, this
+    );
+
+    // Projectiles stop at walls, trees and secret walls instead of flying
+    // straight through the scenery.
+    const stopProjectile = (projObj: unknown) => {
+      const proj = projObj as Projectile;
+      if (!proj.isSpent()) proj.hit();
+    };
+    this.physics.add.overlap(
+      this.projectiles as unknown as Phaser.GameObjects.GameObject[],
+      this.obstacles, stopProjectile, undefined, this,
+    );
+    this.physics.add.overlap(
+      this.projectiles as unknown as Phaser.GameObjects.GameObject[],
+      this.treeObstacles, stopProjectile, undefined, this,
+    );
+    this.physics.add.overlap(
+      this.projectiles as unknown as Phaser.GameObjects.GameObject[],
+      this.secretWallGroup, stopProjectile, undefined, this,
     );
 
     this.physics.add.overlap(
@@ -860,13 +921,13 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
-  private onPlayerDamaged(pos: { x: number; y: number }): void {
+  private onPlayerDamaged(pos: { x: number; y: number; amount?: number }): void {
     SoundSystem.playPlayerDamage();
     HapticSystem.hit();
     this.resetCombo();
     this.juice.spawnParticleBurst(pos.x, pos.y, 0xffffff, 8, 55, 350);
     this.juice.spawnParticleBurst(pos.x, pos.y, 0xfde68a, 5, 35, 280);
-    this.juice.showDamageNumber(pos.x, pos.y - 10, 2, false);
+    this.juice.showDamageNumber(pos.x, pos.y - 10, pos.amount ?? 1, false);
     if (this.player.getHp() <= 2) { HapticSystem.danger(); SoundSystem.setCombatIntensity(1); }
     if (this.player.getHp() > 0) this.saveCurrentState();
   }
@@ -893,6 +954,29 @@ export class MainScene extends Phaser.Scene {
     this.comboResetTimer = 0;
     this.game.events.emit(GAME_EVENTS.COMBO_CHANGE, 0);
     if (this.player.getHp() > 2) SoundSystem.setCombatIntensity(0);
+  }
+
+  /**
+   * Aim assist: snap the shot to the nearest living target within range and
+   * within ±AIM_ASSIST_CONE_DEG of the facing — 8-way aiming otherwise misses
+   * almost everything on a touch screen.
+   */
+  private aimAssistAngle(facingDeg: number): number {
+    let bestAngle = facingDeg;
+    let bestDist = AIM_ASSIST_RANGE;
+    const consider = (tx: number, ty: number) => {
+      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, tx, ty);
+      if (dist >= bestDist) return;
+      const targetDeg = Phaser.Math.RadToDeg(Math.atan2(ty - this.player.y, tx - this.player.x));
+      if (Math.abs(Phaser.Math.Angle.ShortestBetween(facingDeg, targetDeg)) > AIM_ASSIST_CONE_DEG) return;
+      bestDist = dist;
+      bestAngle = targetDeg;
+    };
+    for (const enemy of this.enemies) {
+      if (enemy.active && !enemy.isDying()) consider(enemy.x, enemy.y);
+    }
+    if (this.boss?.active && !this.boss.isDying()) consider(this.boss.x, this.boss.y);
+    return bestAngle;
   }
 
   // ─── Projectile pool ──────────────────────────────────────────────────────
@@ -1289,6 +1373,13 @@ export class MainScene extends Phaser.Scene {
   // ─── Game loop ────────────────────────────────────────────────────────────
 
   update(_time: number, delta: number): void {
+    // World paused by a modal: only the player's input bookkeeping runs
+    // (consumes latched touch presses, ticks the interact cooldown).
+    if (this.worldPaused) {
+      this.player.update(delta);
+      return;
+    }
+
     if (this.hazardCooldown > 0) this.hazardCooldown = Math.max(0, this.hazardCooldown - delta);
 
     if (this.combo > 0 && this.comboResetTimer > 0) {
@@ -1326,11 +1417,14 @@ export class MainScene extends Phaser.Scene {
     for (const proj of this.projectiles) if (proj.active) proj.update(delta);
 
     if (this.player.wantsShoot()) {
-      const angle = DIRECTION_ANGLES[this.player.getLastDirection()] ?? 0;
-      this.getProjectile(this.player.x, this.player.y, angle, false, this.piercingShots);
+      const facingAngle = DIRECTION_ANGLES[this.player.getLastDirection()] ?? 0;
+      const angle = this.aimAssistAngle(facingAngle);
       if (this.doubleShot) {
-        this.getProjectile(this.player.x, this.player.y, angle + 12, false, this.piercingShots);
-        this.getProjectile(this.player.x, this.player.y, angle - 12, false, this.piercingShots);
+        // Exactly two projectiles in a tight fan (matches the skill text).
+        this.getProjectile(this.player.x, this.player.y, angle - 6, false, this.piercingShots);
+        this.getProjectile(this.player.x, this.player.y, angle + 6, false, this.piercingShots);
+      } else {
+        this.getProjectile(this.player.x, this.player.y, angle, false, this.piercingShots);
       }
       this.player.markShot();
       SoundSystem.playProjectile();

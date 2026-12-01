@@ -543,7 +543,7 @@ export function HUD({ hp, maxHp, inventory, zone, xp, level, nextLevelXp, minima
           <div className="bg-stone-900/75 backdrop-blur-sm border border-stone-700/60 rounded-xl px-3 py-2.5 shadow-xl space-y-1.5">
             <div className="text-[10px] font-bold tracking-widest text-stone-400 uppercase mb-1.5">Steuerung</div>
             <ControlBadge keys={['W', 'A', 'S', 'D']} label="Bewegen" />
-            <ControlBadge keys={['Z', 'Spc']} label="Springen / Öffnen" />
+            <ControlBadge keys={['Z', 'Spc']} label="Rolle / Aktion" />
             <ControlBadge keys={['X']} label="Angriff" />
             <ControlBadge keys={['Y']} label="Fernkampf" />
           </div>

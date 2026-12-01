@@ -1,6 +1,10 @@
 import * as Phaser from 'phaser';
 import { Player } from './Player';
-import { TILE_SIZE, ENEMY_MAX_HP, ENEMY_HIT_INVULN_MS, ENEMY_FLASH_MS, ENEMY_HP_SCALE, ENEMY_DAMAGE_SCALE } from './constants';
+import {
+  TILE_SIZE, ENEMY_MAX_HP, ENEMY_HIT_INVULN_MS, ENEMY_FLASH_MS,
+  ENEMY_HP_SCALE, ENEMY_DAMAGE_SCALE,
+  ENEMY_KNOCKBACK_SPEED, ENEMY_KNOCKBACK_MS, ENEMY_STUN_MS,
+} from './constants';
 
 const CHASE_RANGE = 150;
 const LEASH_RANGE = 250;
@@ -32,6 +36,10 @@ export class Enemy extends Phaser.GameObjects.Container {
   private maxHp: number;
   private contactDamage: number;
   private hitInvulnTimer = 0;
+  private knockTimer = 0;
+  private stunTimer = 0;
+  private knockVX = 0;
+  private knockVY = 0;
   private dying = false;
   private shieldActive = false;
   private shieldGfx!: Phaser.GameObjects.Graphics;
@@ -234,6 +242,21 @@ export class Enemy extends Phaser.GameObjects.Container {
     const dist = Phaser.Math.Distance.Between(this.x, this.y, player.x, player.y);
     const body = this.body as Phaser.Physics.Arcade.Body;
 
+    // Being hit interrupts the AI: a short knockback burst, then a stun
+    // where the enemy stands still — melee no longer trades hits for free.
+    if (this.knockTimer > 0) {
+      this.knockTimer = Math.max(0, this.knockTimer - delta);
+      body.setVelocity(this.knockVX, this.knockVY);
+      this.setDepth(this.y + 1);
+      return;
+    }
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - delta);
+      body.setVelocity(0, 0);
+      this.setDepth(this.y + 1);
+      return;
+    }
+
     switch (this.aiState) {
       case 'PATROL':
         if (dist < CHASE_RANGE) {
@@ -369,8 +392,18 @@ export class Enemy extends Phaser.GameObjects.Container {
     return this.contactDamage;
   }
 
-  takeDamage(amount: number, onDeath: (x: number, y: number) => void): boolean {
+  takeDamage(amount: number, onDeath: (x: number, y: number) => void, fromX?: number, fromY?: number): boolean {
     if (!this.canBeHit()) return false;
+    // Knockback away from the attacker + a brief stun (also on shield block).
+    if (fromX !== undefined && fromY !== undefined) {
+      const dx = this.x - fromX;
+      const dy = this.y - fromY;
+      const len = Math.hypot(dx, dy) || 1;
+      this.knockVX = (dx / len) * ENEMY_KNOCKBACK_SPEED;
+      this.knockVY = (dy / len) * ENEMY_KNOCKBACK_SPEED;
+      this.knockTimer = ENEMY_KNOCKBACK_MS;
+      this.stunTimer = ENEMY_STUN_MS;
+    }
     if (this.shieldActive) {
       this.shieldActive = false;
       this.shieldGfx.clear();

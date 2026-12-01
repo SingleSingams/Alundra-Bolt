@@ -99,7 +99,9 @@ export class JuiceHelper {
     if (Quality.tier() === 'low' || this.worldPaused) return;
     this.isFreezeFraming = true;
     window.setTimeout(() => {
-      if (!this.worldPaused) this.scene.scene.resume();
+      // Always undo OUR scene pause — the world pause (dialogs) uses
+      // physics.world.pause(), not scene.pause(), so this never conflicts.
+      this.scene.scene.resume();
       this.isFreezeFraming = false;
     }, durationMs);
     this.scene.scene.pause();

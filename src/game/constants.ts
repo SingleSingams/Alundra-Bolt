@@ -230,9 +230,9 @@ export const SKILL_DESCRIPTIONS: Record<LevelUpSkill, string> = {
   shield:      '+1 Schild-Ladung',
   xp_boost:    '+20 XP sofort',
   speed_up:    '+15% Bewegungsgeschwindigkeit',
-  double_shot: 'Schießt immer 2 Projektile (±12°)',
+  double_shot: 'Bogen feuert 2 Projektile im Fächer',
   vampire:     'Trefferheilung +1 HP (max. alle 3s)',
-  dash:        'Shift: 300ms Unverwundbarkeit + Dash (8s CD)',
+  dash:        'Meisterrolle: Ausweichrolle weiter & schneller bereit',
 };
 
 export const SKILL_SYNERGIES: Array<{
