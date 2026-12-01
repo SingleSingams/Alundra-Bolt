@@ -55,7 +55,12 @@ class SoundSystemClass {
   }
 
   private ensure(): AudioContext | null {
-    if (this.ctx) return this.ctx;
+    if (this.ctx) {
+      // Autoplay policies (browser AND Android WebView) start contexts
+      // suspended until a user gesture; keep nudging it awake.
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return this.ctx;
+    }
     try {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
@@ -65,6 +70,15 @@ class SoundSystemClass {
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = 0.06 * this.volumeMultiplier;
       this.musicGain.connect(this.ctx.destination);
+
+      // One-time unlock on the first real user gesture.
+      const unlock = () => {
+        this.ctx?.resume().catch(() => {});
+        window.removeEventListener('pointerdown', unlock);
+        window.removeEventListener('keydown', unlock);
+      };
+      window.addEventListener('pointerdown', unlock);
+      window.addEventListener('keydown', unlock);
     } catch {
       return null;
     }

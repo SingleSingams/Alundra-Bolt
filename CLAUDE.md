@@ -14,6 +14,8 @@ Guidance for AI assistants working in this repository.
 - `npm run typecheck` — `tsc --noEmit -p tsconfig.app.json`
 - `npm run lint` — ESLint (has pre-existing errors; CI does **not** run lint)
 
+**Android APK:** Capacitor wraps the Vite build (`capacitor.config.ts`, committed `android/` platform). `.github/workflows/android-apk.yml` builds a debug APK on every push to main (signed with the committed `android/keystores/debug.keystore` so updates install in place) and attaches it to the rolling GitHub release `latest-apk` — fixed download URL for phones. Local flow: `npm run build && npx cap sync android && cd android && ./gradlew assembleDebug`.
+
 CI (`.github/workflows/ci.yml`) runs typecheck → test → build. Keep all three green.
 
 ## Architecture
@@ -50,7 +52,6 @@ Two sides with a narrow event-bus bridge:
 
 - TypeScript strict; PascalCase classes/components, camelCase functions, SCREAMING_CASE constants centralized in `src/game/constants.ts`
 - Path alias `@` → `src/`; Tailwind with dark stone theme; `cn()` from `src/lib/utils.ts`
-- `src/components/ui/` is a generated shadcn/ui library — consume, don't hand-edit
 - **Phaser version is 4** (`phaser@^4.0.0`). APIs differ from Phaser 3: e.g. post-effects are `camera.filters.internal/external` (FilterList), not `postFX`
 - New save fields: extend `SaveData` + `defaults` + `parseSlot` in `SaveSystem.ts` (defaulting parser keeps old saves compatible), and update `VictoryScreen.tsx`'s NG+ reset object
 - Tests live in `src/game/__tests__/` and mostly validate data/config invariants — add matching tests when adding recipes, quests, zones, or skills

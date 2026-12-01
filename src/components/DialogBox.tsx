@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Card } from './ui/card';
 import { cn } from '../lib/utils';
 import { ChevronRight } from 'lucide-react';
 
@@ -113,7 +112,7 @@ export function DialogBox({ isOpen, npcName, lines, portrait, portraitColumns, o
       style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
       <div className="pointer-events-auto w-full max-w-xl animate-in slide-in-from-bottom-4 fade-in duration-200">
-        <Card className="bg-stone-900/95 border-amber-600/50 border-2 backdrop-blur-md shadow-2xl overflow-hidden">
+        <div className="rounded-xl bg-stone-900/95 border-amber-600/50 border-2 backdrop-blur-md shadow-2xl overflow-hidden">
 
           {/* Header */}
           <div className="flex items-center gap-3 px-3 py-2 bg-gradient-to-r from-amber-900/40 to-stone-900/40 border-b border-amber-700/40">
@@ -166,7 +165,7 @@ export function DialogBox({ isOpen, npcName, lines, portrait, portraitColumns, o
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-        </Card>
+        </div>
       </div>
     </div>
   );
