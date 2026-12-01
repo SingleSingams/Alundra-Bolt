@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { GAME_EVENTS, NPC_SPRITE_KEYS } from './constants';
+import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS } from './constants';
 import {
   createGrassTileset,
   createShadowTexture,
@@ -24,6 +24,11 @@ export class LoadingScene extends Phaser.Scene {
     // Hero: 4 painted poses in 512x256 frames (0 idle, 1-2 stride, 3 slash).
     this.load.spritesheet('knight', 'assets/knight.webp', {
       frameWidth: 512,
+      frameHeight: 256,
+    });
+    // Hero walk cycles: rows side/front/back, 12 stride frames + idle each.
+    this.load.spritesheet('knight-walk', 'assets/knight-walk.webp', {
+      frameWidth: 256,
       frameHeight: 256,
     });
     // Every named NPC has its own painted sprite (4×4 sheet of one pose,
@@ -66,6 +71,7 @@ export class LoadingScene extends Phaser.Scene {
       'decor-tree', 'decor-rock', 'decor-log', 'decor-stump',
       'decor-bush', 'decor-bush-yellow', 'decor-bush-berry', 'decor-bush-flower',
       'decor-dungeon-gate', 'decor-dungeon-wall',
+      ...DRESSING_KEYS,
     ];
     for (const key of decors) {
       this.load.image(key, `assets/${key}.webp`);
@@ -95,6 +101,25 @@ export class LoadingScene extends Phaser.Scene {
       repeat: -1,
     });
     this.anims.create({ key: 'knight-attack', frames: [{ key: 'knight', frame: 3 }], frameRate: 1, repeat: 0 });
+    // Real walk cycles per view (side faces right like the pose sheet; the
+    // player mirrors it for left). Idle per view = the cycle's legs-together frame.
+    if (this.textures.exists('knight-walk')) {
+      const cols = HERO_WALK_FRAMES + 1;
+      HERO_VIEWS.forEach((view, row) => {
+        this.anims.create({
+          key: `knight-walk-${view}`,
+          frames: Array.from({ length: HERO_WALK_FRAMES }, (_, i) => ({ key: 'knight-walk', frame: row * cols + i })),
+          frameRate: HERO_WALK_FPS,
+          repeat: -1,
+        });
+        this.anims.create({
+          key: `knight-idle-${view}`,
+          frames: [{ key: 'knight-walk', frame: row * cols + HERO_WALK_FRAMES }],
+          frameRate: 1,
+          repeat: -1,
+        });
+      });
+    }
     single('knight-hurt', 'knight');
     single('knight-death', 'knight');
     for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant']) {

@@ -17,6 +17,8 @@ export function placeTrees(
   treeGroup: Phaser.GameObjects.Group,
   count: number,
   rng: LayoutRng,
+  protectedTiles?: Set<string>,
+  tints: number[] = [0xffffff],
 ): void {
   TREE_POSITIONS.length = 0;
   const margin = 3;
@@ -24,11 +26,14 @@ export function placeTrees(
     const tx = rng.between(margin, MAP_WIDTH - margin);
     const ty = rng.between(margin, MAP_HEIGHT - margin);
     if (isInCorridor(ty)) continue;
+    if (protectedTiles?.has(`${tx},${ty}`)) continue;
     const px = tx * TILE_SIZE + TILE_SIZE / 2;
     const py = ty * TILE_SIZE + TILE_SIZE / 2;
     if (Math.abs(px - centerX) < 120 && Math.abs(py - centerY) < 120) continue;
     TREE_POSITIONS.push({ x: px, y: py });
-    drawTree(scene, treeGroup, px, py);
+    // size / mirror / shade variation so the same painted oak never reads as a copy
+    drawTree(scene, treeGroup, px, py, 0.56 + rng.frac() * 0.16, rng.frac() < 0.5,
+      tints[Math.floor(rng.frac() * tints.length)]);
   }
 }
 
@@ -37,12 +42,17 @@ function drawTree(
   treeGroup: Phaser.GameObjects.Group,
   x: number,
   y: number,
+  scale = 0.62,
+  flip = false,
+  tint = 0xffffff,
 ): void {
   if (scene.textures.exists('decor-tree')) {
     // Painted oak: anchored at the trunk base so it towers over the hero.
-    const shadow = scene.add.image(x + 6, y + 8, 'shadow').setScale(2.1, 0.95).setAlpha(0.75);
+    const shadow = scene.add.image(x + 6, y + 8, 'shadow').setScale(2.1 * scale / 0.62, 0.95).setAlpha(0.75);
     shadow.setDepth(0.1);
-    const tree = scene.add.image(x, y + 10, 'decor-tree').setScale(0.62).setOrigin(0.5, 0.95);
+    const tree = scene.add.image(x, y + 10, 'decor-tree').setScale(scale).setOrigin(0.5, 0.95);
+    tree.setFlipX(flip);
+    if (tint !== 0xffffff) tree.setTint(tint);
     tree.setDepth(y + 0.5);
     treeGroup.add(shadow);
     treeGroup.add(tree);
@@ -108,8 +118,9 @@ export function placeVillage(
     img.setDepth(y + vh * 0.3);
     decorGroup.add(img);
     const blocker = obstacles.create(x, y + bOffY, '_blocker') as Phaser.Physics.Arcade.Image;
-    (blocker.body as Phaser.Physics.Arcade.StaticBody).setSize(bw, bh);
-    blocker.setVisible(false).setAlpha(0);
+    // refreshBody() takes the display size: size the invisible image itself
+    // (setting the body size first was undone by refreshBody → 2x2 blockers).
+    blocker.setDisplaySize(bw, bh).setVisible(false);
     blocker.refreshBody();
   }
 
@@ -132,6 +143,7 @@ function stampPath(
   x: number,
   y: number,
   size: number,
+  tint?: number,
 ): void {
   if (!scene.textures.exists('path-stamp')) return;
   const jx = x + (Math.random() - 0.5) * 6;
@@ -139,6 +151,7 @@ function stampPath(
   const img = scene.add.image(jx, jy, 'path-stamp');
   img.setDisplaySize(size, size * 0.82);
   img.setAlpha(0.9);
+  if (tint !== undefined) img.setTint(tint);
   img.setDepth(0.05);
   decorGroup.add(img);
 }
@@ -149,6 +162,7 @@ export function drawPath(
   decorGroup: Phaser.GameObjects.Group,
   points: Array<{ x: number; y: number }>,
   width: number,
+  tint?: number,
 ): void {
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i];
@@ -166,6 +180,7 @@ export function drawPath(
         Phaser.Math.Linear(a.x, b.x, t) + nx * wobble,
         Phaser.Math.Linear(a.y, b.y, t) + ny * wobble,
         width * (0.9 + Math.random() * 0.35),
+        tint,
       );
     }
   }
@@ -339,10 +354,15 @@ export function spawnHazards(
       tile.setTint(0x7b5a4e);
       tile.setDepth(py);
     } else {
+      if (h.kind === 'lava') {
+        tile.setDisplaySize(TILE_SIZE * 1.5, TILE_SIZE * 1.35);
+        _scene.tweens.add({ targets: tile, alpha: { from: 0.85, to: 1 }, duration: 700 + Math.random() * 400, yoyo: true, repeat: -1 });
+        tile.once(Phaser.GameObjects.Events.DESTROY, () => _scene.tweens.killTweensOf(tile));
+      }
       tile.setDepth(0.5);
     }
     tile.refreshBody();
-    if (paintedThorns) (tile.body as Phaser.Physics.Arcade.StaticBody).setSize(TILE_SIZE, TILE_SIZE);
+    if (paintedThorns || h.kind === 'lava') (tile.body as Phaser.Physics.Arcade.StaticBody).setSize(TILE_SIZE, TILE_SIZE);
   }
 }
 

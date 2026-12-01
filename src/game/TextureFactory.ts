@@ -47,13 +47,26 @@ export function createHazardTextures(scene: Phaser.Scene): void {
     g.destroy();
   }
   if (!scene.textures.exists('hazard-lava')) {
-    const g = scene.add.graphics();
-    const s = TILE_SIZE;
-    g.fillStyle(0x7c2d12, 1); g.fillRect(0, 0, s, s);
-    g.fillStyle(0xf97316, 0.8); g.fillEllipse(s / 2, s / 2, s - 6, s - 10);
-    g.fillStyle(0xfef3c7, 0.45); g.fillEllipse(s / 2, s / 2 - 2, s * 0.4, s * 0.25);
-    g.generateTexture('hazard-lava', s, s);
-    g.destroy();
+    // Molten pool with a soft charred rim: drawn larger than a tile so
+    // neighbouring lava tiles melt into one irregular pool.
+    const S = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = S; canvas.height = S;
+    const ctx = canvas.getContext('2d')!;
+    const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    g.addColorStop(0, 'rgba(255,214,120,1)');
+    g.addColorStop(0.3, 'rgba(251,146,60,1)');
+    g.addColorStop(0.6, 'rgba(194,65,12,0.95)');
+    g.addColorStop(0.82, 'rgba(60,20,8,0.75)');
+    g.addColorStop(1, 'rgba(30,10,5,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, S, S);
+    // a few dark crust flakes floating on the surface
+    ctx.fillStyle = 'rgba(70,25,10,0.55)';
+    for (const [x, y, r] of [[22, 26, 3], [40, 22, 2.5], [34, 41, 3.5], [24, 40, 2]]) {
+      ctx.beginPath(); ctx.ellipse(x, y, r * 1.4, r, 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    scene.textures.addCanvas('hazard-lava', canvas);
   }
 }
 
@@ -231,6 +244,24 @@ export function createSoftParticleTexture(scene: Phaser.Scene): void {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
   scene.textures.addCanvas('particle-soft', canvas);
+}
+
+/** Tiny top-down butterfly (white, tinted per instance; flaps via scaleX). */
+export function createButterflyTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('butterfly')) return;
+  const W = 16, H = 12;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  for (const side of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(W / 2 + side * 4, 4, 3.6, 3.2, side * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(W / 2 + side * 3, 8.5, 2.4, 2.2, -side * 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(40,30,20,0.9)';
+  ctx.fillRect(W / 2 - 0.75, 2, 1.5, 9);
+  scene.textures.addCanvas('butterfly', canvas);
 }
 
 /** Round dirt "stamp" used to build organic-looking paths by stamping along a line. */

@@ -113,7 +113,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     shards: [{ id: 'shard_1', tx: 46, ty: 48 }],
   },
   forest: {
-    numTrees: 90,
+    numTrees: 125,
     obstacleDensity: 0.03,
     enemySpawns: [
       { tx: 14, ty: 20, axis: 'x' },

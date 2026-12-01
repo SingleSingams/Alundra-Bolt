@@ -35,6 +35,8 @@ export class AtmosphereSystem {
   private cameraFXApplied = false;
   private currentZone: ZoneId | null = null;
   private unsubQuality: (() => void) | null = null;
+  /** Software WebGL (SwiftShader & co): even sparse particles cost real FPS. */
+  private softwareGL = false;
 
   constructor(private scene: Phaser.Scene) {}
 
@@ -45,7 +47,12 @@ export class AtmosphereSystem {
 
     // Decide the quality tier from the real renderer, then react to changes
     // (settings toggle or live FPS downgrade).
-    Quality.initAuto(this.rendererName());
+    const renderer = this.rendererName();
+    this.softwareGL = /swiftshader|llvmpipe|softpipe|software/i.test(renderer);
+    Quality.initAuto(renderer);
+    // The first zone was loaded before the tier was known: re-start its
+    // particles at the real tier's density (or not at all on software GL).
+    if (this.currentZone) this.startParticles(ZONE_GRADES[this.currentZone]);
     this.unsubQuality = Quality.onChange(() => this.onTierChange());
     this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubQuality?.();
@@ -78,14 +85,10 @@ export class AtmosphereSystem {
   }
 
   private onTierChange(): void {
-    if (Quality.tier() === 'low') {
-      this.removeCameraFilters();
-      this.emitter?.destroy();
-      this.emitter = null;
-    } else {
-      this.addCameraFilters();
-      if (this.currentZone) this.startParticles(ZONE_GRADES[this.currentZone]);
-    }
+    if (Quality.tier() === 'low') this.removeCameraFilters();
+    else this.addCameraFilters();
+    // particles restart at the new tier's density
+    if (this.currentZone) this.startParticles(ZONE_GRADES[this.currentZone]);
   }
 
   private rendererName(): string {
@@ -126,8 +129,11 @@ export class AtmosphereSystem {
     this.emitter?.destroy();
     this.emitter = null;
     if (!grade.particles || !this.scene.textures.exists('particle-soft')) return;
-    // Ambient additive particles are a 'high' tier luxury.
-    if (Quality.tier() === 'low') return;
+    // Phones (low tier) still get a sparse version — an empty, motionless
+    // world reads as lifeless; only software GL skips them entirely.
+    const low = Quality.tier() === 'low';
+    if (low && this.softwareGL) return;
+    const sparse = low ? 2.4 : 1; // frequency multiplier (higher = fewer)
 
     // Screen-space ambient particles across the actual viewport (+margin) —
     // not a fixed oversized band that mostly falls off a phone screen.
@@ -145,7 +151,7 @@ export class AtmosphereSystem {
       case 'pollen':
         config = {
           ...base,
-          lifespan: 9000, frequency: 220, quantity: 1,
+          lifespan: 9000, frequency: 220 * sparse, quantity: 1,
           alpha: { values: [0, 0.5, 0], interpolation: 'linear' },
           scale: { min: 0.25, max: 0.5 },
           speedX: { min: 4, max: 14 }, speedY: { min: -6, max: 6 },
@@ -154,7 +160,7 @@ export class AtmosphereSystem {
       case 'leaves':
         config = {
           ...base,
-          lifespan: 8000, frequency: 260, quantity: 1,
+          lifespan: 8000, frequency: 260 * sparse, quantity: 1,
           alpha: { values: [0, 0.55, 0], interpolation: 'linear' },
           scale: { min: 0.3, max: 0.6 },
           speedX: { min: -18, max: -6 }, speedY: { min: 8, max: 22 },
@@ -164,7 +170,7 @@ export class AtmosphereSystem {
       case 'dust':
         config = {
           ...base,
-          lifespan: 11000, frequency: 300, quantity: 1,
+          lifespan: 11000, frequency: 300 * sparse, quantity: 1,
           alpha: { values: [0, 0.32, 0], interpolation: 'linear' },
           scale: { min: 0.2, max: 0.45 },
           speedX: { min: -4, max: 4 }, speedY: { min: -4, max: 4 },
@@ -173,7 +179,7 @@ export class AtmosphereSystem {
       case 'embers':
         config = {
           ...base,
-          lifespan: 6500, frequency: 150, quantity: 1,
+          lifespan: 6500, frequency: 150 * sparse, quantity: 1,
           alpha: { values: [0, 0.65, 0], interpolation: 'linear' },
           scale: { min: 0.25, max: 0.55 },
           speedX: { min: -6, max: 6 }, speedY: { min: -26, max: -10 },

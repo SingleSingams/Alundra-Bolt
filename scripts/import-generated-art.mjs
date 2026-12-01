@@ -64,10 +64,21 @@ async function portraitFrom(key, trimmedImg) {
     .toFile(path.join(OUT, 'portraits', `${key.replace(/^npc-/, '')}.webp`));
 }
 
+// Longest-edge texture size for world-dressing props (~3.5x their in-game
+// display size so they stay crisp at max camera zoom on high-DPI phones).
+const DECOR_MAX_EDGE = {
+  'decor-grass-tuft': 140, 'decor-tall-grass': 220, 'decor-flowers-blue': 150,
+  'decor-mushrooms': 140, 'decor-fern': 180, 'decor-fence': 240, 'decor-well': 240,
+  'decor-haybales': 220, 'decor-cart': 280, 'decor-lantern': 200, 'decor-crates': 220,
+  'decor-ruin-pillar': 240, 'decor-statue': 260, 'decor-gravestone': 140,
+  'decor-crystals': 180, 'decor-brazier': 160, 'decor-bones': 160, 'decor-rubble': 240,
+  'decor-void-crystal': 220, 'decor-signpost': 180,
+};
+
 async function fittedImage(key, file) {
   const old = path.join(OUT, `${key}.webp`);
-  let boxW = 400, boxH = 400;
-  if (existsSync(old)) {
+  let boxW = DECOR_MAX_EDGE[key] ?? 400, boxH = boxW;
+  if (!DECOR_MAX_EDGE[key] && existsSync(old)) {
     const m = await sharp(old).metadata();
     boxW = m.width; boxH = m.height;
   }

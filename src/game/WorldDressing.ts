@@ -1,0 +1,399 @@
+import * as Phaser from 'phaser';
+import {
+  ZoneId, TILE_SIZE, MAP_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT,
+  isInCorridor, DRESSING,
+} from './constants';
+import { AtmosphereSystem } from './AtmosphereSystem';
+import { TREE_POSITIONS, drawPath, LayoutRng } from './WorldBuilder';
+
+/**
+ * World dressing: turns the bare painted ground into a lived-in place.
+ *
+ * - soft ground patches (sunlit / shaded) break up the tiling texture
+ * - ground-cover clusters (grass, flowers, ferns, mushrooms) — walk-through
+ * - landmark props (well, cart, ruins, statue, braziers, crystals) — blocking
+ * - a tree / wall border frames each zone; exits stay visibly open
+ * - ambient life: butterflies over the meadow, fireflies in the forest
+ *
+ * Everything is placed with the zone's seeded RNG, so a zone looks the same
+ * on every visit of a run. Nothing blocking is ever placed in the west↔east
+ * corridor, on protected tiles (NPCs, spawns, secrets) or around the spawn.
+ */
+
+const cx = WORLD_WIDTH / 2;
+const cy = WORLD_HEIGHT / 2;
+/** y of the corridor's middle line (rows 29..31 → 928..1024 px). */
+const CORRIDOR_Y = (Math.floor(MAP_HEIGHT / 2) + 0.5) * TILE_SIZE;
+
+export interface DressingContext {
+  scene: Phaser.Scene;
+  decorGroup: Phaser.GameObjects.Group;
+  obstacles: Phaser.Physics.Arcade.StaticGroup;
+  zone: ZoneId;
+  protectedTiles: Set<string>;
+  rng: LayoutRng;
+  atmosphere: AtmosphereSystem;
+}
+
+type Ctx = DressingContext & { blocked: Set<string> };
+
+const tileKey = (x: number, y: number) =>
+  `${Math.floor(x / TILE_SIZE)},${Math.floor(y / TILE_SIZE)}`;
+
+function ensureBlockerTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('_blocker')) return;
+  const g = scene.add.graphics();
+  g.fillStyle(0xffffff, 0); g.fillRect(0, 0, 2, 2);
+  g.generateTexture('_blocker', 2, 2); g.destroy();
+}
+
+/** Kill looping tweens with their target, so zone changes leave nothing behind. */
+function autoKillTweens(scene: Phaser.Scene, obj: Phaser.GameObjects.GameObject): void {
+  obj.once(Phaser.GameObjects.Events.DESTROY, () => scene.tweens.killTweensOf(obj));
+}
+
+/** True if a blocking prop with footprint (w,h) at base (x,y) would be in the way. */
+function spotIsFree(c: Ctx, x: number, y: number, w: number, h: number): boolean {
+  if (x < TILE_SIZE * 2 || x > WORLD_WIDTH - TILE_SIZE * 2) return false;
+  if (y < TILE_SIZE * 2 || y > WORLD_HEIGHT - TILE_SIZE) return false;
+  if (Math.abs(x - cx) < 120 && Math.abs(y - cy) < 120) return false; // spawn plaza
+  const x0 = x - w / 2 - 6, x1 = x + w / 2 + 6;
+  const y0 = y - h - 6, y1 = y + 6;
+  for (let ty = Math.floor(y0 / TILE_SIZE); ty <= Math.floor(y1 / TILE_SIZE); ty++) {
+    if (isInCorridor(ty)) return false;
+    for (let tx = Math.floor(x0 / TILE_SIZE); tx <= Math.floor(x1 / TILE_SIZE); tx++) {
+      const k = `${tx},${ty}`;
+      if (c.protectedTiles.has(k) || c.blocked.has(k)) return false;
+    }
+  }
+  return true;
+}
+
+function markBlocked(c: Ctx, x: number, y: number, w: number, h: number): void {
+  for (let ty = Math.floor((y - h) / TILE_SIZE); ty <= Math.floor(y / TILE_SIZE); ty++)
+    for (let tx = Math.floor((x - w / 2) / TILE_SIZE); tx <= Math.floor((x + w / 2) / TILE_SIZE); tx++)
+      c.blocked.add(`${tx},${ty}`);
+}
+
+interface PropOpts {
+  scale?: number;
+  flip?: boolean;
+  tint?: number;
+  shadow?: boolean;
+  /** skip the free-spot check (hand-placed village layout) */
+  force?: boolean;
+}
+
+/** Places one painted prop with its base at (x, y). Returns null if it doesn't fit. */
+function addProp(c: Ctx, key: string, x: number, y: number, o: PropOpts = {}): Phaser.GameObjects.Image | null {
+  const spec = DRESSING[key];
+  if (!spec || !c.scene.textures.exists(key)) return null;
+  const s = o.scale ?? 1;
+  if (spec.block) {
+    const [bw, bh] = spec.block;
+    if (!o.force && !spotIsFree(c, x, y, bw * s, bh * s)) return null;
+    ensureBlockerTexture(c.scene);
+    const blocker = c.obstacles.create(x, y - (bh * s) / 2, '_blocker') as Phaser.Physics.Arcade.Image;
+    // refreshBody() sizes a static body from the display size — so size the
+    // (invisible) image, not the body, or the blocker collapses to 2x2 px.
+    blocker.setDisplaySize(bw * s, bh * s).setVisible(false);
+    blocker.refreshBody();
+    markBlocked(c, x, y, bw * s, bh * s);
+  }
+  const frame = c.scene.textures.getFrame(key);
+  const scale = (spec.width / frame.realWidth) * s;
+  const w = spec.width * s;
+  if (o.shadow !== false && spec.block) {
+    const sh = c.scene.add.image(x + w * 0.05, y - 2, 'shadow')
+      .setDisplaySize(w * 0.95, Math.max(8, w * 0.3)).setAlpha(0.7).setDepth(0.1);
+    c.decorGroup.add(sh);
+  }
+  const img = c.scene.add.image(x, y, key).setOrigin(0.5, 0.92).setScale(scale);
+  if (o.flip) img.setFlipX(true);
+  if (o.tint !== undefined) img.setTint(o.tint);
+  img.setDepth(y);
+  c.decorGroup.add(img);
+  return img;
+}
+
+/** Gentle wind sway for tall plants (pivot at the base). */
+function sway(c: Ctx, img: Phaser.GameObjects.Image, amp: number): void {
+  c.scene.tweens.add({
+    targets: img,
+    angle: { from: -amp, to: amp },
+    duration: 1600 + c.rng.frac() * 1400,
+    delay: c.rng.frac() * 1200,
+    yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+  });
+  autoKillTweens(c.scene, img);
+}
+
+/** Soft colour blobs on the ground so the tiled texture never reads as a grid. */
+function groundPatches(c: Ctx, count: number, tint: number, alpha: number, minSize: number, maxSize: number): void {
+  if (!c.scene.textures.exists('light-halo')) return;
+  for (let i = 0; i < count; i++) {
+    const x = c.rng.between(0, WORLD_WIDTH);
+    const y = c.rng.between(0, WORLD_HEIGHT);
+    const size = c.rng.between(minSize, maxSize);
+    const img = c.scene.add.image(x, y, 'light-halo')
+      .setDisplaySize(size, size * (0.55 + c.rng.frac() * 0.3))
+      .setTint(tint).setAlpha(alpha).setDepth(0.03);
+    img.setAngle(c.rng.between(-30, 30));
+    c.decorGroup.add(img);
+  }
+}
+
+/** Walk-through ground cover in natural clumps. */
+function coverClusters(
+  c: Ctx, keys: string[], clusters: number, perCluster: [number, number], radius: number,
+  o: { swayAmp?: number; tint?: number; avoidCentre?: boolean } = {},
+): void {
+  for (let i = 0; i < clusters; i++) {
+    const ccx = c.rng.between(TILE_SIZE, WORLD_WIDTH - TILE_SIZE);
+    const ccy = c.rng.between(TILE_SIZE * 2, WORLD_HEIGHT - TILE_SIZE);
+    if (o.avoidCentre && Math.abs(ccx - cx) < 90 && Math.abs(ccy - cy) < 90) continue;
+    const n = c.rng.between(perCluster[0], perCluster[1]);
+    for (let j = 0; j < n; j++) {
+      const a = c.rng.frac() * Math.PI * 2;
+      const r = Math.sqrt(c.rng.frac()) * radius;
+      const x = ccx + Math.cos(a) * r;
+      const y = ccy + Math.sin(a) * r * 0.6;
+      if (c.protectedTiles.has(tileKey(x, y))) continue;
+      const key = keys[Math.floor(c.rng.frac() * keys.length)];
+      const img = addProp(c, key, x, y, {
+        scale: 0.8 + c.rng.frac() * 0.4,
+        flip: c.rng.frac() < 0.5,
+        tint: o.tint,
+      });
+      if (img && o.swayAmp && (key === 'decor-tall-grass' || key === 'decor-fern')) sway(c, img, o.swayAmp);
+    }
+  }
+}
+
+/** Scatter single blocking props at free random spots. */
+function scatterProps(c: Ctx, keys: string[], count: number, o: { tint?: number; halo?: [number, number, number] } = {}): void {
+  for (let i = 0; i < count; i++) {
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const x = c.rng.between(TILE_SIZE * 3, WORLD_WIDTH - TILE_SIZE * 3);
+      const y = c.rng.between(TILE_SIZE * 3, WORLD_HEIGHT - TILE_SIZE * 2);
+      const key = keys[Math.floor(c.rng.frac() * keys.length)];
+      const img = addProp(c, key, x, y, { scale: 0.85 + c.rng.frac() * 0.3, flip: c.rng.frac() < 0.5, tint: o.tint });
+      if (!img) continue;
+      if (o.halo) c.atmosphere.addLightHalo(x, y - img.displayHeight * 0.5, o.halo[0], o.halo[1], o.halo[2]);
+      break;
+    }
+  }
+}
+
+/** A frame of trees (or walls) just inside the world edge; exits stay open. */
+function borderFrame(c: Ctx, key: string, spacing: number, rows: number, scale: [number, number], tints: number[]): void {
+  if (!c.scene.textures.exists(key)) return;
+  const frame = c.scene.textures.getFrame(key);
+  const place = (x: number, y: number, row: number) => {
+    // keep the west/east exits visible as an opening in the frame
+    if ((x < 90 || x > WORLD_WIDTH - 90) && Math.abs(y - CORRIDOR_Y) < 150) return;
+    const s = scale[0] + c.rng.frac() * (scale[1] - scale[0]);
+    const img = c.scene.add.image(x, y, key).setOrigin(0.5, 0.95).setScale(s);
+    img.setFlipX(c.rng.frac() < 0.5);
+    img.setTint(tints[Math.floor(c.rng.frac() * tints.length)]);
+    // back rows sit lower in the draw order so the frame reads as layered
+    img.setDepth(y - row * 2);
+    c.decorGroup.add(img);
+  };
+  const h = frame.realHeight * scale[1];
+  for (let row = 0; row < rows; row++) {
+    const inset = row * spacing * 0.55;
+    const off = row % 2 ? spacing / 2 : 0;
+    for (let x = -10 + off; x <= WORLD_WIDTH + 10; x += spacing * (0.85 + c.rng.frac() * 0.3)) {
+      place(x, h * 0.55 + inset + c.rng.between(-6, 6), row);                    // top
+      place(x, WORLD_HEIGHT + h * 0.35 - inset + c.rng.between(-6, 6), row);      // bottom (mostly off-screen)
+    }
+    for (let y = 40 + off; y <= WORLD_HEIGHT; y += spacing * (0.85 + c.rng.frac() * 0.3)) {
+      place(4 + inset + c.rng.between(-6, 6), y, row);                            // west
+      place(WORLD_WIDTH - 4 - inset + c.rng.between(-6, 6), y, row);              // east
+    }
+  }
+}
+
+// ─── Ambient life ──────────────────────────────────────────────────────────
+
+function butterflies(c: Ctx, count: number): void {
+  if (!c.scene.textures.exists('butterfly')) return;
+  const colors = [0xfde68a, 0xffffff, 0x93c5fd, 0xfca5a5, 0xf5d0fe];
+  for (let i = 0; i < count; i++) {
+    const hx = c.rng.between(160, WORLD_WIDTH - 160);
+    const hy = c.rng.between(160, WORLD_HEIGHT - 160);
+    const b = c.scene.add.image(hx, hy, 'butterfly')
+      .setTint(colors[i % colors.length]).setScale(0.9).setDepth(4200);
+    c.decorGroup.add(b);
+    // wing flap: squash the sprite horizontally
+    c.scene.tweens.add({ targets: b, scaleX: 0.25, duration: 90 + c.rng.between(0, 40), yoyo: true, repeat: -1 });
+    autoKillTweens(c.scene, b);
+    const hop = () => {
+      if (!b.active) return;
+      const tx = hx + Phaser.Math.Between(-110, 110);
+      const ty = hy + Phaser.Math.Between(-80, 80);
+      b.setFlipX(tx < b.x);
+      c.scene.tweens.add({
+        targets: b, x: tx, y: ty,
+        duration: Phaser.Math.Between(1400, 2600),
+        ease: 'Sine.easeInOut',
+        onComplete: hop,
+      });
+    };
+    hop();
+  }
+}
+
+function fireflies(c: Ctx, count: number, tint: number): void {
+  if (!c.scene.textures.exists('particle-soft')) return;
+  for (let i = 0; i < count; i++) {
+    const hx = c.rng.between(120, WORLD_WIDTH - 120);
+    const hy = c.rng.between(120, WORLD_HEIGHT - 120);
+    const f = c.scene.add.image(hx, hy, 'particle-soft')
+      .setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setScale(0.55).setDepth(4300);
+    c.decorGroup.add(f);
+    c.scene.tweens.add({
+      targets: f, alpha: { from: 0.1, to: 0.95 },
+      duration: 700 + c.rng.between(0, 900), yoyo: true, repeat: -1, delay: c.rng.between(0, 1500),
+    });
+    autoKillTweens(c.scene, f);
+    const drift = () => {
+      if (!f.active) return;
+      c.scene.tweens.add({
+        targets: f,
+        x: hx + Phaser.Math.Between(-70, 70),
+        y: hy + Phaser.Math.Between(-50, 50),
+        duration: Phaser.Math.Between(2200, 4200),
+        ease: 'Sine.easeInOut',
+        onComplete: drift,
+      });
+    };
+    drift();
+  }
+}
+
+// ─── Zone recipes ──────────────────────────────────────────────────────────
+
+function dressGrasslands(c: Ctx): void {
+  groundPatches(c, 18, 0xf3e3a0, 0.2, 180, 380); // sun-bleached meadow
+  groundPatches(c, 14, 0x1d3512, 0.24, 140, 300); // lush shade
+  borderFrame(c, 'decor-tree', 78, 2, [0.56, 0.7], [0xffffff, 0xeef3e4, 0xdde8d2]);
+
+  coverClusters(c, ['decor-grass-tuft', 'decor-grass-tuft', 'decor-flowers-blue'], 46, [3, 6], 46, { swayAmp: 2.5, avoidCentre: true });
+  coverClusters(c, ['decor-flowers-blue', 'decor-bush-flower'], 16, [2, 3], 34, { avoidCentre: true });
+  coverClusters(c, ['decor-tall-grass'], 22, [1, 3], 40, { swayAmp: 2.5, avoidCentre: true });
+  coverClusters(c, ['decor-mushrooms'], 6, [1, 2], 24);
+
+  // Village props, hand-placed around the buildings (see placeVillage).
+  const at = (key: string, ox: number, oy: number, o: PropOpts = {}) => addProp(c, key, cx + ox, cy + oy, o);
+  at('decor-well', 70, -150);
+  // pasture in the south-east: fence line + hay + cart
+  for (const fx of [118, 180, 242, 304]) at('decor-fence', fx, 150);
+  at('decor-haybales', 175, 220);
+  at('decor-haybales', 268, 248, { flip: true, scale: 0.9 });
+  at('decor-cart', 110, 262);
+  // market + tavern clutter
+  at('decor-crates', 262, 98);
+  at('decor-crates', -330, -110, { flip: true, scale: 0.9 });
+  // west orchard fence by the blacksmith
+  for (const fx of [-330, -268]) at('decor-fence', fx, 272);
+  // street lanterns along the main roads, each with a warm glow
+  // (forced: they're thin, hand-checked against NPCs/paths, and line the plaza)
+  const lanterns: Array<[number, number]> = [[-96, -52], [118, -52], [-50, 128], [40, -200], [-300, -52], [330, 108]];
+  for (const [lx, ly] of lanterns) {
+    const img = at('decor-lantern', lx, ly, { force: true });
+    if (img) c.atmosphere.addLightHalo(cx + lx, cy + ly - img.displayHeight * 0.85, 34, 0xffc46b, 0.4);
+  }
+  butterflies(c, 10);
+}
+
+function dressForest(c: Ctx): void {
+  groundPatches(c, 24, 0x07140a, 0.34, 160, 360); // deep canopy shade
+  groundPatches(c, 10, 0xfff0b0, 0.14, 120, 240);  // sun shafts
+  // the old forest road along the corridor + a side track to the campfire
+  const tint = 0x8d7a62;
+  drawPath(c.scene, c.decorGroup, [
+    { x: -20, y: CORRIDOR_Y + 4 }, { x: cx * 0.5, y: CORRIDOR_Y - 10 }, { x: cx, y: CORRIDOR_Y + 8 },
+    { x: cx * 1.5, y: CORRIDOR_Y - 6 }, { x: WORLD_WIDTH + 20, y: CORRIDOR_Y + 4 },
+  ], 30, tint);
+  drawPath(c.scene, c.decorGroup, [{ x: cx + 10, y: CORRIDOR_Y + 20 }, { x: cx + 15, y: cy + 180 }], 22, tint);
+  borderFrame(c, 'decor-tree', 64, 2, [0.58, 0.74], [0xd9e4cf, 0xc6d4ba, 0xb4c4a8]);
+
+  coverClusters(c, ['decor-fern', 'decor-fern', 'decor-grass-tuft'], 44, [2, 4], 44, { swayAmp: 2, tint: 0xd5e0cc });
+  coverClusters(c, ['decor-tall-grass'], 14, [1, 2], 30, { swayAmp: 2, tint: 0xb9c6ae });
+  coverClusters(c, ['decor-mushrooms'], 22, [1, 3], 26);
+  coverClusters(c, ['decor-flowers-blue'], 8, [1, 3], 30);
+
+  // Ruins clearing: the old shrine Arthos once guarded.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const rx = c.rng.between(TILE_SIZE * 8, WORLD_WIDTH - TILE_SIZE * 8);
+    const ry = c.rng.between(TILE_SIZE * 8, WORLD_HEIGHT - TILE_SIZE * 8);
+    if (Math.abs(ry - CORRIDOR_Y) < 200) continue;
+    if (!addProp(c, 'decor-statue', rx, ry)) continue;
+    addProp(c, 'decor-ruin-pillar', rx - 90, ry + 30);
+    addProp(c, 'decor-ruin-pillar', rx + 95, ry + 20, { flip: true, scale: 0.85 });
+    for (const [gx, gy] of [[-50, 85], [0, 95], [50, 85]]) addProp(c, 'decor-gravestone', rx + gx, ry + gy);
+    break;
+  }
+  scatterProps(c, ['decor-ruin-pillar'], 2, { tint: 0xc9d1c0 });
+  scatterProps(c, ['decor-gravestone'], 4, { tint: 0xc9d1c0 });
+  fireflies(c, 18, 0xd9f99d);
+}
+
+function dressDungeon(c: Ctx, interior: boolean): void {
+  groundPatches(c, 22, 0x000000, 0.42, 160, 340);
+  groundPatches(c, 10, interior ? 0x2d2a4a : 0x3b4a36, 0.3, 140, 280);
+  borderFrame(c, 'decor-dungeon-wall', 86, 1, [0.6, 0.72], [interior ? 0x8a84a0 : 0xa09eac]);
+
+  // braziers flank the road through the dungeon, every few tiles
+  const step = interior ? 230 : 300;
+  for (let x = 170; x < WORLD_WIDTH - 120; x += step) {
+    for (const y of [CORRIDOR_Y - 76, CORRIDOR_Y + 92]) {
+      // nudge sideways if a boulder sits exactly on the slot
+      for (const dx of [0, 36, -36, 72, -72]) {
+        if (!addProp(c, 'decor-brazier', x + dx, y)) continue;
+        c.atmosphere.addLightHalo(x + dx, y - 30, 64, 0xff9a3c, 0.55);
+        break;
+      }
+    }
+  }
+  scatterProps(c, ['decor-crystals'], interior ? 10 : 14, { halo: [56, 0x7dd3fc, 0.42] });
+  scatterProps(c, ['decor-brazier'], interior ? 6 : 4, { halo: [64, 0xff9a3c, 0.55] });
+  coverClusters(c, ['decor-bones'], interior ? 18 : 14, [1, 2], 30);
+  coverClusters(c, ['decor-rubble'], interior ? 12 : 14, [1, 1], 10, { tint: 0xb8b4c4 });
+  fireflies(c, 8, interior ? 0xa5b4fc : 0xbae6fd); // drifting dust motes / wisps
+}
+
+function dressBossRoom(c: Ctx): void {
+  groundPatches(c, 16, 0x000000, 0.3, 160, 320);
+  groundPatches(c, 10, 0x581c87, 0.2, 160, 300);
+  borderFrame(c, 'decor-dungeon-wall', 86, 1, [0.6, 0.72], [0x9d8cb0]);
+  for (const [x, y] of [[cx - 360, cy - 240], [cx + 360, cy - 240], [cx - 360, cy + 260], [cx + 360, cy + 260]]) {
+    if (addProp(c, 'decor-brazier', x, y)) c.atmosphere.addLightHalo(x, y - 30, 70, 0xc084fc, 0.5);
+  }
+  scatterProps(c, ['decor-void-crystal'], 16, { halo: [60, 0xa855f7, 0.42] });
+  coverClusters(c, ['decor-bones'], 12, [1, 2], 30);
+  coverClusters(c, ['decor-rubble'], 6, [1, 1], 10, { tint: 0xb3a6c4 });
+  fireflies(c, 10, 0xd8b4fe);
+}
+
+/** Dress the current zone. Call after trees/obstacles are placed. */
+export function dressZone(ctx: DressingContext): void {
+  const blocked = new Set<string>();
+  for (const p of TREE_POSITIONS) blocked.add(tileKey(p.x, p.y));
+  for (const o of ctx.obstacles.getChildren()) {
+    const img = o as Phaser.Physics.Arcade.Image;
+    blocked.add(tileKey(img.x, img.y));
+  }
+  const c: Ctx = { ...ctx, blocked };
+  switch (ctx.zone) {
+    case 'grasslands': dressGrasslands(c); break;
+    case 'forest': dressForest(c); break;
+    case 'dungeon': dressDungeon(c, false); break;
+    case 'dungeon_interior': dressDungeon(c, true); break;
+    case 'boss_room': dressBossRoom(c); break;
+  }
+  // Later placement (resource nodes) must not land inside a prop.
+  for (const k of blocked) ctx.protectedTiles.add(k);
+}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { NPC_SPRITE_KEYS } from '../constants';
+import { NPC_SPRITE_KEYS, DRESSING, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES } from '../constants';
 
 const ASSETS = path.resolve(__dirname, '../../../public/assets');
 
@@ -27,7 +27,7 @@ function referencedAssets(): string[] {
  *  the test fails loudly if any file goes missing). */
 const TEMPLATE_KEYS = [
   ...NPC_SPRITE_KEYS,
-  'knight', 'boss-tyrant',
+  'knight', 'knight-walk', 'boss-tyrant',
   'enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon',
   'ground-grass', 'ground-forest', 'ground-dungeon', 'ground-boss', 'title-art',
   'building-farm', 'building-tavern', 'building-apothecary', 'building-market',
@@ -35,6 +35,7 @@ const TEMPLATE_KEYS = [
   'decor-tree', 'decor-rock', 'decor-log', 'decor-stump',
   'decor-bush', 'decor-bush-yellow', 'decor-bush-berry', 'decor-bush-flower',
   'decor-dungeon-gate', 'decor-dungeon-wall',
+  ...DRESSING_KEYS,
 ];
 
 describe('asset files', () => {
@@ -94,5 +95,36 @@ describe('painted character sheets', () => {
     // hero: 2x2 grid of 512x256 pose frames (idle, stride a, stride b, slash)
     const hero = await sharp(path.join(ASSETS, 'knight.webp')).metadata();
     expect([hero.width, hero.height]).toEqual([1024, 512]);
+  });
+
+  it('hero walk sheet: one row per view, walk frames + idle column of 256px', async () => {
+    const sharp = (await import('sharp')).default;
+    const m = await sharp(path.join(ASSETS, 'knight-walk.webp')).metadata();
+    expect([m.width, m.height]).toEqual([(HERO_WALK_FRAMES + 1) * 256, HERO_VIEWS.length * 256]);
+    // stays within the 4096px texture limit of mobile GPUs
+    expect(m.width).toBeLessThanOrEqual(4096);
+  });
+});
+
+describe('world dressing props', () => {
+  it('every prop has a sane display size and footprint', () => {
+    for (const key of DRESSING_KEYS) {
+      const spec = DRESSING[key];
+      expect(spec.width, key).toBeGreaterThan(8);
+      expect(spec.width, key).toBeLessThan(120);
+      if (spec.block) {
+        const [w, h] = spec.block;
+        // the collision box never exceeds the painted prop
+        expect(w, key).toBeLessThanOrEqual(spec.width);
+        expect(h, key).toBeGreaterThan(0);
+        expect(h, key).toBeLessThanOrEqual(32);
+      }
+    }
+  });
+
+  it('small ground cover is walk-through (never blocks paths)', () => {
+    for (const key of ['decor-grass-tuft', 'decor-tall-grass', 'decor-flowers-blue', 'decor-mushrooms', 'decor-fern', 'decor-bones', 'decor-rubble']) {
+      expect(DRESSING[key]?.block, key).toBeUndefined();
+    }
   });
 });

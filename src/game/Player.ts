@@ -20,6 +20,7 @@ import {
   ATTACK_ZONE_HEIGHT,
   ATTACK_OFFSET,
   ZoneId,
+  HeroView,
 } from './constants';
 import { VirtualInput } from './VirtualInput';
 
@@ -51,6 +52,9 @@ const KNIGHT_SCALE = 0.26; // 216px-tall painted pose → ~56px on screen
 /** Local y of the knight's feet (= bottom of the physics body). The sprite is
  *  anchored there so it stands ON its shadow instead of hovering above it. */
 const FEET_Y = 20;
+/** Movement easing time constants (ms): run-up and stopping. */
+const ACCEL_TAU_MS = 55;
+const DECEL_TAU_MS = 45;
 /** One stride pose of the 6.5fps walk anim (= one foot contact), in ms. */
 const STEP_MS = 154;
 
@@ -116,7 +120,7 @@ export class Player extends Phaser.GameObjects.Container {
     this.shadow = scene.add.image(0, FEET_Y, 'shadow-actor').setScale(1.1, 0.5);
     this.sprite = scene.add.sprite(0, FEET_Y, 'knight', 0).setScale(KNIGHT_SCALE);
     this.sprite.setOrigin(0.5, 0.875); // feet line of the 256px-high pose frame
-    this.sprite.play('knight-idle');
+    this.sprite.play(this.animKey('idle'));
     this.directionIndicator = scene.add.graphics();
     this.dustParticles = scene.add.graphics();
     this.slashGfx = scene.add.graphics();
@@ -212,7 +216,7 @@ export class Player extends Phaser.GameObjects.Container {
     if (this.knockTimer > 0) {
       (this.body as Phaser.Physics.Arcade.Body).setVelocity(this.knockVX, this.knockVY);
     } else {
-      this.handleMovement();
+      this.handleMovement(delta);
     }
     this.handleJump();
     this.handleAttack(delta);
@@ -225,23 +229,46 @@ export class Player extends Phaser.GameObjects.Container {
     VirtualInput.endFrame();
   }
 
+  /** Which painted view fits the facing: back when heading up, front when
+   *  heading straight down, the 3/4 side cycle for everything else. */
+  private heroView(): HeroView {
+    switch (this.lastDirection) {
+      case 'n': case 'ne': case 'nw': return 'back';
+      case 's': return 'front';
+      default: return 'side';
+    }
+  }
+
+  /** Per-view walk/idle anim, falling back to the old pose sheet. */
+  private animKey(kind: 'walk' | 'idle'): string {
+    const key = `knight-${kind}-${this.heroView()}`;
+    return this.scene.anims.exists(key) ? key : `knight-${kind}`;
+  }
+
   private updateAnimation(): void {
-    // Flip horizontally based on horizontal facing
+    // Flip horizontally based on horizontal facing. Only the side cycle and
+    // the slash pose are mirrored; front/back views are symmetric enough and
+    // mirroring them would swap the sword hand.
     const goingLeft = this.lastDirection === 'w' || this.lastDirection === 'nw' || this.lastDirection === 'sw';
     const goingRight = this.lastDirection === 'e' || this.lastDirection === 'ne' || this.lastDirection === 'se';
-    if (goingLeft) this.sprite.setFlipX(true);
-    else if (goingRight) this.sprite.setFlipX(false);
+    if (this.isAttacking || this.heroView() === 'side' || !this.scene.anims.exists('knight-walk-side')) {
+      if (goingLeft) this.sprite.setFlipX(true);
+      else if (goingRight) this.sprite.setFlipX(false);
+    } else {
+      this.sprite.setFlipX(false);
+    }
 
     if (this.isAttacking) return; // attack anim plays itself out
 
     const moving = this.facing !== 'idle';
-    const currentAnim = this.sprite.anims?.currentAnim?.key;
-
-    if (moving && currentAnim !== 'knight-walk') {
-      this.sprite.play('knight-walk');
-    } else if (!moving && currentAnim !== 'knight-idle') {
-      this.sprite.play('knight-idle');
-    }
+    const anims = this.sprite.anims;
+    const current = anims?.currentAnim;
+    const want = this.animKey(moving ? 'walk' : 'idle');
+    if (current?.key === want) return;
+    // Turning while walking keeps the stride phase, so the feet don't skip.
+    const wasWalking = !!current && current.key.startsWith('knight-walk');
+    const phase = wasWalking && anims.currentFrame ? current.frames.indexOf(anims.currentFrame) : 0;
+    this.sprite.play({ key: want, startFrame: moving && wasWalking ? Math.max(0, phase) : 0 });
   }
 
   /** 8 equal 45° sectors centered on the compass directions. */
@@ -251,7 +278,7 @@ export class Player extends Phaser.GameObjects.Container {
     return sectors[(idx + 8) % 8];
   }
 
-  private handleMovement(): void {
+  private handleMovement(delta: number): void {
     const body = this.body as Phaser.Physics.Arcade.Body;
     const { up, down, left, right, upW, downS, leftA, rightD } = this.keys;
 
@@ -274,14 +301,23 @@ export class Player extends Phaser.GameObjects.Container {
       mag = jmag;
     }
 
+    // Ease towards the wanted velocity instead of snapping to it: a short
+    // run-up and a soft stop read as a body with weight, not a sliding cursor.
+    const spd = PLAYER_SPEED * this.speedMult * mag;
+    const tx = mag > 0 ? mx * spd : 0;
+    const ty = mag > 0 ? my * spd : 0;
+    const tau = mag > 0 ? ACCEL_TAU_MS : DECEL_TAU_MS;
+    const k = 1 - Math.exp(-delta / tau);
+    let vx = body.velocity.x + (tx - body.velocity.x) * k;
+    let vy = body.velocity.y + (ty - body.velocity.y) * k;
+    if (mag === 0 && Math.hypot(vx, vy) < 8) { vx = 0; vy = 0; }
+    body.setVelocity(vx, vy);
+
     if (mag > 0) {
-      const spd = PLAYER_SPEED * this.speedMult * mag;
-      body.setVelocity(mx * spd, my * spd);
       this.facing = Player.facingFromAngle(Math.atan2(my, mx));
       this.lastDirection = this.facing as FacingDirection;
       this.drawDirectionIndicator(this.facing);
-    } else {
-      body.setVelocity(0, 0);
+    } else if (vx === 0 && vy === 0) {
       this.facing = 'idle';
     }
   }
@@ -379,7 +415,7 @@ export class Player extends Phaser.GameObjects.Container {
     this.sprite.angle = 0;
     this.attackLungeX = 0;
     this.attackLungeY = 0;
-    this.sprite.play('knight-idle');
+    this.sprite.play(this.animKey('idle'));
   }
 
   private updateAttackZonePosition(): void {
@@ -530,28 +566,37 @@ export class Player extends Phaser.GameObjects.Container {
     const moving = speed > 1 && !this.frozen;
 
     if (moving && !this.isJumping) {
-      // The walk anim swaps real stride poses; the body rises on the passing
-      // pose and settles (with a little squash) on each foot contact, so the
-      // knight visibly carries weight instead of gliding.
+      // Anim speed follows the actual speed (analog stick, run-up, stop), so
+      // the feet never skate.
       const pace = Phaser.Math.Clamp(speed / PLAYER_SPEED, 0.45, 1.4);
       if (this.sprite.anims) this.sprite.anims.timeScale = pace;
-      this.walkCycle += (delta * pace * Math.PI) / STEP_MS;
-      // gentle rise mid-step, back on the ground at each contact — no
-      // squash/lean on top of the pose swap (that read as jelly)
-      const lift = Math.abs(Math.sin(this.walkCycle));
-      this.sprite.y -= lift * 1.8;
       if (!this.isAttacking) {
         this.sprite.setScale(KNIGHT_SCALE);
         this.sprite.angle = 0;
       }
-      // dust on every foot contact
-      const contact = Math.floor(this.walkCycle / Math.PI);
-      if (contact !== this.lastContact) {
-        this.lastContact = contact;
-        this.puffStepDust();
+      const anims = this.sprite.anims;
+      const cycle = anims?.currentAnim;
+      if (cycle && cycle.key.startsWith('knight-walk-') && anims.currentFrame) {
+        // Real painted cycle: the bob is in the frames. Dust on each of the
+        // two foot contacts per cycle.
+        const half = Math.floor(cycle.frames.indexOf(anims.currentFrame) / (cycle.frames.length / 2));
+        if (half !== this.lastContact) {
+          this.lastContact = half;
+          this.puffStepDust();
+        }
+        this.shadow.setScale(1.1, 0.5);
+      } else {
+        // Fallback (old two-pose sheet): procedural rise between contacts.
+        this.walkCycle += (delta * pace * Math.PI) / STEP_MS;
+        const lift = Math.abs(Math.sin(this.walkCycle));
+        this.sprite.y -= lift * 1.8;
+        const contact = Math.floor(this.walkCycle / Math.PI);
+        if (contact !== this.lastContact) {
+          this.lastContact = contact;
+          this.puffStepDust();
+        }
+        this.shadow.setScale(1.1 - lift * 0.06, 0.5 - lift * 0.025);
       }
-      // shadow breathes with the bounce
-      this.shadow.setScale(1.1 - lift * 0.06, 0.5 - lift * 0.025);
     } else {
       if (this.sprite.anims) this.sprite.anims.timeScale = 1;
       this.walkCycle = 0;
@@ -735,7 +780,7 @@ export class Player extends Phaser.GameObjects.Container {
         zoneBody.enable = false;
         this.slashGfx.clear();
         this.sprite.setScale(KNIGHT_SCALE);
-        this.sprite.play('knight-idle');
+        this.sprite.play(this.animKey('idle'));
       }
     }
   }

@@ -92,6 +92,48 @@ export const NPC_SPRITE_KEYS = [
   'npc-knight', 'npc-yara',
 ] as const;
 
+/**
+ * Painted world-dressing props (WorldDressing.ts). `width` is the in-game
+ * display width in world px; `block` is an optional collision footprint
+ * (w, h in px) at the prop's base — props without one are walk-through
+ * ground cover.
+ */
+export interface DressingSpec { width: number; block?: [number, number] }
+export const DRESSING: Record<string, DressingSpec> = {
+  'decor-grass-tuft':   { width: 34 },
+  'decor-tall-grass':   { width: 62 },
+  'decor-flowers-blue': { width: 36 },
+  'decor-mushrooms':    { width: 30 },
+  'decor-fern':         { width: 48 },
+  'decor-bones':        { width: 40 },
+  'decor-rubble':       { width: 70 },
+  'decor-fence':        { width: 64, block: [60, 10] },
+  'decor-well':         { width: 58, block: [48, 22] },
+  'decor-haybales':     { width: 60, block: [52, 18] },
+  'decor-cart':         { width: 86, block: [64, 20] },
+  'decor-lantern':      { width: 22, block: [10, 8] },
+  'decor-crates':       { width: 60, block: [52, 18] },
+  'decor-ruin-pillar':  { width: 76, block: [44, 18] },
+  'decor-statue':       { width: 40, block: [30, 16] },
+  'decor-gravestone':   { width: 26, block: [22, 8] },
+  'decor-crystals':     { width: 46, block: [34, 14] },
+  'decor-brazier':      { width: 26, block: [18, 10] },
+  'decor-void-crystal': { width: 56, block: [40, 16] },
+  'decor-signpost':     { width: 42 },
+};
+export const DRESSING_KEYS = Object.keys(DRESSING);
+
+/**
+ * Hero walk cycles (knight-walk.webp, built by scripts/build-walk-sheet.mjs
+ * from AI walk videos): one row per view, HERO_WALK_FRAMES frames per stride
+ * cycle plus an idle frame in the last column. 256px frames, feet at y=224.
+ */
+export const HERO_VIEWS = ['side', 'front', 'back'] as const;
+export type HeroView = typeof HERO_VIEWS[number];
+export const HERO_WALK_FRAMES = 12;
+/** One full cycle (two steps) ≈ 0.67 s at full speed; scaled by pace. */
+export const HERO_WALK_FPS = 18;
+
 /** Hard cap for max HP (hp_up skill): 6 hearts. */
 export const MAX_HP_CAP = 12;
 

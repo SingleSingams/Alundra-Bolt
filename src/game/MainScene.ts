@@ -14,6 +14,7 @@ import {
   createGroundDetailTexture,
   createLightHaloTexture,
   createSoftParticleTexture,
+  createButterflyTexture,
   createPathStampTexture,
   createOreNodeTexture,
 } from './TextureFactory';
@@ -70,6 +71,7 @@ import {
   GOLD_SHARD,
   TOTAL_SONG_SHARDS,
   ObjectiveInfo,
+  DRESSING,
 } from './constants';
 import { ResourceNode, ResourceKind } from './ResourceNode';
 import { Quality } from './Quality';
@@ -104,6 +106,7 @@ import {
   spawnHazards,
   spawnSecretWall,
 } from './WorldBuilder';
+import { dressZone } from './WorldDressing';
 import { InteractionManager } from './InteractionManager';
 
 const centerX = WORLD_WIDTH / 2;
@@ -213,6 +216,7 @@ export class MainScene extends Phaser.Scene {
     createGroundDetailTexture(this);
     createLightHaloTexture(this);
     createSoftParticleTexture(this);
+    createButterflyTexture(this);
     createPathStampTexture(this);
     createOreNodeTexture(this);
     Item.ensureTextures(this);
@@ -504,7 +508,11 @@ export class MainScene extends Phaser.Scene {
           protectedTiles.add(`${config.secretWall.tx + dx},${config.secretWall.ty + dy}`);
     }
 
-    placeTrees(this, this.treeGroup, config.numTrees, rng);
+    const treeTints: Partial<Record<ZoneId, number[]>> = {
+      grasslands: [0xffffff, 0xf1f5e6, 0xe2ead6],
+      forest: [0xd9e4cf, 0xc6d4ba, 0xe6eddc],
+    };
+    placeTrees(this, this.treeGroup, config.numTrees, rng, protectedTiles, treeTints[zone]);
     placeObstacles(this, this.obstacles, this.treeObstacles, config.obstacleDensity, protectedTiles, rng);
     // Grade the painted boulders into the zone's light (they're daylight-lit).
     const rockTint: Partial<Record<ZoneId, number>> = {
@@ -523,6 +531,10 @@ export class MainScene extends Phaser.Scene {
       placeCampfire(this, this.decorGroup, centerX - 50, centerY + 195, this.atmosphere);
       placeCampfire(this, this.decorGroup, centerX + 80, centerY + 195, this.atmosphere);
     }
+    dressZone({
+      scene: this, decorGroup: this.decorGroup, obstacles: this.obstacles,
+      zone, protectedTiles, rng, atmosphere: this.atmosphere,
+    });
     this.atmosphere.applyZone(zone);
     this.spawnResourceNodes(zone, protectedTiles);
     this.spawnEnemies(config.enemySpawns);
@@ -859,6 +871,26 @@ export class MainScene extends Phaser.Scene {
 
   /** A readable wooden signpost at a zone exit (invisible exits were G1). */
   private addSignpost(x: number, y: number, label: string): void {
+    if (this.textures.exists('decor-signpost')) {
+      // Painted wooden signpost (arrow board points right; mirrored for west)
+      // with a readable name tag above it.
+      const baseY = y + 30;
+      const sign = this.add.image(x, baseY, 'decor-signpost').setOrigin(0.5, 0.92);
+      sign.setScale(DRESSING['decor-signpost'].width / sign.width);
+      sign.setFlipX(label.startsWith('←'));
+      sign.setDepth(baseY);
+      const tag = this.add.text(x, baseY - sign.displayHeight - 8, label, {
+        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+        fontSize: '10px',
+        color: '#fde68a',
+        backgroundColor: 'rgba(41, 24, 12, 0.85)',
+        padding: { left: 5, right: 5, top: 2, bottom: 2 },
+        resolution: 2,
+      }).setOrigin(0.5).setDepth(baseY + 1);
+      this.decorGroup.add(sign);
+      this.decorGroup.add(tag);
+      return;
+    }
     const post = this.add.graphics();
     post.fillStyle(0x57534e, 1); post.fillRect(x - 2, y + 6, 4, 22);
     post.fillStyle(0x78350f, 1); post.fillRoundedRect(x - 42, y - 10, 84, 20, 4);
