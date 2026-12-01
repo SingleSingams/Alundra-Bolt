@@ -226,7 +226,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
         lines: [
           'Er sperrt uns ein — aber dann vergisst er uns. Manchmal bringt uns die Dunkelheit Wasser. Frag mich nicht, wie das funktioniert.',
           'Nachts hört man ihn durch die Gänge gehen. Er summt, Ritter. Ein Monster, das summt. Ich habe Angst davor — und manchmal muss ich davon weinen, und ich weiß nicht, warum.',
-          'Das Schild im Ostflügel ist echt, hinter der brüchigen Wand. Hol es dir. Und dann beende das hier — so oder so.',
+          'Das Schild im WESTFLÜGEL ist echt — hinter der brüchigen Wand, man sieht die Risse. Schlag mit dem Schwert dagegen. Und dann beende das hier — so oder so.',
         ],
       },
     ],

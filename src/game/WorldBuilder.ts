@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { ZoneId, TILE_SIZE, MAP_WIDTH, MAP_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT } from './constants';
+import { ZoneId, TILE_SIZE, MAP_WIDTH, MAP_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT, isInCorridor } from './constants';
 import { ZoneConfig, HazardType } from './ZoneConfigs';
 import { AtmosphereSystem } from './AtmosphereSystem';
 
@@ -9,16 +9,21 @@ const SPAWN_SAFE_TILES = 6;
 
 export const TREE_POSITIONS: Array<{ x: number; y: number }> = [];
 
+/** Seeded layout RNG: one seed per zone+NG+ keeps layouts stable per run. */
+export type LayoutRng = Phaser.Math.RandomDataGenerator;
+
 export function placeTrees(
   scene: Phaser.Scene,
   treeGroup: Phaser.GameObjects.Group,
   count: number,
+  rng: LayoutRng,
 ): void {
   TREE_POSITIONS.length = 0;
   const margin = 3;
   for (let i = 0; i < count; i++) {
-    const tx = Phaser.Math.Between(margin, MAP_WIDTH - margin);
-    const ty = Phaser.Math.Between(margin, MAP_HEIGHT - margin);
+    const tx = rng.between(margin, MAP_WIDTH - margin);
+    const ty = rng.between(margin, MAP_HEIGHT - margin);
+    if (isInCorridor(ty)) continue;
     const px = tx * TILE_SIZE + TILE_SIZE / 2;
     const py = ty * TILE_SIZE + TILE_SIZE / 2;
     if (Math.abs(px - centerX) < 120 && Math.abs(py - centerY) < 120) continue;
@@ -170,6 +175,7 @@ export function placeDecorations(
   decorGroup: Phaser.GameObjects.Group,
   zone: ZoneId,
   protectedTiles: Set<string>,
+  rng: LayoutRng,
 ): void {
   type DecorSet = { keys: string[]; scale: number; count: number };
   const byZone: Partial<Record<ZoneId, DecorSet[]>> = {
@@ -203,13 +209,13 @@ export function placeDecorations(
     for (let i = 0; i < count; i++) {
       let attempts = 0;
       while (attempts++ < 20) {
-        const tx = Phaser.Math.Between(margin, MAP_WIDTH - margin);
-        const ty = Phaser.Math.Between(margin, MAP_HEIGHT - margin);
+        const tx = rng.between(margin, MAP_WIDTH - margin);
+        const ty = rng.between(margin, MAP_HEIGHT - margin);
         if (protectedTiles.has(`${tx},${ty}`)) continue;
         const px = tx * TILE_SIZE + TILE_SIZE / 2;
         const py = ty * TILE_SIZE + TILE_SIZE / 2;
         if (Math.abs(px - centerX) < 100 && Math.abs(py - centerY) < 100) continue;
-        const texKey = keys[Math.floor(Math.random() * keys.length)];
+        const texKey = keys[Math.floor(rng.frac() * keys.length)];
         if (!scene.textures.exists(texKey)) break;
         const frame = scene.textures.getFrame(texKey);
         const vw = frame.realWidth * scale;
@@ -234,6 +240,7 @@ export function placeObstacles(
   treeObstacles: Phaser.Physics.Arcade.StaticGroup,
   density: number,
   protectedTiles: Set<string>,
+  rng: LayoutRng,
 ): void {
   const centerTX = Math.floor(MAP_WIDTH / 2);
   const centerTY = Math.floor(MAP_HEIGHT / 2);
@@ -250,9 +257,10 @@ export function placeObstacles(
       const dFromSpawn = Math.max(Math.abs(tx - centerTX), Math.abs(ty - centerTY));
       if (dFromSpawn < SPAWN_SAFE_TILES) continue;
       if (tx < 2 || tx > MAP_WIDTH - 3) continue;
+      if (isInCorridor(ty)) continue; // guaranteed west↔east path
       if (treeTiles.has(`${tx},${ty}`)) continue;
       if (protectedTiles.has(`${tx},${ty}`)) continue;
-      if (Math.random() > density) continue;
+      if (rng.frac() > density) continue;
       const px = tx * TILE_SIZE + TILE_SIZE / 2;
       const py = ty * TILE_SIZE + TILE_SIZE / 2;
       const rock = obstacles.create(px, py, 'rock') as Phaser.Physics.Arcade.Image;

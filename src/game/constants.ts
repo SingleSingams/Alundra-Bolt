@@ -85,6 +85,17 @@ export const ENEMY_SCALE_BY_ZONE: Record<ZoneId, { hpMult: number; contactDamage
 
 /** Hard cap for max HP (hp_up skill): 6 hearts. */
 export const MAX_HP_CAP = 12;
+
+/**
+ * Tiles inside this band around the horizontal centre line never get a
+ * blocking object: west exit → spawn → east exit stays walkable in every
+ * layout, so no run can be bricked by random rocks.
+ */
+export const CORRIDOR_HALF_TILES = 1;
+
+export function isInCorridor(ty: number): boolean {
+  return Math.abs(ty - Math.floor(MAP_HEIGHT / 2)) <= CORRIDOR_HALF_TILES;
+}
 export const CHEST_INTERACT_RADIUS = 44;
 
 export const GAME_EVENTS = {
@@ -126,6 +137,8 @@ export const GAME_EVENTS = {
   MATERIALS_CHANGE: 'materials-change',
   /** React → Phaser: minimap panel visibility (gates the 10 Hz minimap emit). */
   MAP_OPEN: 'map-open',
+  ZONE_BANNER: 'zone-banner',
+  OBJECTIVE_UPDATE: 'objective-update',
   MAP_CLOSE: 'map-close',
   /** Phaser → React: what the context-interact touch button should offer
    *  ('npc' | 'chest' | 'node' | null). */
@@ -285,8 +298,20 @@ export interface MinimapData {
   enemies: MinimapDot[];
   boss: MinimapDot | null;
   chests: MinimapDot[];
+  /** Zone exits (always visible — the way out must be findable). */
+  exits: MinimapDot[];
+  /** NPCs; crafters/shops get their own color. */
+  npcs: Array<MinimapDot & { crafter: boolean }>;
   zone: ZoneId;
   exploredChunks: string[];
+}
+
+/** Screen-edge objective hint: where the main quest wants you to go. */
+export interface ObjectiveInfo {
+  label: string;
+  /** World-space degrees from the player towards the target. */
+  angleDeg: number;
+  dist: number;
 }
 
 export type InventoryItem = 'heart' | 'sword_upgrade' | 'potion' | 'shield_fragment' | 'projectile_upgrade';

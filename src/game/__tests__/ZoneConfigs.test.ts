@@ -88,3 +88,73 @@ describe('ZONE_CONFIGS', () => {
     expect(TILE_SIZE).toBeGreaterThan(0);
   });
 });
+
+// ─── WP9: Orientierung & Weltzuverlässigkeit ─────────────────────────────────
+
+import { ZONE_CONFIGS as WP9_CONFIGS } from '../ZoneConfigs';
+import { isInCorridor, CORRIDOR_HALF_TILES, MAP_HEIGHT as WP9_MAP_H, MAP_WIDTH as WP9_MAP_W } from '../constants';
+
+describe('zone graph connectivity', () => {
+  it('the boss room is reachable from the grasslands via transitions', () => {
+    const visited = new Set<string>();
+    const queue: string[] = ['grasslands'];
+    while (queue.length) {
+      const z = queue.shift()!;
+      if (visited.has(z)) continue;
+      visited.add(z);
+      const t = WP9_CONFIGS[z as keyof typeof WP9_CONFIGS].transitions;
+      for (const target of Object.values(t)) if (target) queue.push(target);
+    }
+    expect(visited.has('boss_room')).toBe(true);
+  });
+
+  it('every non-start zone has a way back west', () => {
+    for (const [id, cfg] of Object.entries(WP9_CONFIGS)) {
+      if (id === 'grasslands') continue;
+      expect(cfg.transitions.west, `${id} needs a west exit`).toBeDefined();
+    }
+  });
+});
+
+describe('guaranteed walkable corridor', () => {
+  it('the corridor band covers the centre line', () => {
+    expect(isInCorridor(Math.floor(WP9_MAP_H / 2))).toBe(true);
+    expect(isInCorridor(Math.floor(WP9_MAP_H / 2) + CORRIDOR_HALF_TILES)).toBe(true);
+    expect(isInCorridor(0)).toBe(false);
+  });
+
+  it('no secret wall sits inside the cleared corridor (it would be auto-bypassed)', () => {
+    for (const cfg of Object.values(WP9_CONFIGS)) {
+      if (!cfg.secretWall) continue;
+      expect(isInCorridor(cfg.secretWall.ty)).toBe(false);
+    }
+  });
+
+  it('secret walls are inside the map bounds', () => {
+    for (const cfg of Object.values(WP9_CONFIGS)) {
+      if (!cfg.secretWall) continue;
+      expect(cfg.secretWall.tx).toBeGreaterThan(0);
+      expect(cfg.secretWall.tx).toBeLessThan(WP9_MAP_W);
+    }
+  });
+});
+
+describe('Selins Hinweis (G2)', () => {
+  it('points to the side of the map the shield wall is actually on', () => {
+    const wall = WP9_CONFIGS.dungeon.secretWall!;
+    const selin = WP9_CONFIGS.dungeon.npcs.find(n => n.id === 'selin')!;
+    const hint = selin.lines.join(' ');
+    const wallIsWest = wall.tx < WP9_MAP_W / 2;
+    if (wallIsWest) {
+      expect(hint.toUpperCase()).toContain('WEST');
+      expect(hint.toUpperCase()).not.toContain('OSTFLÜGEL');
+    } else {
+      expect(hint.toUpperCase()).toContain('OST');
+    }
+  });
+
+  it('explains HOW to open the wall (hit it with the sword)', () => {
+    const selin = WP9_CONFIGS.dungeon.npcs.find(n => n.id === 'selin')!;
+    expect(selin.lines.join(' ')).toMatch(/Schwert/);
+  });
+});

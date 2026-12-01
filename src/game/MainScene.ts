@@ -66,6 +66,7 @@ import {
   GOLD_BY_ENEMY_TYPE,
   GOLD_DROP_VARIANCE,
   GOLD_BOSS,
+  ObjectiveInfo,
 } from './constants';
 import { ResourceNode, ResourceKind } from './ResourceNode';
 import { Quality } from './Quality';
@@ -143,6 +144,8 @@ export class MainScene extends Phaser.Scene {
   /** True while a modal (dialog/shop/crafting) pauses the world. */
   private worldPaused = false;
   private minimapThrottle = 0;
+  private objectiveTimer = 0;
+  private sparkleTimer = 0;
   private mapOpen = false;
   private saveDirty = false;
   private saveFlushTimer = 0;
@@ -439,6 +442,10 @@ export class MainScene extends Phaser.Scene {
     this.exploredChunks.clear();
     this.groundLayer.setTint(ZONES[zone].tint);
 
+    // Seeded layout RNG: the same zone looks the same every visit of a run —
+    // landmarks stay landmarks. NG+ reshuffles.
+    const rng = new Phaser.Math.RandomDataGenerator([`${zone}:${this.ngPlus}`]);
+
     const protectedTiles = new Set<string>();
     for (const spawn of config.enemySpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const spawn of config.heartSpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
@@ -449,10 +456,16 @@ export class MainScene extends Phaser.Scene {
         for (let dx = -1; dx <= 1; dx++)
           protectedTiles.add(`${tx + dx},${ty + dy}`);
     }
+    // Keep the secret wall approachable from every side.
+    if (config.secretWall) {
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          protectedTiles.add(`${config.secretWall.tx + dx},${config.secretWall.ty + dy}`);
+    }
 
-    placeTrees(this, this.treeGroup, config.numTrees);
-    placeObstacles(this, this.obstacles, this.treeObstacles, config.obstacleDensity, protectedTiles);
-    placeDecorations(this, this.decorGroup, this.currentZone, protectedTiles);
+    placeTrees(this, this.treeGroup, config.numTrees, rng);
+    placeObstacles(this, this.obstacles, this.treeObstacles, config.obstacleDensity, protectedTiles, rng);
+    placeDecorations(this, this.decorGroup, this.currentZone, protectedTiles, rng);
     if (this.currentZone === 'grasslands') placeVillage(this, this.obstacles, this.decorGroup);
     if (this.currentZone === 'forest') {
       placeCampfire(this, this.decorGroup, centerX - 50, centerY + 195, this.atmosphere);
@@ -483,6 +496,7 @@ export class MainScene extends Phaser.Scene {
     this.player.setZone(zone);
     this.player.setDepth(this.player.y + 1);
     this.game.events.emit(GAME_EVENTS.ZONE_CHANGE, this.currentZone);
+    this.game.events.emit(GAME_EVENTS.ZONE_BANNER, ZONES[zone].name);
 
     const musicTheme = zone === 'boss_room' ? 'boss'
       : zone === 'dungeon' || zone === 'dungeon_interior' ? 'dungeon'
@@ -518,6 +532,10 @@ export class MainScene extends Phaser.Scene {
     // changes (each one is checked every physics step).
     for (const c of this.zoneColliders) c.destroy();
     this.zoneColliders.length = 0;
+    // Boss phase listeners are re-registered on every boss spawn — without
+    // this they stack across zone reloads and fire effects multiple times.
+    this.game.events.off('boss-phase-2');
+    this.game.events.off('boss-phase-3');
     this.atmosphere.clearZone();
     this.interactionMgr?.reset();
   }
@@ -737,6 +755,7 @@ export class MainScene extends Phaser.Scene {
       (zone.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
       this.transitionZones.push({ zone, target: transitions.east, edge: 'east' });
       this.zoneColliders.push(this.physics.add.overlap(this.player, zone, () => this.changeToZone('east', transitions.east!)));
+      this.addSignpost(WORLD_WIDTH - TILE_SIZE * 4, centerY - 54, `${ZONES[transitions.east].name} →`);
     }
 
     if (transitions.west) {
@@ -745,7 +764,25 @@ export class MainScene extends Phaser.Scene {
       (zone.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
       this.transitionZones.push({ zone, target: transitions.west, edge: 'west' });
       this.zoneColliders.push(this.physics.add.overlap(this.player, zone, () => this.changeToZone('west', transitions.west!)));
+      this.addSignpost(TILE_SIZE * 4, centerY - 54, `← ${ZONES[transitions.west].name}`);
     }
+  }
+
+  /** A readable wooden signpost at a zone exit (invisible exits were G1). */
+  private addSignpost(x: number, y: number, label: string): void {
+    const post = this.add.graphics();
+    post.fillStyle(0x57534e, 1); post.fillRect(x - 2, y + 6, 4, 22);
+    post.fillStyle(0x78350f, 1); post.fillRoundedRect(x - 42, y - 10, 84, 20, 4);
+    post.lineStyle(1.5, 0x451a03, 1); post.strokeRoundedRect(x - 42, y - 10, 84, 20, 4);
+    post.setDepth(y + 20);
+    const text = this.add.text(x, y, label, {
+      fontFamily: 'ui-monospace, monospace',
+      fontSize: '9px',
+      color: '#fde68a',
+      resolution: 2,
+    }).setOrigin(0.5).setDepth(y + 21);
+    this.decorGroup.add(post);
+    this.decorGroup.add(text);
   }
 
   private changeToZone(fromDirection: EdgeDirection, nextZone: ZoneId): void {
@@ -1049,6 +1086,56 @@ export class MainScene extends Phaser.Scene {
     this.game.events.emit(GAME_EVENTS.QUEST_UPDATE, state);
   }
 
+  // ─── Objective hint ───────────────────────────────────────────────────────
+
+  private static readonly ZONE_ORDER: ZoneId[] = ['grasslands', 'forest', 'dungeon', 'dungeon_interior', 'boss_room'];
+
+  /** Where the main quest wants you to go, as a screen-edge chevron target. */
+  private computeObjective(): ObjectiveInfo | null {
+    let label: string;
+    let targetZone: ZoneId;
+    let target: { x: number; y: number } | null = null;
+
+    if (this.questKills < 5) {
+      label = `Feinde besiegen (${this.questKills}/5)`;
+      targetZone = 'forest';
+      let best: Enemy | null = null;
+      let bestDist = Infinity;
+      for (const e of this.enemies) {
+        if (!e.active || e.isDying()) continue;
+        const d = Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y);
+        if (d < bestDist) { bestDist = d; best = e; }
+      }
+      if (best) target = { x: best.x, y: best.y };
+    } else if (!this.questShieldFound) {
+      label = 'Schild-Fragment finden';
+      targetZone = 'dungeon';
+      if (this.currentZone === 'dungeon') {
+        const wall = ZONE_CONFIGS.dungeon.secretWall;
+        if (wall) target = { x: wall.tx * TILE_SIZE + TILE_SIZE / 2, y: wall.ty * TILE_SIZE + TILE_SIZE / 2 };
+      }
+    } else if (!this.questBossKilled) {
+      label = 'Den Tyrannen stellen';
+      targetZone = 'boss_room';
+      if (this.boss?.active) target = { x: this.boss.x, y: this.boss.y };
+    } else {
+      return null;
+    }
+
+    if (!target) {
+      const cur = MainScene.ZONE_ORDER.indexOf(this.currentZone);
+      const tgt = MainScene.ZONE_ORDER.indexOf(targetZone);
+      if (tgt > cur) target = { x: WORLD_WIDTH - TILE_SIZE, y: centerY };
+      else if (tgt < cur) target = { x: TILE_SIZE, y: centerY };
+      else return null; // in the right zone, nothing concrete to point at
+    }
+
+    const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, target.x, target.y);
+    if (dist < 90) return null; // close enough — no arrow needed
+    const angleDeg = Phaser.Math.RadToDeg(Math.atan2(target.y - this.player.y, target.x - this.player.x));
+    return { label, angleDeg, dist: Math.round(dist) };
+  }
+
   // ─── Minimap ──────────────────────────────────────────────────────────────
 
   private emitMinimapUpdate(): void {
@@ -1066,6 +1153,8 @@ export class MainScene extends Phaser.Scene {
       boss: (this.boss && this.boss.active && !this.boss.isDying())
         ? { nx: this.boss.x * sx, ny: this.boss.y * sy } : null,
       chests: this.items.filter(i => i.active && i.itemType === 'chest' && !i.isOpened()).map(i => ({ nx: i.x * sx, ny: i.y * sy })),
+      exits: this.transitionZones.map(t => ({ nx: t.zone.x * sx, ny: t.zone.y * sy })),
+      npcs: this.npcs.filter(n => n.active).map(n => ({ nx: n.x * sx, ny: n.y * sy, crafter: !!n.station || n.isShop })),
       zone: this.currentZone,
       exploredChunks: [...this.exploredChunks],
     };
@@ -1533,6 +1622,26 @@ export class MainScene extends Phaser.Scene {
 
     this.ambientBreathTime += delta * 0.00055;
     this.cameras.main.setFollowOffset(0, Math.sin(this.ambientBreathTime) * 1.2);
+
+    // Screen-edge objective hint (updates twice a second).
+    this.objectiveTimer += delta;
+    if (this.objectiveTimer >= 500) {
+      this.objectiveTimer = 0;
+      this.game.events.emit(GAME_EVENTS.OBJECTIVE_UPDATE, this.computeObjective());
+    }
+
+    // Secret walls sparkle when the player is close — a findable secret.
+    this.sparkleTimer += delta;
+    if (this.sparkleTimer >= 900) {
+      this.sparkleTimer = 0;
+      for (const wallObj of this.secretWallGroup.getChildren()) {
+        const wall = wallObj as Phaser.Physics.Arcade.Image;
+        if (!wall.active) continue;
+        if (Phaser.Math.Distance.Between(wall.x, wall.y, this.player.x, this.player.y) < 96) {
+          this.juice.spawnParticleBurst(wall.x, wall.y - 6, 0xfde68a, 4, 24, 500);
+        }
+      }
+    }
 
     // Minimap costs allocations + a full React re-render — only while open.
     if (this.mapOpen) {

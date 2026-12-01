@@ -15,6 +15,7 @@ import {
   MaterialId,
   CraftStation,
   SideQuestState,
+  ObjectiveInfo,
 } from '../game/constants';
 import { SoundSystem } from '../game/SoundSystem';
 import { SettingsSystem, Settings } from '../game/SettingsSystem';
@@ -59,6 +60,9 @@ export function GameCanvas() {
   const [questCompleteNotice, setQuestCompleteNotice] = useState<string | null>(null);
   const [shop, setShop] = useState<{ npcName: string; items: ShopItem[]; gold: number } | null>(null);
   const [gold, setGold] = useState(0);
+  const [zoneBanner, setZoneBanner] = useState<string | null>(null);
+  const [objective, setObjective] = useState<ObjectiveInfo | null>(null);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [crafting, setCrafting] = useState<{ npcName: string; station: CraftStation; materials: Partial<Record<MaterialId, number>> } | null>(null);
   const [materials, setMaterials] = useState<Partial<Record<MaterialId, number>>>({});
   const [sideQuests, setSideQuests] = useState<SideQuestState[]>([]);
@@ -176,6 +180,14 @@ export function GameCanvas() {
 
   const handleGoldChange = useCallback((g: number) => setGold(g), []);
 
+  const handleZoneBanner = useCallback((name: string) => {
+    setZoneBanner(name);
+    if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = setTimeout(() => setZoneBanner(null), 2400);
+  }, []);
+
+  const handleObjectiveUpdate = useCallback((info: ObjectiveInfo | null) => setObjective(info), []);
+
   const handleShopBuy = useCallback((itemId: string) => {
     gameRef.current?.events.emit(GAME_EVENTS.SHOP_BUY, itemId);
   }, []);
@@ -263,6 +275,8 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.SIDE_QUESTS_UPDATE, handleSideQuestsUpdate);
     game.events.on(GAME_EVENTS.INTERACT_AVAILABLE, handleInteractAvailable);
     game.events.on(GAME_EVENTS.GOLD_CHANGE, handleGoldChange);
+    game.events.on(GAME_EVENTS.ZONE_BANNER, handleZoneBanner);
+    game.events.on(GAME_EVENTS.OBJECTIVE_UPDATE, handleObjectiveUpdate);
 
     return () => {
       game.events.off(GAME_EVENTS.HP_CHANGE, handleHpChange);
@@ -291,6 +305,8 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.SIDE_QUESTS_UPDATE, handleSideQuestsUpdate);
       game.events.off(GAME_EVENTS.INTERACT_AVAILABLE, handleInteractAvailable);
       game.events.off(GAME_EVENTS.GOLD_CHANGE, handleGoldChange);
+      game.events.off(GAME_EVENTS.ZONE_BANNER, handleZoneBanner);
+      game.events.off(GAME_EVENTS.OBJECTIVE_UPDATE, handleObjectiveUpdate);
       game.destroy(true);
       gameRef.current = null;
     };
@@ -394,6 +410,24 @@ export function GameCanvas() {
             px-5 py-2 rounded-xl shadow-2xl shadow-emerald-900/50">
             <div className="text-xs tracking-widest uppercase text-emerald-400 mb-0.5">Aufgabe erfüllt!</div>
             <div className="text-sm font-semibold">{questCompleteNotice}</div>
+          </div>
+        </div>
+      )}
+      {zoneBanner && (
+        <div className="absolute top-[16%] inset-x-0 z-40 pointer-events-none text-center animate-in fade-in zoom-in-95 duration-500">
+          <div className="font-serif text-3xl text-amber-100 tracking-[0.3em] uppercase drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+            {zoneBanner}
+          </div>
+          <div className="mx-auto mt-2 h-px w-44 bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" />
+        </div>
+      )}
+      {objective && gameStarted && loaded &&
+        !dialog && !shop && !crafting && !skillChoice && !paused && !gameOver && !victory && (
+        <div className="absolute inset-0 pointer-events-none z-20 flex items-center justify-center">
+          <div style={{ transform: `rotate(${objective.angleDeg}deg)` }}>
+            <div style={{ transform: 'translateX(min(34vw, 34vh))' }} className="flex items-center">
+              <span className="text-amber-300 text-2xl leading-none drop-shadow-[0_0_6px_rgba(0,0,0,0.9)] animate-pulse">➤</span>
+            </div>
           </div>
         </div>
       )}

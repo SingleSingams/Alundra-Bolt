@@ -165,6 +165,19 @@ function MinimapCanvas({ data }: { data: MinimapData | null }) {
       for (let cy = 0; cy < MAP_CHUNKS_Y; cy++)
         for (let cx = 0; cx < MAP_CHUNKS_X; cx++)
           if (!explored.has(`${cx},${cy}`)) ctx.fillRect(cx * cw, cy * ch, cw, ch);
+
+      // Drawn ABOVE the fog of war — the way out and the people must always
+      // be findable on the map.
+      for (const ex of data.exits ?? []) {
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(ex.nx * W - 3, ex.ny * H - 5, 6, 10);
+        ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1;
+        ctx.strokeRect(ex.nx * W - 3, ex.ny * H - 5, 6, 10);
+      }
+      for (const n of data.npcs ?? []) {
+        ctx.fillStyle = n.crafter ? '#22d3ee' : '#60a5fa';
+        ctx.beginPath(); ctx.arc(n.nx * W, n.ny * H, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     ctx.strokeStyle = '#44403c'; ctx.lineWidth = 1;
