@@ -1,6 +1,7 @@
 // Builds the hero's walk-cycle sheet (public/assets/knight-walk.webp) from
-// three AI-generated "walking in place" videos (white background, static
-// camera): side (3/4), front (towards the viewer), back (away).
+// four AI-generated "walking in place" videos (white background, static
+// camera): side (3/4 towards the viewer), front (towards the viewer), back
+// (away), profile (true side view).
 //
 // Per video:
 //   1. ffmpeg extracts every frame (scaled to 480px height)
@@ -17,12 +18,13 @@
 //      knight.webp) and one feet anchor for the whole cycle, so the natural
 //      bob/sway of the gait is preserved and nothing jitters
 //
-// Output rows: 0 side (faces RIGHT like knight.webp), 1 front, 2 back.
+// Output rows: 0 side (3/4, faces RIGHT like knight.webp), 1 front, 2 back,
+// 3 profile (faces RIGHT).
 // Columns 0..WALK_FRAMES-1 walk cycle, last column idle. Frames 256x256,
 // feet at y=224.
 //
-// Usage: node scripts/build-walk-sheet.mjs <dir with side.mp4 front.mp4 back.mp4> [workdir]
-//   env FLIP_SIDE=1 mirrors the side video (when it faces left)
+// Usage: node scripts/build-walk-sheet.mjs <dir with side/front/back/profile.mp4> [workdir]
+//   env FLIP_SIDE=1 / FLIP_PROFILE=1 mirror that video (when it faces left)
 import sharp from 'sharp';
 import { execFileSync } from 'child_process';
 import { mkdirSync, readdirSync, existsSync } from 'fs';
@@ -38,6 +40,7 @@ const ROWS = [
   { name: 'side', flip: process.env.FLIP_SIDE === '1' },
   { name: 'front', flip: false },
   { name: 'back', flip: false },
+  { name: 'profile', flip: process.env.FLIP_PROFILE === '1' },
 ];
 const BG_MIN = 226;
 

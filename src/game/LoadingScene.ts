@@ -105,11 +105,14 @@ export class LoadingScene extends Phaser.Scene {
     // player mirrors it for left). Idle per view = the cycle's legs-together frame.
     if (this.textures.exists('knight-walk')) {
       const cols = HERO_WALK_FRAMES + 1;
+      const sheet = this.textures.get('knight-walk');
       HERO_VIEWS.forEach((view, row) => {
+        // only rows the sheet actually has (Player falls back per view)
+        if (!sheet.has(String(row * cols + HERO_WALK_FRAMES))) return;
         this.anims.create({
           key: `knight-walk-${view}`,
           frames: Array.from({ length: HERO_WALK_FRAMES }, (_, i) => ({ key: 'knight-walk', frame: row * cols + i })),
-          frameRate: HERO_WALK_FPS,
+          frameRate: HERO_WALK_FPS[view],
           repeat: -1,
         });
         this.anims.create({

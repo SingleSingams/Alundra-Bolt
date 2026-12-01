@@ -230,11 +230,14 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   /** Which painted view fits the facing: back when heading up, front when
-   *  heading straight down, the 3/4 side cycle for everything else. */
+   *  heading straight down, the true profile for left/right and the 3/4
+   *  view (half towards the camera) for the downward diagonals. */
   private heroView(): HeroView {
     switch (this.lastDirection) {
       case 'n': case 'ne': case 'nw': return 'back';
       case 's': return 'front';
+      case 'e': case 'w':
+        return this.scene.anims.exists('knight-walk-profile') ? 'profile' : 'side';
       default: return 'side';
     }
   }
@@ -246,12 +249,13 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   private updateAnimation(): void {
-    // Flip horizontally based on horizontal facing. Only the side cycle and
-    // the slash pose are mirrored; front/back views are symmetric enough and
-    // mirroring them would swap the sword hand.
+    // Flip horizontally based on horizontal facing. Only the side/profile
+    // cycles and the slash pose are mirrored; front/back views are symmetric
+    // enough and mirroring them would swap the sword hand.
     const goingLeft = this.lastDirection === 'w' || this.lastDirection === 'nw' || this.lastDirection === 'sw';
     const goingRight = this.lastDirection === 'e' || this.lastDirection === 'ne' || this.lastDirection === 'se';
-    if (this.isAttacking || this.heroView() === 'side' || !this.scene.anims.exists('knight-walk-side')) {
+    const view = this.heroView();
+    if (this.isAttacking || view === 'side' || view === 'profile' || !this.scene.anims.exists('knight-walk-side')) {
       if (goingLeft) this.sprite.setFlipX(true);
       else if (goingRight) this.sprite.setFlipX(false);
     } else {
