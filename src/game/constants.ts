@@ -60,6 +60,36 @@ export const LIFE_ORB_CHANCE = 0.16;
 export const LIFE_ORB_HEAL = 2;
 export const LIFE_ORB_LIFETIME_MS = 25000;
 
+// ─── Packs & elites ─────────────────────────────────────────────────────────
+/** Companions per pack leader [min,max] and the chance a leader is an elite. */
+export const PACK_BY_ZONE: Record<ZoneId, { minions: [number, number]; eliteChance: number }> = {
+  lakeside:         { minions: [0, 1], eliteChance: 0.12 },
+  grasslands:       { minions: [0, 0], eliteChance: 0 },
+  forest:           { minions: [1, 2], eliteChance: 0.18 },
+  dungeon:          { minions: [1, 1], eliteChance: 0.22 },
+  dungeon_interior: { minions: [1, 2], eliteChance: 0.25 },
+  boss_room:        { minions: [0, 0], eliteChance: 0 },
+};
+/** Enemy types that come in packs; companions of shooters/shield-bearers are plain fighters. */
+export const PACK_TYPES = ['basic', 'ranger', 'speedrunner', 'shielder', 'wolf', 'crab'] as const;
+export type EliteAffix = 'swift' | 'armored' | 'burning';
+export const ELITE_AFFIXES: Record<EliteAffix, { m: string; f: string; color: number }> = {
+  swift:   { m: 'Flinker',     f: 'Flinke',     color: 0x38bdf8 },
+  armored: { m: 'Gepanzerter', f: 'Gepanzerte', color: 0xa8a29e },
+  burning: { m: 'Brennender',  f: 'Brennende',  color: 0xf97316 },
+};
+const ENEMY_NAMES: Record<string, { name: string; fem?: boolean }> = {
+  basic: { name: 'Goblin' }, ranger: { name: 'Schütze' }, speedrunner: { name: 'Ratte', fem: true },
+  shielder: { name: 'Ork' }, wolf: { name: 'Schattenwolf' }, crab: { name: 'Schlickkrebs' },
+};
+/** "Flinker Goblin", "Brennende Ratte", … */
+export function eliteName(type: string, affix: EliteAffix): string {
+  const n = ENEMY_NAMES[type] ?? { name: 'Schatten' };
+  return `${n.fem ? ELITE_AFFIXES[affix].f : ELITE_AFFIXES[affix].m} ${n.name}`;
+}
+/** Reward multipliers by rank (XP and gold). */
+export const RANK_REWARD = { minion: 0.5, normal: 1, elite: 3 } as const;
+
 export type CombatSkillId = 'whirlwind' | 'charge' | 'slam';
 export interface CombatSkill {
   id: CombatSkillId;

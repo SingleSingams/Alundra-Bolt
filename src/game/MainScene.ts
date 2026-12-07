@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { Player } from './Player';
-import { Enemy } from './Enemy';
+import { Enemy, PatrolAxis, EnemyType } from './Enemy';
 import { Item, WorldItemType } from './Item';
 import { NPC, NPCDefinition } from './NPC';
 import {
@@ -66,6 +66,11 @@ import {
   ESSENCE_DROP_CHANCE,
   SideQuestState,
   QuestMarker,
+  EliteAffix,
+  PACK_BY_ZONE,
+  PACK_TYPES,
+  ELITE_AFFIXES,
+  RANK_REWARD,
   AIM_ASSIST_RANGE,
   AIM_ASSIST_CONE_DEG,
   MELEE_SNAP_RANGE,
@@ -280,7 +285,7 @@ export class MainScene extends Phaser.Scene {
       baseDamage: () => this.currentAttackDamage,
       bonusCrit: () => 0,
       furyMult: () => 1,
-      killCallback: (enemy) => { const eid = enemy.name, etype = enemy.enemyType; return (ex, ey) => this.onEnemyDeath(ex, ey, eid, etype); },
+      killCallback: (enemy) => { const eid = enemy.name, etype = enemy.enemyType, rank = enemy.rank; return (ex, ey) => this.onEnemyDeath(ex, ey, eid, etype, rank); },
       bossKillCallback: () => (bx, by) => this.onBossDeath(bx, by),
       onHit: () => {
         this.incrementCombo();
@@ -726,16 +731,50 @@ export class MainScene extends Phaser.Scene {
       const py = spawn.ty * TILE_SIZE + TILE_SIZE / 2;
       const hpMult = Math.pow(NG_PLUS_HP_MULT, this.ngPlus);
       const dmgMult = Math.pow(NG_PLUS_DAMAGE_MULT, this.ngPlus);
-      const enemy = new Enemy(this, px, py, spawn.axis, this.currentZone, spawn.type ?? 'basic', hpMult, dmgMult);
-      enemy.setName(id);
-      this.enemies.push(enemy);
-      this.zoneColliders.push(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        this.physics.add.collider(enemy as any, this.obstacles),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        this.physics.add.collider(enemy as any, this.treeObstacles),
-      );
+      const type = spawn.type ?? 'basic';
+      const leader = this.addEnemy(px, py, spawn.axis, type, hpMult, dmgMult, id);
+      // Packs (Diablo): pack types bring weaker companions; some leaders are elites.
+      const pack = PACK_BY_ZONE[this.currentZone];
+      if (persistent || !(PACK_TYPES as readonly string[]).includes(type) || !pack) continue;
+      let minions = Phaser.Math.Between(pack.minions[0], pack.minions[1]);
+      if (Math.random() < pack.eliteChance * (this.ngPlus > 0 ? 1.4 : 1)) {
+        const affixes = Object.keys(ELITE_AFFIXES) as EliteAffix[];
+        leader.makeElite(affixes[Phaser.Math.Between(0, affixes.length - 1)]);
+        minions += 1;
+      }
+      // shooters and shield-bearers lead plain fighters (a volley of arrows from 3 rangers is no fun)
+      const minionType = type === 'ranger' || type === 'shielder' ? 'basic' : type;
+      for (let m = 0; m < minions; m++) {
+        const spot = this.freeSpotNear(px, py, 34, 58);
+        if (!spot) break;
+        this.addEnemy(spot.x, spot.y, spawn.axis, minionType, hpMult, dmgMult, '').makeMinion();
+      }
     }
+  }
+
+  private addEnemy(x: number, y: number, axis: PatrolAxis, type: EnemyType, hpMult: number, dmgMult: number, id: string): Enemy {
+    const enemy = new Enemy(this, x, y, axis, this.currentZone, type, hpMult, dmgMult);
+    enemy.setName(id);
+    this.enemies.push(enemy);
+    this.zoneColliders.push(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      this.physics.add.collider(enemy as any, this.obstacles),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      this.physics.add.collider(enemy as any, this.treeObstacles),
+    );
+    return enemy;
+  }
+
+  /** A spot around (x,y) at `min..max` px that no static body covers. */
+  private freeSpotNear(x: number, y: number, min: number, max: number): { x: number; y: number } | null {
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Phaser.Math.FloatBetween(min, max);
+      const tx = x + Math.cos(a) * r, ty = y + Math.sin(a) * r * 0.8;
+      if (tx < 48 || ty < 48 || tx > WORLD_WIDTH - 48 || ty > WORLD_HEIGHT - 48) continue;
+      if (this.physics.overlapRect(tx - 10, ty - 8, 20, 16, false, true).length === 0) return { x: tx, y: ty };
+    }
+    return null;
   }
 
   // ─── Resource nodes ───────────────────────────────────────────────────────
@@ -1122,7 +1161,8 @@ export class MainScene extends Phaser.Scene {
         if (hitResult === 'normal') proj.hit();
         const eid2 = enemy.name;
         const etype2 = enemy.enemyType;
-        enemy.takeDamage(this.currentProjectileDamage, (ex, ey) => this.onEnemyDeath(ex, ey, eid2, etype2), proj.x, proj.y);
+        const rank2 = enemy.rank;
+        enemy.takeDamage(this.currentProjectileDamage, (ex, ey) => this.onEnemyDeath(ex, ey, eid2, etype2, rank2), proj.x, proj.y);
         SoundSystem.playProjectileHit();
         this.juice.spawnParticleBurst(enemy.x, enemy.y, 0xfbbf24, 5, 40, 280);
         this.juice.showDamageNumber(enemy.x, enemy.y - 10, this.currentProjectileDamage, false);
@@ -1179,8 +1219,9 @@ export class MainScene extends Phaser.Scene {
 
   // ─── Combat events ────────────────────────────────────────────────────────
 
-  private onEnemyDeath(x: number, y: number, enemyId: string, enemyType?: string): void {
-    this.combat.onKill(x, y);
+  private onEnemyDeath(x: number, y: number, enemyId: string, enemyType?: string, rank: Enemy['rank'] = 'normal'): void {
+    const elite = rank === 'elite';
+    this.combat.onKill(x, y, elite);
     if (enemyId) this.killedEnemyIds.add(enemyId);
     // Mutate the array IN PLACE: the physics overlaps registered in
     // setupPersistentColliders hold a reference to this exact array.
@@ -1205,13 +1246,18 @@ export class MainScene extends Phaser.Scene {
       this.juice.showFloatingText(x, y - 40, 'Der Hüter ist erlöst', '#bbf7d0');
     }
     this.progressSideQuests('kill_any');
-    this.gainXpWithCombo(XP_BY_ENEMY_TYPE[enemyType ?? ''] ?? XP_PER_ENEMY);
-    this.addGold(this.rollGoldDrop(GOLD_BY_ENEMY_TYPE[enemyType ?? ''] ?? 2));
+    const mult = RANK_REWARD[rank];
+    this.gainXpWithCombo(Math.max(1, Math.round((XP_BY_ENEMY_TYPE[enemyType ?? ''] ?? XP_PER_ENEMY) * mult)));
+    this.addGold(Math.max(rank === 'minion' ? 0 : 1, Math.round(this.rollGoldDrop(GOLD_BY_ENEMY_TYPE[enemyType ?? ''] ?? 2) * mult)));
     SoundSystem.playEnemyDeath();
     HapticSystem.death();
     this.juice.spawnParticleBurst(x, y, 0xef4444, 12, 70, 500);
     this.juice.spawnParticleBurst(x, y, 0xfbbf24, 6, 45, 400);
-    this.juice.flashScreen();
+    // with packs dying in bursts, the full-screen flash is kept for elites
+    if (elite || enemyType === 'dragon' || enemyType === 'dragon-red') {
+      this.juice.flashScreen();
+      this.juice.showFloatingText(x, y - 30, 'Elite besiegt!', '#fde68a');
+    }
     if (this.questKills < 5) {
       this.questKills++;
       this.emitQuestState();
@@ -2155,8 +2201,16 @@ export class MainScene extends Phaser.Scene {
     this.player.setDepth(this.player.y + 1);
     this.combat.update(time, delta);
 
+    const view = this.cameras.main.worldView;
     for (const enemy of this.enemies) {
       if (!enemy.active) continue;
+      // Far from Kael: no AI, no rendering (packs triple the enemy count —
+      // phones must not pay for fights nobody sees).
+      if (Math.abs(enemy.x - this.player.x) > 900 || Math.abs(enemy.y - this.player.y) > 700) {
+        if (enemy.visible) { enemy.setVisible(false); (enemy.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0); }
+        continue;
+      }
+      enemy.setVisible(enemy.x > view.x - 80 && enemy.x < view.right + 80 && enemy.y > view.y - 100 && enemy.y < view.bottom + 80);
       enemy.update(this.player, delta);
       if (enemy.wantsShoot(this.player)) {
         const angle = enemy.getShootAngle(this.player.x, this.player.y);

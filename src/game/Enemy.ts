@@ -1,10 +1,11 @@
 import * as Phaser from 'phaser';
 import { Player } from './Player';
-import {
+import { ELITE_AFFIXES, eliteName,
   TILE_SIZE, ENEMY_MAX_HP, ENEMY_HIT_INVULN_MS, ENEMY_FLASH_MS,
   ENEMY_SCALE_BY_ZONE, ZoneId,
   ENEMY_KNOCKBACK_SPEED, ENEMY_KNOCKBACK_MS, ENEMY_STUN_MS,
 } from './constants';
+import type { EliteAffix } from './constants';
 
 const CHASE_RANGE = 150;
 const LEASH_RANGE = 250;
@@ -46,6 +47,11 @@ export class Enemy extends Phaser.GameObjects.Container {
   private hitInvulnTimer = 0;
   /** last melee swing / skill pulse that hit this enemy (one hit each) */
   public lastHitId = -1;
+  /** pack companion / normal / elite (rewards scale with it) */
+  public rank: 'minion' | 'normal' | 'elite' = 'normal';
+  public eliteAffix: EliteAffix | null = null;
+  private firePatches: Array<{ img: Phaser.GameObjects.Image; until: number }> = [];
+  private fireTimer = 800;
   private spriteKey: string | null = null;
   private baseScale = ENEMY_SPRITE_SCALE;
   private motionTime = Math.random() * 10;
@@ -151,14 +157,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       body.setOffset(-23, -2);
       this.shadow.setScale(2.4, 0.9);
       // the painted figure is wide and low: its head is ~60% of the frame above the feet
-      const top = 12 - this.sprite.displayHeight * 0.6 - 2;
-      this.hpBar = scene.add.graphics();
-      const label = scene.add.text(0, top - 12, 'Verderbter Hüter', {
-        fontFamily: 'Georgia, serif', fontSize: '11px', color: '#e9d5ff', stroke: '#1c1917', strokeThickness: 3,
-      }).setOrigin(0.5, 1).setResolution(2);
-      this.add([this.hpBar, label]);
-      this.hpBar.setData('top', top);
-      this.drawHpBar();
+      this.addNameplate('Verderbter Hüter', '#e9d5ff', 0xa855f7, 0.6);
     } else {
       body.setSize(18, 14);
       body.setOffset(-9, 2);
@@ -286,6 +285,7 @@ export class Enemy extends Phaser.GameObjects.Container {
   }
 
   update(player: Player, delta: number = 16): void {
+    if (this.eliteAffix === 'burning') this.updateFire(player, delta);
     if (this.dying) return;
     if (this.hitInvulnTimer > 0) {
       this.hitInvulnTimer = Math.max(0, this.hitInvulnTimer - delta);
@@ -494,13 +494,13 @@ export class Enemy extends Phaser.GameObjects.Container {
     }
     this.hp = Math.max(0, this.hp - amount);
     this.hitInvulnTimer = ENEMY_HIT_INVULN_MS;
-    if (this.enemyType === 'guardian') {
-      // a rooted tree spirit: barely pushed back, never stunned
+    if (this.enemyType === 'guardian' || this.eliteAffix === 'armored') {
+      // a rooted tree spirit / an armored elite: barely pushed back, never stunned long
       this.knockVX *= 0.25;
       this.knockVY *= 0.25;
-      this.stunTimer = 0;
-      this.drawHpBar();
+      this.stunTimer = Math.min(this.stunTimer, this.enemyType === 'guardian' ? 0 : 120);
     }
+    if (this.hpBar) this.drawHpBar();
 
     // White hit flash — Phaser 4 uses setTint + setTintMode(FILL) instead of setTintFill
     this.sprite.setTint(0xffffff);
@@ -525,10 +525,86 @@ export class Enemy extends Phaser.GameObjects.Container {
     const g = this.hpBar;
     if (!g) return;
     const top = g.getData('top') as number;
-    const w = 56;
+    const w = (g.getData('w') as number) ?? 56;
+    const color = (g.getData('color') as number) ?? 0xa855f7;
     g.clear();
     g.fillStyle(0x1c1917, 0.85).fillRoundedRect(-w / 2 - 2, top - 2, w + 4, 8, 3);
-    g.fillStyle(0xa855f7, 1).fillRoundedRect(-w / 2, top, Math.max(0, w * (this.hp / this.maxHp)), 4, 2);
+    g.fillStyle(color, 1).fillRoundedRect(-w / 2, top, Math.max(0, w * (this.hp / this.maxHp)), 4, 2);
+  }
+
+  /** Name + HP bar over the head (guardian, elites). `headFrac`: how much of
+   *  the 256px frame the figure fills above its feet. */
+  private addNameplate(name: string, textColor: string, barColor: number, headFrac: number, barW = 56): void {
+    const top = 12 - this.sprite.displayHeight * headFrac - 2;
+    this.hpBar = this.scene.add.graphics();
+    this.hpBar.setData('top', top).setData('w', barW).setData('color', barColor);
+    const label = this.scene.add.text(0, top - 12, name, {
+      fontFamily: 'Georgia, serif', fontSize: '11px', color: textColor, stroke: '#1c1917', strokeThickness: 3,
+    }).setOrigin(0.5, 1).setResolution(2);
+    this.add([this.hpBar, label]);
+    this.drawHpBar();
+  }
+
+  // ─── packs & elites ───────────────────────────────────────────────────────
+
+  /** Pack companion: half the health, a bit smaller (dies in 1–2 hits). */
+  makeMinion(): void {
+    this.rank = 'minion';
+    this.maxHp = Math.max(1, Math.ceil(this.maxHp * 0.5));
+    this.hp = this.maxHp;
+    this.baseScale *= 0.82;
+    this.sprite.setScale(this.baseScale);
+    this.shadow.setScale(this.shadow.scaleX * 0.85, this.shadow.scaleY * 0.85);
+  }
+
+  /** Elite: tougher, bigger, golden nameplate, an aura and one affix. */
+  makeElite(affix: EliteAffix): void {
+    this.rank = 'elite';
+    this.eliteAffix = affix;
+    this.maxHp = Math.ceil(this.maxHp * (affix === 'armored' ? 3 : 2));
+    this.hp = this.maxHp;
+    if (affix === 'swift') this.chaseSpeed *= 1.45;
+    this.baseScale *= 1.22;
+    this.sprite.setScale(this.baseScale);
+    this.shadow.setScale(this.shadow.scaleX * 1.2, this.shadow.scaleY * 1.2);
+    const tint = ELITE_AFFIXES[affix].color;
+    if (this.scene.textures.exists('particle-soft')) {
+      const aura = this.scene.add.image(0, 8, 'particle-soft').setTint(tint).setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(2.6, 1.2).setAlpha(0.55);
+      this.addAt(aura, 0);
+      this.scene.tweens.add({ targets: aura, alpha: 0.25, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      aura.once(Phaser.GameObjects.Events.DESTROY, () => this.scene?.tweens.killTweensOf(aura));
+    }
+    this.addNameplate(eliteName(this.enemyType, affix), '#fde68a', tint, 0.62, 46);
+  }
+
+  /** Burning elites leave fire behind that hurts Kael. */
+  private updateFire(player: Player, delta: number): void {
+    const now = this.scene.time.now;
+    for (let i = this.firePatches.length - 1; i >= 0; i--) {
+      const f = this.firePatches[i];
+      if (now > f.until) {
+        this.scene.tweens.killTweensOf(f.img);
+        f.img.destroy();
+        this.firePatches.splice(i, 1);
+      } else if (Phaser.Math.Distance.Between(player.x, player.y, f.img.x, f.img.y) < 20) {
+        player.takeDamage(1, f.img.x, f.img.y);
+      }
+    }
+    if (this.dying || this.aiState !== 'CHASE') return;
+    this.fireTimer -= delta;
+    if (this.fireTimer > 0 || !this.scene.textures.exists('particle-soft')) return;
+    this.fireTimer = 1500;
+    const img = this.scene.add.image(this.x, this.y + 8, 'particle-soft').setTint(0xf97316)
+      .setBlendMode(Phaser.BlendModes.ADD).setScale(1.5, 0.8).setDepth(this.y - 2);
+    this.scene.tweens.add({ targets: img, alpha: 0.55, scaleX: 1.8, duration: 260, yoyo: true, repeat: -1 });
+    this.firePatches.push({ img, until: now + 3200 });
+  }
+
+  destroy(fromScene?: boolean): void {
+    for (const f of this.firePatches) { this.scene?.tweens.killTweensOf(f.img); f.img.destroy(); }
+    this.firePatches = [];
+    super.destroy(fromScene);
   }
 
   private die(onDeath: (x: number, y: number) => void): void {

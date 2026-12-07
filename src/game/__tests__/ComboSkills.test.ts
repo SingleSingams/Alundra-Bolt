@@ -54,3 +54,31 @@ describe('fury & skills', () => {
     expect(LIFE_ORB_HEAL).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('packs & elites', async () => {
+  const { PACK_BY_ZONE, PACK_TYPES, ELITE_AFFIXES, eliteName, RANK_REWARD } = await import('../constants');
+  const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+
+  it('the village and the boss room stay without packs', () => {
+    expect(PACK_BY_ZONE.grasslands.minions).toEqual([0, 0]);
+    expect(PACK_BY_ZONE.boss_room.minions).toEqual([0, 0]);
+    expect(PACK_BY_ZONE.grasslands.eliteChance).toBe(0);
+  });
+
+  it('no zone gets crowded beyond ~50 enemies on average (phones)', () => {
+    for (const [zone, cfg] of Object.entries(ZONE_CONFIGS)) {
+      const pack = PACK_BY_ZONE[zone as keyof typeof PACK_BY_ZONE];
+      const leaders = cfg.enemySpawns.filter(s => (PACK_TYPES as readonly string[]).includes(s.type ?? 'basic')).length;
+      const avg = cfg.enemySpawns.length + leaders * ((pack.minions[0] + pack.minions[1]) / 2 + pack.eliteChance);
+      expect(avg, zone).toBeLessThan(50);
+    }
+  });
+
+  it('elite names are proper German and rewards scale by rank', () => {
+    expect(eliteName('basic', 'swift')).toBe('Flinker Goblin');
+    expect(eliteName('speedrunner', 'burning')).toBe('Brennende Ratte');
+    expect(Object.keys(ELITE_AFFIXES)).toHaveLength(3);
+    expect(RANK_REWARD.elite).toBeGreaterThan(RANK_REWARD.normal);
+    expect(RANK_REWARD.minion).toBeLessThan(RANK_REWARD.normal);
+  });
+});
