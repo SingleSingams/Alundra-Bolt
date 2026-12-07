@@ -48,10 +48,9 @@ import {
   TRANSITION_FADE_MS,
   TRANSITION_EDGE_TILES,
   DialogPayload,
-  XP_PER_ENEMY,
   XP_PER_BOSS,
   COMBO_XP_MULT,
-  XP_BY_ENEMY_TYPE,
+  killXp,
   MAX_LEVEL,
   XP_THRESHOLDS,
   MinimapData,
@@ -1396,7 +1395,7 @@ export class MainScene extends Phaser.Scene {
     }
     this.progressSideQuests('kill_any');
     const mult = RANK_REWARD[rank];
-    this.gainXpWithCombo(Math.max(1, Math.round((XP_BY_ENEMY_TYPE[enemyType ?? ''] ?? XP_PER_ENEMY) * mult)));
+    this.gainXpWithCombo(killXp(enemyType, rank, this.currentZone));
     this.addGold(Math.max(rank === 'minion' ? 0 : 1, Math.round(this.rollGoldDrop(GOLD_BY_ENEMY_TYPE[enemyType ?? ''] ?? 2) * mult)));
     SoundSystem.playEnemyDeath();
     HapticSystem.death();
@@ -1929,7 +1928,7 @@ export class MainScene extends Phaser.Scene {
     switch (skill) {
       case 'hp_up': this.player.heal(2); break; // fill the two new half-hearts
       case 'shield': this.player.addShield(); break;
-      case 'xp_boost': this.gainXp(20); break;
+      case 'xp_boost': this.gainXp(60); break;
     }
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0xfde68a, 18, 90, 550);
     this.saveCurrentState();

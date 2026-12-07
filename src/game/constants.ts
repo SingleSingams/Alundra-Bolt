@@ -124,33 +124,48 @@ export const PLAYER_PUSHBACK_MS = 150;
 export const AIM_ASSIST_RANGE = 400;       // px
 export const AIM_ASSIST_CONE_DEG = 30;     // ± degrees around the facing
 
-export const XP_PER_ENEMY = 5;
-export const XP_PER_BOSS = 50;
+// ─── Progression (XP) ───────────────────────────────────────────────────────
+// Balanced for packs (~3× the enemies of the early game), 23 side quests and
+// ~60 minutes of play: level 2 after a few minutes of fighting, a level-up
+// every ~5–8 minutes after that, level 10 only for players who clear (nearly)
+// everything. Progression.test.ts re-computes the pace of a whole run.
+export const XP_PER_ENEMY = 3;
+export const XP_PER_BOSS = 120;
 
-// Combo XP multiplier tiers (checked highest-first)
+// Combo XP bonus tiers (checked highest-first). The combo counts HITS — skills
+// tick several times per second — so this stays a small bonus (it used to be
+// ×3 at 10 hits, which made one Wirbelwind worth a level).
 export const COMBO_XP_MULT: Array<{ min: number; mult: number }> = [
-  { min: 10, mult: 3.0 },
-  { min: 6,  mult: 2.0 },
-  { min: 3,  mult: 1.5 },
+  { min: 30, mult: 1.25 },
+  { min: 15, mult: 1.1 },
 ];
 
-// XP granted per enemy type on kill
+// Base XP per enemy type on kill (× rank × zone, see killXp)
 export const XP_BY_ENEMY_TYPE: Record<string, number> = {
-  basic:        5,
-  ranger:       7,
-  shielder:     8,
-  speedrunner:  6,
-  dragon:       15,
-  'dragon-red': 20,
-  wolf:         6,
-  guardian:     40,
-  crab:         5,
+  basic:        3,
+  ranger:       4,
+  shielder:     4,
+  speedrunner:  3,
+  dragon:       12,
+  'dragon-red': 16,
+  wolf:         3,
+  guardian:     30,
+  crab:         3,
 };
-// More quests and two more zones' worth of content (the "1 hour" plan):
-// the curve continues past level 6 instead of capping early.
+/** Pack companions are many and weak, elites rare and dangerous. */
+export const XP_BY_RANK = { minion: 0.4, normal: 1, elite: 3 } as const;
+/** Deeper zones pay more per kill (their enemies are tougher). */
+export const ZONE_XP_MULT: Record<ZoneId, number> = {
+  lakeside: 1, grasslands: 1, forest: 1, dungeon: 1.6, dungeon_interior: 2.2, boss_room: 2.6,
+};
+/** XP for one kill (at least 1). */
+export function killXp(type: string | undefined, rank: keyof typeof XP_BY_RANK, zone: ZoneId): number {
+  const base = XP_BY_ENEMY_TYPE[type ?? ''] ?? XP_PER_ENEMY;
+  return Math.max(1, Math.round(base * XP_BY_RANK[rank] * ZONE_XP_MULT[zone]));
+}
 export const MAX_LEVEL = 10;
-// Cumulative XP thresholds to reach levels 2–10
-export const XP_THRESHOLDS = [10, 30, 60, 100, 150, 210, 280, 360, 450] as const;
+// Cumulative XP thresholds to reach levels 2–10 (steps 40, 70, 100, 130, 150 … 230)
+export const XP_THRESHOLDS = [40, 110, 210, 340, 490, 660, 850, 1060, 1290] as const;
 
 export const ENEMY_MAX_HP = 4;
 /** Short: melee swings are de-duplicated per swing (swing id), this only
@@ -472,7 +487,7 @@ export const SKILL_DESCRIPTIONS: Record<LevelUpSkill, string> = {
   hp_up:       '+2 maximale HP',
   attack_up:   '+2 Nahkampfschaden',
   shield:      '+1 Schild-Ladung',
-  xp_boost:    '+20 XP sofort',
+  xp_boost:    '+60 XP sofort',
   speed_up:    '+15% Bewegungsgeschwindigkeit',
   double_shot: 'Bogen feuert 2 Projektile im Fächer',
   vampire:     'Trefferheilung +1 HP (max. alle 3s)',

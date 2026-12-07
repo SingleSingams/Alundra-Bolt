@@ -16,7 +16,7 @@ import { Backpack, Shield, X as CloseIcon } from 'lucide-react';
 import { minimapStore } from './minimapStore';
 import { useCombatState } from './combatStore';
 import { SkillIcon } from './SkillIcons';
-import { COMBAT_SKILLS, FURY_MAX } from '../game/constants';
+import { COMBAT_SKILLS, FURY_MAX, COMBO_XP_MULT } from '../game/constants';
 
 // ─── Heart ───────────────────────────────────────────────────────────────────
 
@@ -559,11 +559,15 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
               {combo}×
             </div>
             <div className="text-[9px] tracking-widest uppercase font-bold text-stone-400 mt-0.5">Combo</div>
-            {combo >= 3 && (
-              <div className={cn('text-[9px] font-bold tracking-wide mt-0.5', combo >= 10 ? 'text-red-400' : combo >= 6 ? 'text-orange-400' : 'text-amber-400')}>
-                {combo >= 10 ? '×3 XP' : combo >= 6 ? '×2 XP' : '×1.5 XP'}
-              </div>
-            )}
+            {(() => {
+              // the small XP bonus of long streaks (COMBO_XP_MULT)
+              const tier = COMBO_XP_MULT.find(t => combo >= t.min);
+              return tier ? (
+                <div className={cn('text-[9px] font-bold tracking-wide mt-0.5', combo >= 10 ? 'text-red-400' : 'text-orange-400')}>
+                  +{Math.round((tier.mult - 1) * 100)} % XP
+                </div>
+              ) : null;
+            })()}
           </div>
         </div>
       )}

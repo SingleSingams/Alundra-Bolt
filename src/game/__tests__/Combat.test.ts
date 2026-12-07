@@ -40,28 +40,17 @@ describe('COMBO_XP_MULT', () => {
     expect(getMultiplier(2)).toBe(1);
   });
 
-  it('combo 3 → ×1.5', () => {
-    expect(getMultiplier(3)).toBe(1.5);
+  it('combo 14 → ×1.0 (a few hits are no streak)', () => {
+    expect(getMultiplier(14)).toBe(1);
   });
 
-  it('combo 5 → ×1.5', () => {
-    expect(getMultiplier(5)).toBe(1.5);
+  it('combo 15 → ×1.1', () => {
+    expect(getMultiplier(15)).toBe(1.1);
   });
 
-  it('combo 6 → ×2.0', () => {
-    expect(getMultiplier(6)).toBe(2.0);
-  });
-
-  it('combo 9 → ×2.0', () => {
-    expect(getMultiplier(9)).toBe(2.0);
-  });
-
-  it('combo 10 → ×3.0', () => {
-    expect(getMultiplier(10)).toBe(3.0);
-  });
-
-  it('combo 15 → ×3.0', () => {
-    expect(getMultiplier(15)).toBe(3.0);
+  it('combo 30+ → ×1.25 (the bonus stays small: skills tick many hits)', () => {
+    expect(getMultiplier(30)).toBe(1.25);
+    expect(getMultiplier(200)).toBe(1.25);
   });
 
   it('tiers are sorted highest-first so find() returns highest match', () => {
