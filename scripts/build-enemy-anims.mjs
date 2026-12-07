@@ -1,7 +1,8 @@
 // Cuts enemy animations out of AI "2x2 grid" videos (four creatures on white,
 // one per quadrant, see scripts/build-anim-grid.mjs) and writes each enemy's
 // sheet: public/assets/<key>.webp = one row of 256x256 frames
-//   [0] idle (the original painted sprite, unchanged)
+//   [0] idle (the original painted sprite — or, if the motion needed a slightly
+//       smaller scale to fit 256px, the video's first frame at that scale)
 //   [1..WALK]  walk cycle (loop-detected, drift-free)
 //   [..]       attack (wind-up → strike → recover), if an attack video is given
 // Feet stay on y=224 and the figure keeps the size of the original sprite, so
@@ -68,11 +69,25 @@ async function thumb(f, union) {
 }
 const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
 
-/** Places frames on 256px canvases: one scale, one feet anchor for the set. */
-async function normalise(frames, picks, key, anchor) {
-  const target = await spriteBox(key);
+/**
+ * Places frames on 256px canvases: one scale, one feet anchor for the set.
+ * The scale matches the painted sprite's height unless the motion (claws,
+ * tail, a raised head) would leave the frame — then the whole set, the idle
+ * pose included, shrinks a little so nothing gets clipped.
+ */
+function fitScale(frames, picks, key, anchor, target) {
   const f0 = frames[0];
-  const scale = target.h / (f0.box.y1 - f0.box.y0 + 1);
+  let scale = target.h / (f0.box.y1 - f0.box.y0 + 1);
+  for (const { i, shiftX = 0, shiftY = 0 } of picks) {
+    const { x0, y0, x1 } = frames[i].box;
+    const ext = Math.max(anchor.x - (x0 + shiftX), x1 + shiftX - anchor.x);
+    scale = Math.min(scale, (FRAME / 2 - 4) / ext, (FEET_Y - 4) / (anchor.y - (y0 + shiftY)));
+  }
+  return scale;
+}
+
+async function normalise(frames, picks, key, anchor, scale) {
+  const target = await spriteBox(key);
   const targetFootX = (target.x0 + target.x1) / 2;
   const outs = [];
   for (const { i, shiftX = 0, shiftY = 0 } of picks) {
@@ -128,7 +143,8 @@ async function processVideo(mode, video, keys) {
         const i = s + Math.round((k * P) / WALK_FRAMES), t = (i - s) / P;
         picks.push({ i, shiftX: -dx * t, shiftY: -dy * t });
       }
-      anchor = { x: picks.reduce((a, p) => a + fx[p.i] + p.shiftX, 0) / picks.length, y: Math.max(...picks.map(p => frames[p.i].box.y1 + p.shiftY)) };
+      const cx = (p) => (frames[p.i].box.x0 + frames[p.i].box.x1) / 2 + p.shiftX;
+      anchor = { x: picks.reduce((a, p) => a + cx(p), 0) / picks.length, y: Math.max(...picks.map(p => frames[p.i].box.y1 + p.shiftY)) };
       console.log(key, 'walk', `frames=${frames.length} loop s=${s} P=${P} score=${best.score.toFixed(3)} motion=${best.half.toFixed(1)}`);
     } else {
       // attack: the frame that differs most from the rest pose is the strike;
@@ -144,17 +160,30 @@ async function processVideo(mode, video, keys) {
       anchor = { x: fx[0], y: frames[0].box.y1 };
       console.log(key, 'attack', `frames=${frames.length} start=${start} peak=${peak} end=${end} strength=${d[peak].toFixed(1)}`);
     }
-    const outs = await normalise(frames, picks, key, anchor);
+    const target = await spriteBox(key);
+    const scale = fitScale(frames, picks, key, anchor, target);
+    const outs = await normalise(frames, picks, key, anchor, scale);
     const dir = path.join(WORK, 'out', key, mode);
     mkdirSync(dir, { recursive: true });
     outs.forEach((b, k) => writeFileSync(path.join(dir, `${String(k).padStart(2, '0')}.png`), b));
-    writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ frames: outs.length }));
+    writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ frames: outs.length, scale }));
+    // shrunk to fit: the idle pose comes from the video's first frame (= the
+    // painted sprite) at the same scale, so standing and walking match
+    const full = target.h / (frames[0].box.y1 - frames[0].box.y0 + 1);
+    if (mode === 'walk' && scale < full * 0.995) {
+      const f0 = frames[0].box;
+      const [idle] = await normalise(frames, [{ i: 0 }], key, { x: (f0.x0 + f0.x1) / 2, y: f0.y1 }, scale);
+      writeFileSync(path.join(WORK, 'out', key, 'idle.png'), idle);
+      console.log(key, `scaled to ${(scale / full * 100).toFixed(1)}% to fit the frame; idle rebuilt`);
+    }
   }
 }
 
 async function buildSheet(keys) {
   for (const key of keys) {
-    const parts = [await sharp(`art-src/sprites/${key}.webp`).extract({ left: 0, top: 0, width: FRAME, height: FRAME }).png().toBuffer()];
+    const idle = path.join(WORK, 'out', key, 'idle.png');
+    const parts = [existsSync(idle) ? readFileSync(idle)
+      : await sharp(`art-src/sprites/${key}.webp`).extract({ left: 0, top: 0, width: FRAME, height: FRAME }).png().toBuffer()];
     const counts = { walk: 0, attack: 0 };
     for (const mode of ['walk', 'attack']) {
       const dir = path.join(WORK, 'out', key, mode);
