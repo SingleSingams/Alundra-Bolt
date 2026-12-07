@@ -1,6 +1,7 @@
 import { PatrolAxis, EnemyType } from './Enemy';
 import { NPCDefinition } from './NPC';
 import { ZoneId, InventoryItem, WORLD_WIDTH, WORLD_HEIGHT } from './constants';
+import type { MazeSpec, DungeonPuzzles } from './Dungeon';
 
 export type EdgeDirection = 'east' | 'west';
 export type HazardType = 'thorns' | 'lava';
@@ -20,6 +21,9 @@ export interface ZoneConfig {
   /** Hand-placed places (camps, shrines, glades): no random trees/rocks
    *  within `r` tiles, so their props and quest spots stay reachable. */
   clearings?: Array<{ tx: number; ty: number; r: number }>;
+  /** Labyrinth layout (dungeons): replaces trees/rocks with maze walls. */
+  maze?: MazeSpec;
+  puzzles?: DungeonPuzzles;
 }
 
 const cx = WORLD_WIDTH / 2;
@@ -492,8 +496,27 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       },
     ],
     transitions: { west: 'forest', east: 'dungeon_interior' },
-    secretWall: { tx: 6, ty: 16, reward: 'shield_fragment' },
+    // the shield lies in the vault (north-west) behind the pressure-plate puzzle
+    secretWall: { tx: 4, ty: 4, reward: 'shield_fragment' },
     shards: [{ id: 'shard_4', tx: 35, ty: 7 }],
+    maze: {
+      seed: 'verlies-eingang',
+      entranceRow: 5, exitRow: 5, loops: 0.14,
+      rooms: [
+        // entrance hall (Arwen, Selin); north door into the plate room
+        { id: 'hall', x: 0, y: 4, w: 2, h: 3, doors: [{ side: 'e', at: 4 }, { side: 'e', at: 6 }, { side: 'n', at: 1 }] },
+        { id: 'plates', x: 0, y: 2, w: 3, h: 2, doors: [{ side: 'e', at: 3 }] },
+        { id: 'vault', x: 0, y: 0, w: 2, h: 2, doors: [{ side: 's', at: 1, gate: 'g_plates' }] },
+        { id: 'treasure', x: 7, y: 0, w: 2, h: 2, doors: [{ side: 's', at: 8, gate: 'g_lever' }] },
+      ],
+    },
+    puzzles: {
+      npcTiles: { arwen: [5, 20], selin: [5, 26] },
+      // block 1 goes straight north; block 2 east twice, then north
+      plates: { room: 'plates', gate: 'g_plates', plates: [[4, 11], [11, 11]], blocks: [[4, 14], [9, 14]], reset: [2, 16] },
+      levers: [{ id: 'l_treasure', gate: 'g_lever', tile: [7, 39] }],
+      treasureRoom: 'treasure',
+    },
   },
   dungeon_interior: {
     numTrees: 0,
@@ -557,6 +580,26 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     transitions: { west: 'dungeon', east: 'boss_room' },
     secretWall: { tx: 38, ty: 31, reward: 'projectile_upgrade' },
     shards: [{ id: 'shard_5', tx: 9, ty: 34 }],
+    maze: {
+      seed: 'verlies-inneres',
+      entranceRow: 5, exitRow: 5, loops: 0.12,
+      rooms: [
+        // entrance hall (knight, Yara); the locked door south leads to the key room
+        { id: 'hall', x: 0, y: 4, w: 2, h: 3, doors: [{ side: 'e', at: 4 }, { side: 'e', at: 6 }] },
+        { id: 'keyroom', x: 0, y: 7, w: 3, h: 3, doors: [{ side: 'n', at: 1, gate: 'g_key' }] },
+        // the song hall guards the way to the tyrant
+        { id: 'song', x: 6, y: 3, w: 3, h: 4, doors: [{ side: 'w', at: 4 }, { side: 'w', at: 6 }, { side: 'e', at: 5, gate: 'g_song' }] },
+        { id: 'exitway', x: 9, y: 5, w: 1, h: 1, doors: [] },
+      ],
+    },
+    puzzles: {
+      npcTiles: { 'wounded-knight': [5, 20], 'survivor-mage': [5, 26] },
+      secretTile: 'deadEnd',
+      // Aelindra's melody: C E D G E on four crystals
+      song: { room: 'song', gate: 'g_song', crystals: [[29, 17], [34, 17], [29, 25], [34, 25]], tablet: [28, 21], melody: [0, 2, 1, 3, 2] },
+      keyDoor: { gate: 'g_key' },
+      spikes: { count: 3, from: [9, 21], to: [26, 21] },
+    },
   },
   boss_room: {
     numTrees: 0,
