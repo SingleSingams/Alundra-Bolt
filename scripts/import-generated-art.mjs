@@ -2,10 +2,9 @@
 //
 // Input: a directory of downloaded PNGs named <key>.png (transparent sprites,
 // opaque ground/title art). Output, written into public/assets/:
-//   characters  -> 4x4 sheet of 256px frames (1024²), every frame the same
-//                  pose bottom-centred at BASELINE_Y (motion is procedural in
-//                  code: bob/lean/squash), so the existing spritesheet loading
-//                  and anims keep working unchanged
+//   characters  -> one 256px frame, the pose bottom-centred at BASELINE_Y
+//                  (motion is procedural in code: bob/lean/squash); loaded as
+//                  a 256px spritesheet, so frame 0 / the single-frame anims work
 //   portraits   -> head-and-shoulders crop of the NPC sprite (320px wide)
 //   buildings / decor -> trimmed, fitted to the old asset's box (keeps the
 //                  layout scales in WorldBuilder valid)
@@ -40,12 +39,11 @@ async function characterSheet(key, file) {
   const frame = await sharp(data).resize(w, h, { kernel: 'lanczos3' }).png().toBuffer();
   const left = Math.round((FRAME - w) / 2);
   const top = BASELINE_Y - h;
-  const composites = [];
-  for (let fy = 0; fy < 4; fy++) for (let fx = 0; fx < 4; fx++) {
-    composites.push({ input: frame, left: fx * FRAME + left, top: fy * FRAME + top });
-  }
-  await sharp({ create: { width: FRAME * 4, height: FRAME * 4, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite(composites).webp({ quality: 86, alphaQuality: 90 }).toFile(path.join(OUT, `${key}.webp`));
+  // One 256px frame: every pose is procedural motion on this single image.
+  // (Was a 4x4 sheet of 16 identical frames — 16x the download and 4 MB of
+  // GPU memory per character for nothing.)
+  await sharp({ create: { width: FRAME, height: FRAME, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: frame, left, top }]).webp({ quality: 86, alphaQuality: 90 }).toFile(path.join(OUT, `${key}.webp`));
   return { data, info };
 }
 

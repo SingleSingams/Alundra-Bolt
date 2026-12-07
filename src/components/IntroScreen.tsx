@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { IntroPanel } from '../game/StoryScript';
+import { VoicePlayer } from './voicePlayer';
 
 /**
  * Illustrated story intro shown once when a new game starts (the game boots
@@ -12,17 +13,27 @@ export function IntroScreen({ panels, onDone }: { panels: IntroPanel[]; onDone: 
   const [drift, setDrift] = useState(false);
   const panel = panels[index];
 
-  useEffect(() => {
-    // restart the slow zoom for every panel
-    setDrift(false);
-    const id = window.requestAnimationFrame(() => setDrift(true));
-    return () => window.cancelAnimationFrame(id);
-  }, [index]);
-
   const next = () => {
     if (index < panels.length - 1) setIndex(index + 1);
     else onDone();
   };
+  const nextRef = useRef(next);
+  nextRef.current = next;
+
+  useEffect(() => {
+    // restart the slow zoom for every panel
+    setDrift(false);
+    const id = window.requestAnimationFrame(() => setDrift(true));
+    // the narrator reads the panel; when he's done the story moves on by itself
+    let advanceTimer = 0;
+    const clip = panels[index]?.voice;
+    if (clip) VoicePlayer.play(clip, () => { advanceTimer = window.setTimeout(() => nextRef.current(), 1400); });
+    return () => {
+      window.cancelAnimationFrame(id);
+      window.clearTimeout(advanceTimer);
+      VoicePlayer.stop();
+    };
+  }, [index, panels]);
 
   if (!panel) return null;
   const last = index === panels.length - 1;

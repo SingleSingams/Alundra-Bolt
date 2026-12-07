@@ -14,7 +14,7 @@ function referencedAssets(): string[] {
   for (const file of files) {
     const src = readFileSync(file, 'utf8');
     // literal paths: assets/foo/bar.webp
-    for (const m of src.matchAll(/assets\/([A-Za-z0-9/_-]+\.(?:webp|png|svg))/g)) {
+    for (const m of src.matchAll(/assets\/([A-Za-z0-9/_-]+\.(?:webp|png|svg|mp3))/g)) {
       refs.add(m[1]);
     }
     // template-string sheet/image loads: `assets/${key}.webp` with key lists
@@ -48,6 +48,13 @@ describe('asset files', () => {
   it('every template-loaded sheet/image exists as .webp', () => {
     for (const key of TEMPLATE_KEYS) {
       expect(existsSync(path.join(ASSETS, `${key}.webp`)), `missing ${key}.webp`).toBe(true);
+    }
+  });
+
+  it('every voice clip referenced from the story exists', async () => {
+    const { INTRO_VOICE, INTRO_PANELS } = await import('../StoryScript');
+    for (const v of [...INTRO_VOICE, ...INTRO_PANELS.map(p => p.voice).filter(Boolean) as string[]]) {
+      expect(existsSync(path.join(ASSETS, v.replace(/^assets\//, ''))), v).toBe(true);
     }
   });
 
@@ -86,11 +93,11 @@ describe('painted character sheets', () => {
     }
   });
 
-  it('character sheets are 1024x1024 (4x4 frames of 256px)', async () => {
+  it('single-pose character sheets are one 256px frame (motion is procedural)', async () => {
     const sharp = (await import('sharp')).default;
-    for (const key of [...NPC_SPRITE_KEYS, 'boss-tyrant', 'enemy-goblin', 'enemy-ranger']) {
+    for (const key of [...NPC_SPRITE_KEYS, 'boss-tyrant', 'enemy-goblin', 'enemy-ranger', 'enemy-orc', 'enemy-rat', 'enemy-dark-dragon', 'enemy-red-dragon']) {
       const m = await sharp(path.join(ASSETS, `${key}.webp`)).metadata();
-      expect([m.width, m.height], key).toEqual([1024, 1024]);
+      expect([m.width, m.height], key).toEqual([256, 256]);
     }
     // hero: 2x2 grid of 512x256 pose frames (idle, stride a, stride b, slash)
     const hero = await sharp(path.join(ASSETS, 'knight.webp')).metadata();

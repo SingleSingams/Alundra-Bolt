@@ -480,6 +480,7 @@ export function GameCanvas() {
         isOpen={dialog !== null && !showIntro}
         npcName={dialog?.npcName ?? ''}
         lines={dialog?.lines ?? []}
+        voice={dialog?.voice}
         portrait={dialog?.portrait}
         portraitColumns={dialog?.portraitColumns}
         onClose={closeDialog}

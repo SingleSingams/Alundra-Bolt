@@ -39,32 +39,41 @@ export const INTRO_LINES: string[] = [
   '(Leise) Und Kael... komm zurück. Ich habe es satt, Ritter in den Osten zu schicken und nur den Wind zurückzubekommen.',
 ];
 
+/** Mira's voice for INTRO_LINES (one clip per line, ElevenLabs TTS). */
+export const INTRO_VOICE: string[] = INTRO_LINES.map((_, i) => `assets/voice/mira-intro-${i + 1}.mp3`);
+
 // ─── Illustrated intro (shown once when a new game starts) ───────────────────
 
 export interface IntroPanel {
   image: string;
   title: string;
   text: string;
+  /** Narrator voice-over for this panel. */
+  voice?: string;
 }
 
 export const INTRO_PANELS: IntroPanel[] = [
   {
     image: 'assets/story/intro-1.webp',
+    voice: 'assets/voice/intro-1.mp3',
     title: 'Aelindra',
     text: 'Seit Generationen lebt das Dorf Aelindra von seinem Lied — einer alten Melodie, die die Schatten jenseits des Waldes fernhält.',
   },
   {
     image: 'assets/story/intro-2.webp',
+    voice: 'assets/voice/intro-2.mp3',
     title: 'Vor hundert Jahren',
     text: 'Als die Leere schon einmal erwachte, stieg ein Held in das Verlies im Osten hinab und versiegelte sie mit dem Lied. Er kehrte nie zurück.',
   },
   {
     image: 'assets/story/intro-3.webp',
+    voice: 'assets/voice/intro-3.mp3',
     title: 'Das Siegel bröckelt',
     text: 'Jetzt reißt das Siegel. Schattenwesen kriechen aus dem Verlies in den Wald — und Nacht für Nacht wird das Lied leiser.',
   },
   {
     image: 'assets/story/intro-4.webp',
+    voice: 'assets/voice/intro-4.mp3',
     title: 'Kael',
     text: 'Du bist Kael und trägst die Rüstung deines Vaters. Mira, die Dorfälteste, hat dich rufen lassen. Aelindra braucht einen Ritter.',
   },

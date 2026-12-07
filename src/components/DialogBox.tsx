@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { cn } from '../lib/utils';
 import { ChevronRight } from 'lucide-react';
+import { VoicePlayer } from './voicePlayer';
 
 interface DialogBoxProps {
   isOpen: boolean;
   npcName: string;
   lines: string[];
+  /** Voice-over clip per line (optional). */
+  voice?: string[];
   portrait?: string;
   portraitColumns?: number;
   onClose: () => void;
@@ -29,7 +32,7 @@ function Portrait({ src, name, columns }: { src: string; name: string; columns?:
   );
 }
 
-export function DialogBox({ isOpen, npcName, lines, portrait, portraitColumns, onClose }: DialogBoxProps) {
+export function DialogBox({ isOpen, npcName, lines, voice, portrait, portraitColumns, onClose }: DialogBoxProps) {
   const [pageIndex, setPageIndex] = useState(0);
   const [displayed, setDisplayed] = useState('');
   const typeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -40,6 +43,14 @@ export function DialogBox({ isOpen, npcName, lines, portrait, portraitColumns, o
   }, [isOpen, npcName]);
 
   const currentLine = lines[pageIndex] ?? '';
+
+  // Voiced lines: each page plays its clip; closing or paging on stops it.
+  const clip = isOpen ? voice?.[pageIndex] : undefined;
+  useEffect(() => {
+    if (!clip) return;
+    VoicePlayer.play(clip);
+    return () => VoicePlayer.stop();
+  }, [clip]);
 
   useEffect(() => {
     if (typeIntervalRef.current) {

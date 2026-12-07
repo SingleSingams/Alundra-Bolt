@@ -81,6 +81,7 @@ import { Quality } from './Quality';
 import {
   getStoryStage,
   INTRO_LINES,
+  INTRO_VOICE,
   ZONE_ENTRY_BEATS,
   SHIELD_REVELATION,
   STORY_NPC_LINES,
@@ -356,6 +357,7 @@ export class MainScene extends Phaser.Scene {
           npcName: 'Mira die Dorfälteste',
           portrait: 'assets/portraits/mira.webp',
           lines: INTRO_LINES,
+          voice: INTRO_VOICE,
         };
         this.player.setDialogActive(true);
         SoundSystem.playMirasSong('lullaby');

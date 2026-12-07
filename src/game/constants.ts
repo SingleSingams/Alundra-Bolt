@@ -449,6 +449,8 @@ export const TRANSITION_EDGE_TILES = 2;
 export interface DialogPayload {
   npcName: string;
   lines: string[];
+  /** Optional voice-over clip per line (same index as `lines`). */
+  voice?: string[];
   portrait?: string;
   portraitColumns?: number; // columns in the pose sheet (3 for 3×2 sheets, 4 for 4×4 sheets)
 }
