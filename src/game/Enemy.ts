@@ -44,6 +44,8 @@ export class Enemy extends Phaser.GameObjects.Container {
   private hpBar?: Phaser.GameObjects.Graphics;
   private contactDamage: number;
   private hitInvulnTimer = 0;
+  /** last melee swing / skill pulse that hit this enemy (one hit each) */
+  public lastHitId = -1;
   private spriteKey: string | null = null;
   private baseScale = ENEMY_SPRITE_SCALE;
   private motionTime = Math.random() * 10;
@@ -470,17 +472,19 @@ export class Enemy extends Phaser.GameObjects.Container {
     return this.contactDamage;
   }
 
-  takeDamage(amount: number, onDeath: (x: number, y: number) => void, fromX?: number, fromY?: number): boolean {
+  /** `knock` scales the push (quick combo slashes barely nudge, the
+   *  finisher and skills hurl); `stunMs` overrides the brief AI pause. */
+  takeDamage(amount: number, onDeath: (x: number, y: number) => void, fromX?: number, fromY?: number, knock = 1, stunMs?: number): boolean {
     if (!this.canBeHit()) return false;
     // Knockback away from the attacker + a brief stun (also on shield block).
     if (fromX !== undefined && fromY !== undefined) {
       const dx = this.x - fromX;
       const dy = this.y - fromY;
       const len = Math.hypot(dx, dy) || 1;
-      this.knockVX = (dx / len) * ENEMY_KNOCKBACK_SPEED;
-      this.knockVY = (dy / len) * ENEMY_KNOCKBACK_SPEED;
+      this.knockVX = (dx / len) * ENEMY_KNOCKBACK_SPEED * knock;
+      this.knockVY = (dy / len) * ENEMY_KNOCKBACK_SPEED * knock;
       this.knockTimer = ENEMY_KNOCKBACK_MS;
-      this.stunTimer = ENEMY_STUN_MS;
+      this.stunTimer = stunMs ?? ENEMY_STUN_MS;
     }
     if (this.shieldActive) {
       this.shieldActive = false;

@@ -2,10 +2,11 @@ import * as Phaser from 'phaser';
 import { GAME_EVENTS, WORLD_WIDTH, WORLD_HEIGHT } from './constants';
 import { BOSS_PHASE3_LINE } from './StoryScript';
 
-export const BOSS_MAX_HP = 20;
+/** Tuned for the 3-hit combo + skills (was 20 with single 0.45 s swings). */
+export const BOSS_MAX_HP = 30;
 const BOSS_SPEED_P1 = 58;
 const BOSS_SPEED_P2 = 108;
-const BOSS_HIT_INVULN_MS = 300;
+const BOSS_HIT_INVULN_MS = 180; // below the combo's swing interval
 const BOSS_FLASH_MS = 80;
 const BAR_W = 46;
 const BAR_H = 5;

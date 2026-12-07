@@ -18,6 +18,8 @@ class VirtualInputClass {
   private _jumpLatched = false;
   private _attackLatched = false;
   private _shootLatched = false;
+  /** index of the skill button pressed (0..2), latched like the others */
+  private _skillLatched: number | null = null;
 
   setMove(x: number, y: number): void {
     this.moveX = x;
@@ -34,12 +36,15 @@ class VirtualInputClass {
   isJumpJustDown():   boolean { return this._jumpLatched; }
   isAttackJustDown(): boolean { return this._attackLatched; }
   isShootJustDown():  boolean { return this._shootLatched; }
+  pressSkill(i: number) { this._skillLatched = i; }
+  skillJustDown(): number | null { return this._skillLatched; }
 
   /** Consume latched presses. Call exactly once per game frame AFTER reading. */
   endFrame(): void {
     this._jumpLatched = false;
     this._attackLatched = false;
     this._shootLatched = false;
+    this._skillLatched = null;
   }
 
   /**
@@ -53,6 +58,7 @@ class VirtualInputClass {
     this._jumpLatched = false;
     this._attackLatched = false;
     this._shootLatched = false;
+    this._skillLatched = null;
   }
 }
 

@@ -32,11 +32,12 @@ export class JuiceHelper {
     return t;
   }
 
-  private launchText(worldX: number, worldY: number, label: string, color: string): void {
+  private launchText(worldX: number, worldY: number, label: string, color: string, size = 13): void {
     const text = this.obtainText();
     this.scene.tweens.killTweensOf(text);
     text.setText(label);
     text.setColor(color);
+    text.setFontSize(size);
     text.setPosition(worldX, worldY);
     text.setAlpha(1);
     text.setVisible(true);
@@ -85,6 +86,13 @@ export class JuiceHelper {
 
   showDamageNumber(worldX: number, worldY: number, amount: number, isHeal: boolean): void {
     this.launchText(worldX, worldY, isHeal ? `+${amount}` : `-${amount}`, isHeal ? '#4ade80' : '#f87171');
+  }
+
+  /** Hit number: crits big and golden, finishers a bit larger. */
+  showHitNumber(worldX: number, worldY: number, amount: number, crit: boolean, heavy = false): void {
+    const jitter = Phaser.Math.Between(-8, 8);
+    if (crit) this.launchText(worldX + jitter, worldY - 4, `${amount}!`, '#fde047', 19);
+    else this.launchText(worldX + jitter, worldY, `${amount}`, heavy ? '#fdba74' : '#fecaca', heavy ? 16 : 13);
   }
 
   flashScreen(): void {

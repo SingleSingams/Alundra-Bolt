@@ -8,6 +8,7 @@ import {
   DialogPayload,
   XP_THRESHOLDS,
   MinimapData,
+  CombatState,
   LevelUpSkill,
   LevelUpChoice,
   QuestState,
@@ -35,6 +36,7 @@ import { ShopScreen } from './ShopScreen';
 import { CraftingScreen } from './CraftingScreen';
 import { IntroScreen } from './IntroScreen';
 import { minimapStore } from './minimapStore';
+import { combatStore } from './combatStore';
 import { INTRO_PANELS } from '../game/StoryScript';
 
 /** Stable empty dialog (DialogBox resets its page when `lines` changes identity). */
@@ -153,6 +155,7 @@ export function GameCanvas() {
   // 4 Hz minimap data goes to a tiny store the minimap canvases draw from —
   // routing it through state would re-render this whole tree each time.
   const handleMinimapUpdate = useCallback((data: MinimapData) => minimapStore.set(data), []);
+  const handleCombatState = useCallback((data: CombatState) => combatStore.set(data), []);
   const handleLoadProgress = useCallback((v: number) => setLoadProgress(v), []);
   const handleLoadComplete = useCallback(() => setLoaded(true), []);
 
@@ -289,6 +292,7 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.XP_CHANGE, handleXpChange);
     game.events.on(GAME_EVENTS.LEVEL_UP, handleLevelUp);
     game.events.on(GAME_EVENTS.MINIMAP_UPDATE, handleMinimapUpdate);
+    game.events.on(GAME_EVENTS.COMBAT_STATE, handleCombatState);
     game.events.on(GAME_EVENTS.LOADING_PROGRESS, handleLoadProgress);
     game.events.on(GAME_EVENTS.LOADING_COMPLETE, handleLoadComplete);
     game.events.on(GAME_EVENTS.SHIELD_CHANGE, handleShieldChange);
@@ -319,6 +323,7 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.XP_CHANGE, handleXpChange);
       game.events.off(GAME_EVENTS.LEVEL_UP, handleLevelUp);
       game.events.off(GAME_EVENTS.MINIMAP_UPDATE, handleMinimapUpdate);
+      game.events.off(GAME_EVENTS.COMBAT_STATE, handleCombatState);
       game.events.off(GAME_EVENTS.LOADING_PROGRESS, handleLoadProgress);
       game.events.off(GAME_EVENTS.LOADING_COMPLETE, handleLoadComplete);
       game.events.off(GAME_EVENTS.SHIELD_CHANGE, handleShieldChange);

@@ -14,6 +14,9 @@ import {
 } from '../game/constants';
 import { Backpack, X as CloseIcon } from 'lucide-react';
 import { minimapStore } from './minimapStore';
+import { useCombatState } from './combatStore';
+import { SkillIcon } from './SkillIcons';
+import { COMBAT_SKILLS, FURY_MAX } from '../game/constants';
 
 // ─── Heart ───────────────────────────────────────────────────────────────────
 
@@ -351,6 +354,7 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
               </svg>
               <span className="text-[9px] font-mono font-bold text-amber-300 leading-none">{gold}</span>
             </div>
+            <FuryBar />
           </div>
 
           {(quest || activeSide.length > 0) && (
@@ -541,9 +545,50 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
             <ControlBadge keys={['Z', 'Spc']} label="Rolle / Aktion" />
             <ControlBadge keys={['X']} label="Angriff" />
             <ControlBadge keys={['Y']} label="Fernkampf" />
+            <ControlBadge keys={['1', '2', '3']} label="Fähigkeiten" />
+            <ControlBadge keys={['E']} label="Trank" />
           </div>
         </div>
       )}
+
+      {/* ── Skill bar (keyboard play; touch has its own buttons) ── */}
+      {!showTouchControls && <SkillBar />}
     </>
+  );
+}
+
+/** Fury: built by hits, spent on skills (thin bar under the level). */
+function FuryBar() {
+  const state = useCombatState();
+  const fury = state?.fury ?? 0;
+  return (
+    <div className="flex items-center gap-1 mt-0.5" title="Wut">
+      <span className="text-[8px] font-bold text-orange-400 leading-none w-[18px]">Wut</span>
+      <div className="w-[76px] h-1.5 rounded-full bg-stone-700/70 overflow-hidden">
+        <div className="h-full rounded-full bg-gradient-to-r from-red-600 to-orange-400 transition-[width] duration-150" style={{ width: `${(fury / FURY_MAX) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Bottom-centre skill bar with key, cost and cooldown sweep (keyboard). */
+function SkillBar() {
+  const state = useCombatState();
+  return (
+    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2 pointer-events-none select-none z-40">
+      {COMBAT_SKILLS.map((sk, i) => {
+        const st = state?.skills[i];
+        const cd = st && st.cdLeft > 0 ? st.cdLeft / st.cdTotal : 0;
+        const ready = !!st && st.cdLeft <= 0 && st.affordable;
+        return (
+          <div key={sk.id} className={cn('relative w-11 h-11 rounded-lg border-2 bg-stone-900/80 flex items-center justify-center overflow-hidden', ready ? 'border-amber-400/80' : 'border-stone-600/70')}>
+            <div className={cn(!ready && 'opacity-45')}><SkillIcon id={sk.id} size={22} /></div>
+            {cd > 0 && <div className="absolute inset-0 bg-black/55" style={{ clipPath: `inset(${(1 - cd) * 100}% 0 0 0)` }} />}
+            <span className="absolute top-0 left-1 text-[9px] font-mono font-bold text-stone-200">{sk.key}</span>
+            <span className="absolute bottom-0 right-1 text-[8px] font-mono text-orange-300">{sk.cost}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }

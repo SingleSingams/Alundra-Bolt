@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { VirtualInput } from '../game/VirtualInput';
+import { COMBAT_SKILLS } from '../game/constants';
+import { useCombatState } from './combatStore';
+import { SkillIcon } from './SkillIcons';
 import { Sword, Crosshair, Wind, FlaskConical, Pause, Hand, MessageCircle, Package } from 'lucide-react';
 
 // ─── Floating analog joystick ────────────────────────────────────────────────
@@ -138,6 +141,56 @@ function ActionBtn({
   );
 }
 
+// ─── Skill ring geometry ──────────────────────────────────────────────────────
+
+const CLUSTER_W = 280;
+const CLUSTER_H = 240;
+const SWORD_X = 234;
+const SWORD_Y = 190;
+const RING_R = 100;
+/** angles (deg, screen coords) of the three skills on the ring; the bow sits at 180° */
+const SKILL_ANGLES = [145, 110, 75];
+const ringX = (deg: number) => SWORD_X + Math.cos((deg * Math.PI) / 180) * RING_R;
+const ringY = (deg: number) => SWORD_Y - Math.sin((deg * Math.PI) / 180) * RING_R;
+
+/** Places a button so its CENTRE is at (x, y) inside the cluster box. */
+function At({ x, y, size, className, children }: { x: number; y: number; size: number; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={`absolute ${className ?? ''}`} style={{ left: x - size / 2, top: y - size / 2, width: size, pointerEvents: 'none' }}>
+      {children}
+    </div>
+  );
+}
+
+/** Skill button: cooldown sweep, dimmed without enough fury. */
+function SkillTouchBtn({ index, pe }: { index: number; pe: 'auto' | 'none' }) {
+  const sk = COMBAT_SKILLS[index];
+  const st = useCombatState()?.skills[index];
+  const cd = st && st.cdLeft > 0 ? st.cdLeft / st.cdTotal : 0;
+  const ready = !!st && st.cdLeft <= 0 && st.affordable;
+  return (
+    <ActionBtn
+      pe={pe}
+      size={50}
+      borderColor={ready ? 'rgba(251,191,36,0.85)' : 'rgba(120,113,108,0.6)'}
+      bg={ready ? 'rgba(120,53,15,0.7)' : 'rgba(28,25,23,0.6)'}
+      label={sk.label}
+      onDown={() => VirtualInput.pressSkill(index)}
+    >
+      <span style={{ opacity: ready ? 1 : 0.45 }}><SkillIcon id={sk.id} size={22} /></span>
+      {cd > 0 && (
+        <span
+          className="absolute inset-0 rounded-full pointer-events-none"
+          style={{ background: `conic-gradient(rgba(0,0,0,0.62) ${cd * 360}deg, transparent 0)` }}
+        />
+      )}
+      <span className="absolute -bottom-1 -right-1 min-w-[18px] h-[14px] px-0.5 rounded bg-stone-950/85 text-[8px] font-mono font-bold text-orange-300 flex items-center justify-center pointer-events-none">
+        {sk.cost}
+      </span>
+    </ActionBtn>
+  );
+}
+
 // ─── Layout ───────────────────────────────────────────────────────────────────
 
 export interface TouchControlsProps {
@@ -194,64 +247,68 @@ export function TouchControls({
         </ActionBtn>
       </div>
 
-      {/* Context interact — appears near the action cluster when something is in range */}
-      {interactKind && (
-        <div
-          className="absolute animate-in zoom-in fade-in duration-150"
-          style={{
-            pointerEvents: 'none',
-            zIndex: 2,
-            right: 'max(9.5rem, env(safe-area-inset-right))',
-            bottom: 'max(6.5rem, env(safe-area-inset-bottom))',
-          }}
-        >
-          <ActionBtn
-            pe={childPE}
-            size={72}
-            borderColor="rgba(252,211,77,0.9)"
-            bg="rgba(120,80,20,0.75)"
-            label={interactKind === 'npc' ? 'Reden' : interactKind === 'chest' ? 'Öffnen' : 'Sammeln'}
-            onDown={() => VirtualInput.pressJump()}
-            onUp={() => VirtualInput.releaseJump()}
-          >
-            {interactKind === 'npc' ? <MessageCircle className="w-6 h-6" /> :
-             interactKind === 'chest' ? <Package className="w-6 h-6" /> :
-             <Hand className="w-6 h-6" />}
-          </ActionBtn>
-        </div>
-      )}
-
-      {/* Action cluster — bottom right */}
+      {/* Action cluster — bottom right: the sword, with bow and the three
+          skills in an arc around it (the thumb rolls up from the sword),
+          roll + potion to the left, "Reden" above when something is near. */}
       <div
-        className="absolute flex items-end gap-2.5"
+        className="absolute"
         style={{
           pointerEvents: 'none',
+          width: CLUSTER_W, height: CLUSTER_H,
           right: 'max(1rem, env(safe-area-inset-right))',
           bottom: 'max(0.9rem, env(safe-area-inset-bottom))',
         }}
       >
-        <ActionBtn
-          pe={childPE}
-          size={50} borderColor="rgba(52,211,153,0.6)" label="Trank" badge={potionCount}
-          onDown={() => { if (potionCount > 0) onUsePotion?.(); }}
-        >
-          <FlaskConical className="w-5 h-5 text-emerald-300" />
-        </ActionBtn>
-        <ActionBtn
-          pe={childPE}
-          size={56} borderColor="rgba(103,232,249,0.6)" label="Rolle"
-          onDown={() => VirtualInput.pressJump()} onUp={() => VirtualInput.releaseJump()}
-        >
-          <Wind className="w-5 h-5 text-cyan-300" />
-        </ActionBtn>
-        <div className="flex flex-col items-center gap-2" style={{ pointerEvents: 'none' }}>
+        {interactKind && (
+          <At x={90} y={70} size={72} className="animate-in zoom-in fade-in duration-150">
+            <ActionBtn
+              pe={childPE}
+              size={72}
+              borderColor="rgba(252,211,77,0.9)"
+              bg="rgba(120,80,20,0.75)"
+              label={interactKind === 'npc' ? 'Reden' : interactKind === 'chest' ? 'Öffnen' : 'Sammeln'}
+              onDown={() => VirtualInput.pressJump()}
+              onUp={() => VirtualInput.releaseJump()}
+            >
+              {interactKind === 'npc' ? <MessageCircle className="w-6 h-6" /> :
+               interactKind === 'chest' ? <Package className="w-6 h-6" /> :
+               <Hand className="w-6 h-6" />}
+            </ActionBtn>
+          </At>
+        )}
+        <At x={40} y={128} size={46}>
           <ActionBtn
             pe={childPE}
-            size={54} borderColor="rgba(125,211,252,0.6)" label="Bogen"
+            size={46} borderColor="rgba(52,211,153,0.6)" label="Trank" badge={potionCount}
+            onDown={() => { if (potionCount > 0) onUsePotion?.(); }}
+          >
+            <FlaskConical className="w-5 h-5 text-emerald-300" />
+          </ActionBtn>
+        </At>
+        <At x={56} y={196} size={56}>
+          <ActionBtn
+            pe={childPE}
+            size={56} borderColor="rgba(103,232,249,0.6)" label="Rolle"
+            onDown={() => VirtualInput.pressJump()} onUp={() => VirtualInput.releaseJump()}
+          >
+            <Wind className="w-5 h-5 text-cyan-300" />
+          </ActionBtn>
+        </At>
+        <At x={ringX(180)} y={ringY(180)} size={50}>
+          <ActionBtn
+            pe={childPE}
+            size={50} borderColor="rgba(125,211,252,0.6)" label="Bogen"
             onDown={() => VirtualInput.pressShoot()} onUp={() => VirtualInput.releaseShoot()}
           >
             <Crosshair className="w-5 h-5 text-sky-300" />
           </ActionBtn>
+        </At>
+        {COMBAT_SKILLS.map((sk, i) => (
+          <At key={sk.id} x={ringX(SKILL_ANGLES[i])} y={ringY(SKILL_ANGLES[i])} size={50}>
+            <SkillTouchBtn index={i} pe={childPE} />
+          </At>
+        ))}
+        <At x={SWORD_X} y={SWORD_Y} size={76}>
           <ActionBtn
             pe={childPE}
             size={76} borderColor="rgba(248,113,113,0.75)" bg="rgba(80,20,20,0.6)" label="Schwert"
@@ -259,7 +316,7 @@ export function TouchControls({
           >
             <Sword className="w-8 h-8 text-red-300" />
           </ActionBtn>
-        </div>
+        </At>
       </div>
 
       {/* One-time onboarding */}
@@ -276,6 +333,7 @@ export function TouchControls({
               <div>⚔️ <b>Schwert:</b> Nahkampf-Angriff</div>
               <div>🏹 <b>Bogen:</b> Fernangriff</div>
               <div>💨 <b>Rolle:</b> Ausweichen · bei NPCs erscheint „Reden“</div>
+              <div className="col-span-2">🔥 <b>Fähigkeiten</b> um den Schwertknopf: kosten <b>Wut</b> — die sammelst du mit jedem Treffer</div>
             </div>
             <div className="text-stone-400 text-xs">Tippen zum Starten</div>
           </div>

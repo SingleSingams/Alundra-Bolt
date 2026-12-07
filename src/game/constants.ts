@@ -35,6 +35,52 @@ export const ATTACK_DAMAGE = 2;
 export const MELEE_SNAP_RANGE = 90;
 export const PROJECTILE_DAMAGE = 1;
 export const ATTACK_BUFFER_MS = 150;    // presses during cooldown are queued
+
+// ─── Combo, fury & skills (Diablo-style action) ─────────────────────────────
+/** 3-hit combo: two quick slashes and a heavy finisher. Per step: active
+ *  window, time until the next swing may start, damage multiplier, and how
+ *  hard the hit pushes (quick hits barely nudge, so enemies stay in reach). */
+export const COMBO_STEPS = [
+  { duration: 160, cooldown: 215, dmg: 1.0, knock: 0.3, zoneScale: 1.0 },
+  { duration: 160, cooldown: 215, dmg: 1.0, knock: 0.3, zoneScale: 1.0 },
+  { duration: 250, cooldown: 340, dmg: 1.8, knock: 1.5, zoneScale: 1.35 },
+] as const;
+/** After a swing ends, the next press within this window continues the combo. */
+export const COMBO_WINDOW_MS = 650;
+export const CRIT_CHANCE_BASE = 0.08;
+export const CRIT_MULT = 1.75;
+export const FURY_MAX = 100;
+export const FURY_PER_HIT = 7;
+export const FURY_PER_FINISHER = 12;
+export const FURY_PER_BOLT = 3;
+export const FURY_DECAY_DELAY_MS = 3500;
+export const FURY_DECAY_PER_S = 8;
+/** Life orbs drop from kills and heal on touch (D4 health globes). */
+export const LIFE_ORB_CHANCE = 0.16;
+export const LIFE_ORB_HEAL = 2;
+export const LIFE_ORB_LIFETIME_MS = 25000;
+
+export type CombatSkillId = 'whirlwind' | 'charge' | 'slam';
+export interface CombatSkill {
+  id: CombatSkillId;
+  label: string;
+  /** keyboard key shown on the skill bar (like Diablo: 1/2/3; E stays the potion) */
+  key: string;
+  cost: number;
+  cooldownMs: number;
+  desc: string;
+}
+export const COMBAT_SKILLS: CombatSkill[] = [
+  { id: 'whirlwind', label: 'Wirbelwind', key: '1', cost: 35, cooldownMs: 3500, desc: 'Drehst dich mit gezogenem Schwert — Schaden rundum, du kannst dabei laufen.' },
+  { id: 'charge', label: 'Sturmangriff', key: '2', cost: 20, cooldownMs: 2500, desc: 'Sprintest durch die Gegner hindurch und wirfst sie zur Seite.' },
+  { id: 'slam', label: 'Erdstoß', key: '3', cost: 30, cooldownMs: 5000, desc: 'Schlägst auf den Boden — alle Gegner in der Nähe sind kurz betäubt.' },
+];
+
+/** Fury + skill cooldowns for the HUD/touch buttons (pushed ~10x/s). */
+export interface CombatState {
+  fury: number;
+  skills: Array<{ id: CombatSkillId; cdLeft: number; cdTotal: number; affordable: boolean }>;
+}
 export const BOW_COOLDOWN = 900;
 
 // Combat feel
@@ -75,7 +121,9 @@ export const MAX_LEVEL = 10;
 export const XP_THRESHOLDS = [10, 30, 60, 100, 150, 210, 280, 360, 450] as const;
 
 export const ENEMY_MAX_HP = 4;
-export const ENEMY_HIT_INVULN_MS = 240;
+/** Short: melee swings are de-duplicated per swing (swing id), this only
+ *  stops a bolt and a slash from double-dipping in the same instant. */
+export const ENEMY_HIT_INVULN_MS = 110;
 export const ENEMY_FLASH_MS = 55;
 export const CHEST_DROP_CHANCE = 0.5;
 export const HAZARD_DAMAGE_INTERVAL = 1000;
@@ -220,6 +268,7 @@ export const GAME_EVENTS = {
   LEVEL_UP_CHOSEN: 'level-up-chosen',
   VICTORY: 'victory',
   COMBO_CHANGE: 'combo-change',
+  COMBAT_STATE: 'combat-state',
   QUEST_UPDATE: 'quest-update',
   QUEST_COMPLETE: 'quest-complete',
   SIDE_QUESTS_UPDATE: 'side-quests-update',

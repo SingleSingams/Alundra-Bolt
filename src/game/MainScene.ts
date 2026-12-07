@@ -22,6 +22,7 @@ import {
 } from './TextureFactory';
 import { AtmosphereSystem } from './AtmosphereSystem';
 import { JuiceHelper } from './JuiceHelper';
+import { CombatSystem } from './CombatSystem';
 import {
   TILE_SIZE,
   MAP_WIDTH,
@@ -205,6 +206,7 @@ export class MainScene extends Phaser.Scene {
   private vampireHealAmount = 1;
   private dashUnlocked = false;
   private juice!: JuiceHelper;
+  private combat!: CombatSystem;
   private atmosphere!: AtmosphereSystem;
   private seenStoryBeats = new Set<string>();
   private pendingVictory: { ngPlus: number; level: number; xp: number } | null = null;
@@ -269,6 +271,26 @@ export class MainScene extends Phaser.Scene {
     this.decorGroup = this.add.group();
 
     this.player = new Player(this, centerX, centerY);
+    this.combat = new CombatSystem({
+      scene: this,
+      player: this.player,
+      juice: this.juice,
+      enemies: () => this.enemies,
+      boss: () => this.boss,
+      baseDamage: () => this.currentAttackDamage,
+      bonusCrit: () => 0,
+      furyMult: () => 1,
+      killCallback: (enemy) => { const eid = enemy.name, etype = enemy.enemyType; return (ex, ey) => this.onEnemyDeath(ex, ey, eid, etype); },
+      bossKillCallback: () => (bx, by) => this.onBossDeath(bx, by),
+      onHit: () => {
+        this.incrementCombo();
+        if (this.vampireActive && this.vampireCooldown <= 0) {
+          this.player.heal(this.vampireHealAmount);
+          this.vampireCooldown = 3000;
+          this.juice.showDamageNumber(this.player.x, this.player.y - 20, this.vampireHealAmount, true);
+        }
+      },
+    });
     this.setupPersistentColliders();
 
     this.interactionMgr = new InteractionManager(
@@ -650,6 +672,7 @@ export class MainScene extends Phaser.Scene {
 
   private clearZoneContent(): void {
     this.decorRuntime.clear();
+    this.combat?.clearZone();
     for (const c of this.critters) c.destroy();
     this.critters.length = 0;
     for (const qc of this.questCritters) qc.critter.destroy();
@@ -856,15 +879,7 @@ export class MainScene extends Phaser.Scene {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       this.boss as any,
       () => {
-        if (!this.boss || !this.boss.canBeHit()) return;
-        const died = this.boss.takeDamage(this.currentAttackDamage, (bx, by) => this.onBossDeath(bx, by));
-        if (!died) {
-          SoundSystem.playEnemyHit();
-          this.cameras.main.shake(120, 0.004);
-          this.juice.spawnParticleBurst(this.boss.x, this.boss.y, 0xef4444, 7, 50, 320);
-          this.juice.showDamageNumber(this.boss.x, this.boss.y - 22, this.currentAttackDamage, false);
-          this.juice.triggerFreezeFrame(50);
-        }
+        if (this.boss) this.combat.meleeHitBoss(this.boss);
       }
     ));
 
@@ -1089,23 +1104,8 @@ export class MainScene extends Phaser.Scene {
       this.player.getAttackZone(),
       this.enemies as unknown as Phaser.GameObjects.GameObject[],
       (_zone, enemyObj) => {
-        const enemy = enemyObj as Enemy;
-        if (!enemy.canBeHit()) return;
-        const eid = enemy.name;
-        const etype = enemy.enemyType;
-        enemy.takeDamage(this.currentAttackDamage, (ex, ey) => this.onEnemyDeath(ex, ey, eid, etype), this.player.x, this.player.y);
-        SoundSystem.playEnemyHit();
-        HapticSystem.hit();
-        this.cameras.main.shake(120, 0.004);
-        this.juice.spawnParticleBurst(enemy.x, enemy.y, 0xef4444, 7, 50, 320);
-        this.juice.showDamageNumber(enemy.x, enemy.y - 10, this.currentAttackDamage, false);
-        this.juice.triggerFreezeFrame(50);
-        this.incrementCombo();
-        if (this.vampireActive && this.vampireCooldown <= 0) {
-          this.player.heal(this.vampireHealAmount);
-          this.vampireCooldown = 3000;
-          this.juice.showDamageNumber(this.player.x, this.player.y - 20, this.vampireHealAmount, true);
-        }
+        // combo step damage, crits, fury, one hit per swing (CombatSystem)
+        this.combat.meleeHit(enemyObj as Enemy);
       },
       undefined, this
     );
@@ -1127,6 +1127,7 @@ export class MainScene extends Phaser.Scene {
         this.juice.spawnParticleBurst(enemy.x, enemy.y, 0xfbbf24, 5, 40, 280);
         this.juice.showDamageNumber(enemy.x, enemy.y - 10, this.currentProjectileDamage, false);
         this.incrementCombo();
+        this.combat.boltHit();
       },
       undefined, this
     );
@@ -1179,6 +1180,7 @@ export class MainScene extends Phaser.Scene {
   // ─── Combat events ────────────────────────────────────────────────────────
 
   private onEnemyDeath(x: number, y: number, enemyId: string, enemyType?: string): void {
+    this.combat.onKill(x, y);
     if (enemyId) this.killedEnemyIds.add(enemyId);
     // Mutate the array IN PLACE: the physics overlaps registered in
     // setupPersistentColliders hold a reference to this exact array.
@@ -2151,6 +2153,7 @@ export class MainScene extends Phaser.Scene {
 
     this.player.update(delta);
     this.player.setDepth(this.player.y + 1);
+    this.combat.update(time, delta);
 
     for (const enemy of this.enemies) {
       if (!enemy.active) continue;

@@ -15,7 +15,8 @@ import {
   WORLD_HEIGHT,
   GAME_EVENTS,
   ATTACK_DURATION,
-  ATTACK_COOLDOWN,
+  COMBO_STEPS,
+  COMBO_WINDOW_MS,
   ATTACK_ZONE_WIDTH,
   ATTACK_ZONE_HEIGHT,
   ATTACK_OFFSET,
@@ -42,6 +43,9 @@ interface InputKeys {
   attackX: Phaser.Input.Keyboard.Key;
   shootY: Phaser.Input.Keyboard.Key;
   dashShift: Phaser.Input.Keyboard.Key;
+  skill1: Phaser.Input.Keyboard.Key;
+  skill2: Phaser.Input.Keyboard.Key;
+  skill3: Phaser.Input.Keyboard.Key;
 }
 
 const DIRECTION_ANGLES: Record<FacingDirection, number> = {
@@ -97,6 +101,18 @@ export class Player extends Phaser.GameObjects.Container {
   private speedMult = 1.0;
 
   private dashPressedThisFrame = false;
+
+  // ── combo & skills ──
+  /** step of the current/last swing (0,1 quick; 2 finisher), -1 = fresh */
+  private comboStep = -1;
+  private comboWindow = 0;
+  private swingId = 0;
+  private attackSpeedMult = 1;
+  private skillPressedThisFrame: number | null = null;
+  private chargeTimer = 0;
+  private chargeVX = 0;
+  private chargeVY = 0;
+  private spinTimer = 0;
 
   /** World angle (deg) to the nearest enemy in melee range, set per frame by
    *  the scene; an attack press snaps the swing towards it. */
@@ -164,6 +180,9 @@ export class Player extends Phaser.GameObjects.Container {
       attackX: kb.addKey(Phaser.Input.Keyboard.KeyCodes.X),
       shootY: kb.addKey(Phaser.Input.Keyboard.KeyCodes.Y),
       dashShift: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
+      skill1: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ONE),
+      skill2: kb.addKey(Phaser.Input.Keyboard.KeyCodes.TWO),
+      skill3: kb.addKey(Phaser.Input.Keyboard.KeyCodes.THREE),
     };
   }
 
@@ -186,18 +205,38 @@ export class Player extends Phaser.GameObjects.Container {
       VirtualInput.isShootJustDown();
     this.dashPressedThisFrame =
       Phaser.Input.Keyboard.JustDown(this.keys.dashShift);
+    const k = this.keys;
+    this.skillPressedThisFrame =
+      Phaser.Input.Keyboard.JustDown(k.skill1) ? 0
+      : Phaser.Input.Keyboard.JustDown(k.skill2) ? 1
+      : Phaser.Input.Keyboard.JustDown(k.skill3) ? 2
+      : VirtualInput.skillJustDown();
+    if (this.spinTimer > 0) this.spinTimer = Math.max(0, this.spinTimer - delta);
 
     if (this.dodgeCooldown > 0) this.dodgeCooldown = Math.max(0, this.dodgeCooldown - delta);
     if (this.attackBufferTimer > 0) this.attackBufferTimer = Math.max(0, this.attackBufferTimer - delta);
     if (this.knockTimer > 0) this.knockTimer = Math.max(0, this.knockTimer - delta);
 
     if (this.dialogActive || this.frozen) {
+      this.skillPressedThisFrame = null;
+      this.chargeTimer = 0;
+      this.spinTimer = 0;
       const body = this.body as Phaser.Physics.Arcade.Body;
       body.setVelocity(0, 0);
       this.updateSpritePosition();
       this.updateInvincibility(delta);
       // Still consume latched virtual presses — otherwise the first tap
       // after a dialog closes replays a press from inside the dialog.
+      VirtualInput.endFrame();
+      return;
+    }
+
+    // Sturmangriff: a straight dash through the enemies (i-frames).
+    if (this.chargeTimer > 0) {
+      this.chargeTimer = Math.max(0, this.chargeTimer - delta);
+      (this.body as Phaser.Physics.Arcade.Body).setVelocity(this.chargeVX, this.chargeVY);
+      this.updateSpritePosition();
+      this.updateInvincibility(delta);
       VirtualInput.endFrame();
       return;
     }
@@ -227,6 +266,10 @@ export class Player extends Phaser.GameObjects.Container {
     this.updateBob(delta);
     this.updateAttackZonePosition();
     this.updateAnimation();
+    if (this.spinTimer > 0) {
+      // Wirbelwind: the painted knight whirls (mirror flips) with the blades
+      this.sprite.setFlipX(Math.floor(this.spinTimer / 85) % 2 === 0);
+    }
     VirtualInput.endFrame();
   }
 
@@ -318,7 +361,7 @@ export class Player extends Phaser.GameObjects.Container {
 
     // Ease towards the wanted velocity instead of snapping to it: a short
     // run-up and a soft stop read as a body with weight, not a sliding cursor.
-    const spd = PLAYER_SPEED * this.speedMult * mag;
+    const spd = PLAYER_SPEED * this.speedMult * mag * (this.spinTimer > 0 ? 0.75 : 1);
     const tx = mag > 0 ? mx * spd : 0;
     const ty = mag > 0 ? my * spd : 0;
     const tau = mag > 0 ? ACCEL_TAU_MS : DECEL_TAU_MS;
@@ -351,6 +394,11 @@ export class Player extends Phaser.GameObjects.Container {
     if (this.attackCooldown > 0) {
       this.attackCooldown = Math.max(0, this.attackCooldown - delta);
     }
+    if (!this.isAttacking && this.comboWindow > 0) {
+      this.comboWindow = Math.max(0, this.comboWindow - delta);
+      if (this.comboWindow === 0) this.comboStep = -1;
+    }
+    if (this.spinTimer > 0) { this.attackBufferTimer = 0; return; }
     if (this.isAttacking) {
       this.attackTimer -= delta;
       if (this.attackTimer <= 0) {
@@ -381,14 +429,22 @@ export class Player extends Phaser.GameObjects.Container {
         Phaser.Math.DegToRad(this.meleeSnapAngleDeg),
       ) as FacingDirection;
     }
+    // 3-hit combo: quick, quick, heavy finisher
+    this.comboStep = this.comboStep >= 0 && this.comboStep < 2 && this.comboWindow > 0 ? this.comboStep + 1 : 0;
+    this.comboWindow = 0;
+    const step = COMBO_STEPS[this.comboStep];
+    this.swingId++;
     this.isAttacking = true;
-    this.attackTimer = ATTACK_DURATION;
-    this.attackCooldown = ATTACK_COOLDOWN;
+    this.attackTimer = step.duration / this.attackSpeedMult;
+    this.attackCooldown = step.cooldown / this.attackSpeedMult;
 
     const body = this.attackZone.body as Phaser.Physics.Arcade.Body;
+    const zw = ATTACK_ZONE_WIDTH * step.zoneScale, zh = ATTACK_ZONE_HEIGHT * step.zoneScale;
+    this.attackZone.setSize(zw, zh);
+    body.setSize(zw, zh);
     body.enable = true;
     this.updateAttackZonePosition();
-    this.drawSlashEffect();
+    this.drawSlashEffect(this.comboStep === 2);
 
     // Real attack frames (WP3 re-anchored them bottom-centre; the old
     // off-centre frames were what made the knight appear to double) plus a
@@ -397,6 +453,8 @@ export class Player extends Phaser.GameObjects.Container {
     const strike = `knight-attack-${this.attackView()}`;
     if (this.scene.anims.exists(strike)) this.sprite.play(strike);
     else if (this.scene.anims.exists('knight-attack')) this.sprite.play('knight-attack');
+    // the painted strike spans ATTACK_DURATION: play it at the swing's pace
+    if (this.sprite.anims) this.sprite.anims.timeScale = ATTACK_DURATION / this.attackTimer;
     const angle = Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection]);
     this.scene.tweens.killTweensOf(this.sprite);
     this.scene.tweens.killTweensOf(this);
@@ -404,9 +462,9 @@ export class Player extends Phaser.GameObjects.Container {
     this.attackLungeY = 0;
     this.scene.tweens.add({
       targets: this,
-      attackLungeX: Math.cos(angle) * 9,
-      attackLungeY: Math.sin(angle) * 9,
-      duration: ATTACK_DURATION * 0.4,
+      attackLungeX: Math.cos(angle) * (this.comboStep === 2 ? 15 : 7),
+      attackLungeY: Math.sin(angle) * (this.comboStep === 2 ? 15 : 7),
+      duration: this.attackTimer * 0.45,
       yoyo: true,
       ease: 'Sine.easeOut',
       onComplete: () => { this.attackLungeX = 0; this.attackLungeY = 0; },
@@ -426,6 +484,10 @@ export class Player extends Phaser.GameObjects.Container {
 
   private endAttack(): void {
     this.isAttacking = false;
+    // after the finisher the combo starts over; else the next press continues it
+    if (this.comboStep >= 2) this.comboStep = -1;
+    this.comboWindow = COMBO_WINDOW_MS;
+    if (this.sprite.anims) this.sprite.anims.timeScale = 1;
     const body = this.attackZone.body as Phaser.Physics.Arcade.Body;
     body.enable = false;
     this.slashGfx.clear();
@@ -467,29 +529,75 @@ export class Player extends Phaser.GameObjects.Container {
     g.destroy();
   }
 
-  private drawSlashEffect(): void {
+  private drawSlashEffect(finisher = false): void {
     Player.ensureSlashTexture(this.scene);
     const angle = Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection]);
+    // alternate the sweep direction between the quick slashes
+    const dir = this.comboStep === 1 ? -1 : 1;
+    const t = Math.max(120, this.attackTimer);
     // centred on the knight's chest, sweeping through the strike direction
     const arc = this.scene.add.image(this.x, this.y + FEET_Y - 26, 'slash-arc')
       .setBlendMode(Phaser.BlendModes.ADD)
-      .setScale(0.5)
-      .setRotation(angle - 0.7)
+      .setScale(finisher ? 0.62 : 0.5)
+      .setRotation(angle - 0.7 * dir)
+      .setFlipY(dir < 0)
       .setDepth(this.depth + 1);
+    if (finisher) arc.setTint(0xfde68a);
     this.scene.tweens.add({
       targets: arc,
-      rotation: angle + 0.35,
-      scale: 0.78,
-      duration: ATTACK_DURATION * 0.55,
+      rotation: angle + 0.35 * dir,
+      scale: finisher ? 1.05 : 0.78,
+      duration: t * 0.6,
       ease: 'Cubic.easeOut',
     });
     this.scene.tweens.add({
       targets: arc,
       alpha: 0,
-      delay: ATTACK_DURATION * 0.3,
-      duration: ATTACK_DURATION * 0.6,
+      delay: t * 0.3,
+      duration: t * 0.7,
       onComplete: () => arc.destroy(),
     });
+  }
+
+  // ── combo / skill API (used by CombatSystem) ──
+
+  /** Id of the current swing: each swing hits an enemy at most once. */
+  getSwingId(): number { return this.swingId; }
+  /** Step of the swing in progress (0,1 quick slashes, 2 the finisher). */
+  getComboStep(): number { return Math.max(0, this.comboStep); }
+  /** Skill button/key pressed this frame (0..2), read once by the scene. */
+  takeSkillPress(): number | null {
+    const s = this.skillPressedThisFrame;
+    this.skillPressedThisFrame = null;
+    return s;
+  }
+  /** Gear's attack speed (1 = base). */
+  setAttackSpeedMult(m: number): void { this.attackSpeedMult = Math.max(0.5, m); }
+  /** Facing as a world angle (rad). */
+  getFacingAngle(): number { return Phaser.Math.DegToRad(DIRECTION_ANGLES[this.lastDirection] ?? 90); }
+  isCharging(): boolean { return this.chargeTimer > 0; }
+  isSpinning(): boolean { return this.spinTimer > 0; }
+  /** Busy with a dodge, charge or dialog: no skill may start. */
+  canUseSkill(): boolean { return !this.dialogActive && !this.frozen && !this.isJumping && this.chargeTimer <= 0 && this.spinTimer <= 0; }
+
+  /** Sturmangriff: dash along `angle` for `ms` at `speed` px/s, invulnerable. */
+  startCharge(angle: number, ms: number, speed: number): void {
+    if (this.isAttacking) this.endAttack();
+    this.lastDirection = Player.facingFromAngle(angle) as FacingDirection;
+    this.chargeVX = Math.cos(angle) * speed;
+    this.chargeVY = Math.sin(angle) * speed;
+    this.chargeTimer = ms;
+    this.invincibleTimer = Math.max(this.invincibleTimer, ms + 80);
+    const lean = Math.cos(angle) >= 0 ? 14 : -14;
+    this.sprite.setFlipX(Math.cos(angle) < 0);
+    this.scene.tweens.add({ targets: this.sprite, angle: lean, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut',
+      onComplete: () => { this.sprite.angle = 0; } });
+  }
+
+  /** Wirbelwind: spin for `ms` (still walking, a bit slower). */
+  startSpin(ms: number): void {
+    if (this.isAttacking) this.endAttack();
+    this.spinTimer = ms;
   }
 
   /** Turn to face a world angle (used when the bow auto-aims). */
@@ -587,7 +695,7 @@ export class Player extends Phaser.GameObjects.Container {
       // Anim speed follows the actual speed (analog stick, run-up, stop), so
       // the feet never skate.
       const pace = Phaser.Math.Clamp(speed / PLAYER_SPEED, 0.45, 1.4);
-      if (this.sprite.anims) this.sprite.anims.timeScale = pace;
+      if (this.sprite.anims && !this.isAttacking) this.sprite.anims.timeScale = pace;
       if (!this.isAttacking) {
         this.sprite.setScale(KNIGHT_SCALE);
         this.sprite.angle = 0;
@@ -616,7 +724,7 @@ export class Player extends Phaser.GameObjects.Container {
         this.shadow.setScale(1.1 - lift * 0.06, 0.5 - lift * 0.025);
       }
     } else {
-      if (this.sprite.anims) this.sprite.anims.timeScale = 1;
+      if (this.sprite.anims && !this.isAttacking) this.sprite.anims.timeScale = 1;
       this.walkCycle = 0;
       this.lastContact = -1;
       if (!this.isAttacking) {
