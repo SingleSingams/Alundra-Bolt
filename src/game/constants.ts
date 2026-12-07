@@ -170,6 +170,8 @@ export const XP_THRESHOLDS = [40, 110, 210, 340, 490, 660, 850, 1060, 1290] as c
 /** Painted enemy sheets: [idle, walk ×ENEMY_WALK_FRAMES, attack ×ENEMY_ATTACK_FRAMES] */
 export const ENEMY_WALK_FRAMES = 8;
 export const ENEMY_ATTACK_FRAMES = 6;
+/** Enemy sprites painted looking left (the rest look right): their facing flip is inverted. */
+export const ENEMY_FACES_LEFT: readonly string[] = ['enemy-goblin', 'enemy-orc'];
 export const ENEMY_MAX_HP = 4;
 /** Short: melee swings are de-duplicated per swing (swing id), this only
  *  stops a bolt and a slash from double-dipping in the same instant. */

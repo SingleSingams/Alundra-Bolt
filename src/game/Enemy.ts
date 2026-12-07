@@ -3,7 +3,7 @@ import { Player } from './Player';
 import { ELITE_AFFIXES, eliteName,
   TILE_SIZE, ENEMY_MAX_HP, ENEMY_HIT_INVULN_MS, ENEMY_FLASH_MS,
   ENEMY_SCALE_BY_ZONE, ZoneId,
-  ENEMY_KNOCKBACK_SPEED, ENEMY_KNOCKBACK_MS, ENEMY_STUN_MS,
+  ENEMY_KNOCKBACK_SPEED, ENEMY_KNOCKBACK_MS, ENEMY_STUN_MS, ENEMY_FACES_LEFT,
 } from './constants';
 import type { EliteAffix } from './constants';
 
@@ -69,6 +69,8 @@ export class Enemy extends Phaser.GameObjects.Container {
   private hasAttackAnim = false;
   private attackAnimCooldown = 0;
   private attacking = false;
+  /** sprite painted looking left: flip when moving right */
+  private facesLeft = false;
   private knockTimer = 0;
   private stunTimer = 0;
   private knockVX = 0;
@@ -154,6 +156,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       if (this.hasWalkAnim) spr.anims.setProgress(Math.random()); // packs don't step in sync
       this.sprite = spr;
       this.spriteKey = realSpriteKey;
+      this.facesLeft = ENEMY_FACES_LEFT.includes(realSpriteKey);
       this.baseScale = spriteScale;
     } else {
       this.sprite = scene.add.image(0, 0, fallbackKey);
@@ -373,7 +376,7 @@ export class Enemy extends Phaser.GameObjects.Container {
    */
   private updateWalkAnim(body: Phaser.Physics.Arcade.Body): void {
     if (!this.spriteKey || !(this.sprite instanceof Phaser.GameObjects.Sprite)) return;
-    if (Math.abs(body.velocity.x) > 2 && !this.attacking) this.sprite.setFlipX(body.velocity.x < 0);
+    if (Math.abs(body.velocity.x) > 2 && !this.attacking) this.sprite.setFlipX((body.velocity.x < 0) !== this.facesLeft);
     if (this.hasWalkAnim) { this.updatePaintedAnim(body, this.sprite); return; }
     const speed = Math.hypot(body.velocity.x, body.velocity.y);
     const dt = this.scene.game.loop.delta;
@@ -425,7 +428,7 @@ export class Enemy extends Phaser.GameObjects.Container {
   playAttackAnim(towardX?: number): void {
     if (!this.hasAttackAnim || this.attacking || this.attackAnimCooldown > 0 || this.dying) return;
     const spr = this.sprite as Phaser.GameObjects.Sprite;
-    if (towardX !== undefined) spr.setFlipX(towardX < this.x);
+    if (towardX !== undefined) spr.setFlipX((towardX < this.x) !== this.facesLeft);
     this.attacking = true;
     this.attackAnimCooldown = 900;
     spr.setScale(this.baseScale);
