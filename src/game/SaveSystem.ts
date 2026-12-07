@@ -34,6 +34,10 @@ export interface SaveData {
   gold: number;
   /** Collected song-shard ids (Liedfragmente). */
   collectedShards: string[];
+  /** Side-quest rewards are paid on turn-in (-1 = ready to hand in,
+   *  -2 = handed in). Older saves paid on completion: their -1 means
+   *  "rewarded, thanks pending" and is migrated to -2. */
+  questsV2: boolean;
 }
 
 /** The pre-stats save shape (kept only for migration). */
@@ -80,6 +84,7 @@ const defaults: SaveData = {
   bossDefeated: false,
   gold: 0,
   collectedShards: [],
+  questsV2: true,
 };
 
 function parseSlot(slot: number): SaveData | null {
@@ -104,7 +109,8 @@ function parseSlot(slot: number): SaveData | null {
       questShieldFound: p.questShieldFound ?? defaults.questShieldFound,
       questBossKilled: p.questBossKilled ?? defaults.questBossKilled,
       materials: p.materials ?? defaults.materials,
-      sideQuests: p.sideQuests ?? defaults.sideQuests,
+      sideQuests: p.questsV2 ? (p.sideQuests ?? {})
+        : Object.fromEntries(Object.entries(p.sideQuests ?? {}).map(([k, v]) => [k, v === -1 ? -2 : v])),
       seenStoryBeats: p.seenStoryBeats ?? defaults.seenStoryBeats,
       attackBonus: p.attackBonus ?? legacyInv.filter(i => i === 'sword_upgrade').length * 2,
       projectileDamage: p.projectileDamage ?? defaults.projectileDamage,
@@ -115,6 +121,7 @@ function parseSlot(slot: number): SaveData | null {
       bossDefeated: p.bossDefeated ?? defaults.bossDefeated,
       gold: p.gold ?? defaults.gold,
       collectedShards: p.collectedShards ?? defaults.collectedShards,
+      questsV2: true,
     };
   } catch {
     return null;

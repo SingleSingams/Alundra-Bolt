@@ -49,8 +49,9 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
       materials: save?.materials ?? {},
       // quest hearts are stats, too: Brida's blessing stays earned
       sideQuests: Object.fromEntries(SIDE_QUESTS
-        .filter(q => q.rewardItem === 'hp_up' && (save?.sideQuests?.[q.id] ?? 0) < 0)
+        .filter(q => q.rewardItem === 'hp_up' && save?.sideQuests?.[q.id] === -2)
         .map(q => [q.id, -2])),
+      questsV2: true,
       seenStoryBeats: [],
       attackBonus: save?.attackBonus ?? 0,
       projectileDamage: save?.projectileDamage ?? 1,

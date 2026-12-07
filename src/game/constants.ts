@@ -320,8 +320,16 @@ export interface SideQuestState {
   title: string;
   progress: number;
   goal: number;
+  /** handed in (reward received) */
   done: boolean;
+  /** goal reached — hand it in at `returnTo` */
+  ready: boolean;
+  /** who to talk to next when ready (giver, or the recipient of a message) */
+  returnTo?: string;
 }
+
+/** Quest marker over an NPC: new task, ready to hand in, or in progress. */
+export type QuestMarker = 'offer' | 'turnin' | 'active';
 
 export type ShopItemId = 'heal_potion' | 'shield_charge' | 'heart' | 'projectile_upgrade';
 
@@ -411,7 +419,7 @@ export interface MinimapData {
   /** Zone exits (always visible — the way out must be findable). */
   exits: MinimapDot[];
   /** NPCs; crafters/shops get their own color. */
-  npcs: Array<MinimapDot & { crafter: boolean }>;
+  npcs: Array<MinimapDot & { crafter: boolean; quest?: QuestMarker }>;
   zone: ZoneId;
   exploredChunks: string[];
 }

@@ -29,6 +29,7 @@ const FULL_SAVE = {
   bossDefeated: false,
   gold: 25,
   collectedShards: ['shard_1'] as string[],
+  questsV2: true,
 };
 
 describe('SaveSystem', () => {
@@ -139,5 +140,23 @@ describe('SaveSystem', () => {
     expect(loaded?.shieldCharges).toBe(1);
     expect(loaded?.posY).toBe(512);
     expect(loaded?.collectedShards).toEqual(['shard_1']);
+  });
+});
+
+describe('quest turn-in migration (questsV2)', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('old saves paid quest rewards on completion: their -1 becomes -2 (no double reward)', () => {
+    localStorage.setItem('verdant-chronicles-save-0', JSON.stringify({ level: 3, sideQuests: { elara_herbs: -1, bram_dragons: 1, magnus_table: -2 } }));
+    SaveSystem.setSlot(0);
+    const loaded = SaveSystem.load();
+    expect(loaded?.sideQuests).toEqual({ elara_herbs: -2, bram_dragons: 1, magnus_table: -2 });
+    expect(loaded?.questsV2).toBe(true);
+  });
+
+  it('new saves keep -1 = ready to hand in', () => {
+    localStorage.setItem('verdant-chronicles-save-0', JSON.stringify({ level: 3, questsV2: true, sideQuests: { elara_herbs: -1 } }));
+    SaveSystem.setSlot(0);
+    expect(SaveSystem.load()?.sideQuests).toEqual({ elara_herbs: -1 });
   });
 });

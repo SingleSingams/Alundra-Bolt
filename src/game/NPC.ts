@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { CraftStation } from './constants';
+import { CraftStation, QuestMarker } from './constants';
 export { NPC_SPRITE_KEYS } from './constants';
 
 const NPC_SCALE = 0.24;
@@ -133,6 +133,61 @@ export class NPC extends Phaser.GameObjects.Container {
     // static NPC — nothing per-frame; depth set once in the constructor
   }
 
+  /** Quest marker shown over the head (null = none). */
+  public questMarker: QuestMarker | undefined;
+  private markerImg: Phaser.GameObjects.Image | null = null;
+
+  /** ! new task · ✓ hand in / deliver · … in progress. Always visible, so
+   *  quest givers can be spotted from afar (the name tag only shows nearby). */
+  setQuestMarker(marker: QuestMarker | undefined): void {
+    if (marker === this.questMarker) return;
+    this.questMarker = marker;
+    const scene = this.scene;
+    if (!marker) {
+      if (this.markerImg) { scene.tweens.killTweensOf(this.markerImg); this.markerImg.destroy(); this.markerImg = null; }
+      return;
+    }
+    NPC.ensureMarkerTextures(scene);
+    // a world object of its own on top of everything (like the speech
+    // bubbles): trees in front of the NPC must not hide it
+    if (!this.markerImg) this.markerImg = scene.add.image(this.x, this.y - 58, `qmark-${marker}`).setOrigin(0.5, 1).setDepth(4300);
+    const img = this.markerImg;
+    scene.tweens.killTweensOf(img);
+    img.setTexture(`qmark-${marker}`).setScale(0.5).setPosition(this.x, this.y - 58).setAlpha(marker === 'active' ? 0.8 : 1);
+    if (marker !== 'active') {
+      scene.tweens.add({ targets: img, y: this.y - 63, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+  }
+
+  /** Badge textures (2x, drawn once): a pin with a glyph. */
+  static ensureMarkerTextures(scene: Phaser.Scene): void {
+    if (scene.textures.exists('qmark-offer')) return;
+    const make = (key: string, fill: string, ring: string, glyph: string, glyphColor: string, glow: string) => {
+      const W = 56, H = 64, cx = 28, cy = 26, r = 19;
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const g = canvas.getContext('2d')!;
+      // soft glow
+      const grad = g.createRadialGradient(cx, cy, r * 0.6, cx, cy, r + 9);
+      grad.addColorStop(0, glow); grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad; g.beginPath(); g.arc(cx, cy, r + 9, 0, Math.PI * 2); g.fill();
+      // pin: circle + point
+      g.fillStyle = ring;
+      g.beginPath(); g.arc(cx, cy, r + 2.5, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(cx - 9, cy + r - 2); g.lineTo(cx + 9, cy + r - 2); g.lineTo(cx, H - 4); g.closePath(); g.fill();
+      g.fillStyle = fill;
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = glyphColor;
+      g.font = 'bold 28px ui-sans-serif, system-ui, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(glyph, cx, cy + 1.5);
+      scene.textures.addCanvas(key, canvas);
+    };
+    make('qmark-offer', '#f59e0b', '#fef3c7', '!', '#3b1d04', 'rgba(251,191,36,0.55)');
+    make('qmark-turnin', '#16a34a', '#dcfce7', '✓', '#ffffff', 'rgba(74,222,128,0.6)');
+    make('qmark-active', '#57534e', '#d6d3d1', '…', '#f5f5f4', 'rgba(0,0,0,0)');
+  }
+
   private nameShown = true;
 
   /** Name tags only near Kael — a screen full of labels hides the world. */
@@ -162,13 +217,20 @@ export class NPC extends Phaser.GameObjects.Container {
       }).setOrigin(0.5, 1).setDepth(4400);
     }
     const b = this.bubble;
+    // above the quest marker, if there is one, so it never covers the "!"/"✓"
+    const top = this.markerImg ? 92 : 50;
     scene.tweens.killTweensOf(b);
-    b.setText(text).setAlpha(0).setVisible(true).setY(this.y - 46);
-    scene.tweens.add({ targets: b, alpha: 1, y: this.y - 50, duration: 220, ease: 'Sine.easeOut' });
+    b.setText(text).setAlpha(0).setVisible(true).setY(this.y - top + 4);
+    scene.tweens.add({ targets: b, alpha: 1, y: this.y - top, duration: 220, ease: 'Sine.easeOut' });
     scene.tweens.add({ targets: b, alpha: 0, delay: ms, duration: 400, onComplete: () => b.setVisible(false) });
   }
 
   destroy(fromScene?: boolean): void {
+    if (this.markerImg) {
+      this.scene?.tweens.killTweensOf(this.markerImg);
+      this.markerImg.destroy();
+      this.markerImg = null;
+    }
     if (this.bubble) {
       this.scene?.tweens.killTweensOf(this.bubble);
       this.bubble.destroy();

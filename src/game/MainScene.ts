@@ -64,6 +64,7 @@ import {
   RESOURCE_NODE_COUNTS,
   ESSENCE_DROP_CHANCE,
   SideQuestState,
+  QuestMarker,
   AIM_ASSIST_RANGE,
   AIM_ASSIST_CONE_DEG,
   MELEE_SNAP_RANGE,
@@ -824,6 +825,7 @@ export class MainScene extends Phaser.Scene {
         this.physics.add.collider(this.player, npc as unknown as Phaser.GameObjects.GameObject),
       );
     }
+    this.refreshQuestMarkers();
   }
 
   // ─── Boss ─────────────────────────────────────────────────────────────────
@@ -1453,7 +1455,7 @@ export class MainScene extends Phaser.Scene {
         ? { nx: this.boss.x * sx, ny: this.boss.y * sy } : null,
       chests: this.items.filter(i => i.active && i.itemType === 'chest' && !i.isOpened()).map(i => ({ nx: i.x * sx, ny: i.y * sy })),
       exits: this.transitionZones.map(t => ({ nx: t.zone.x * sx, ny: t.zone.y * sy })),
-      npcs: this.npcs.filter(n => n.active).map(n => ({ nx: n.x * sx, ny: n.y * sy, crafter: !!n.station || n.isShop })),
+      npcs: this.npcs.filter(n => n.active).map(n => ({ nx: n.x * sx, ny: n.y * sy, crafter: !!n.station || n.isShop, quest: n.questMarker })),
       zone: this.currentZone,
       exploredChunks: [...this.exploredChunks],
     };
@@ -1494,6 +1496,7 @@ export class MainScene extends Phaser.Scene {
       questBossKilled: this.questBossKilled,
       materials: { ...this.materials },
       sideQuests: { ...this.sideQuests },
+      questsV2: true,
       seenStoryBeats: [...this.seenStoryBeats],
       attackBonus: this.attackBonus,
       projectileDamage: this.currentProjectileDamage,
@@ -1678,7 +1681,7 @@ export class MainScene extends Phaser.Scene {
     const count = (s: LevelUpSkill) => this.chosenSkills.filter(k => k === s).length;
     this.recalculateAttackDamage();
     // + one heart per finished side quest that rewards one (Brida's blessing)
-    const questHearts = SIDE_QUESTS.filter(q => q.rewardItem === 'hp_up' && (this.sideQuests[q.id] ?? 0) < 0).length;
+    const questHearts = SIDE_QUESTS.filter(q => q.rewardItem === 'hp_up' && this.sideQuests[q.id] === -2).length;
     this.player.setMaxHp(Math.min(MAX_HP_CAP, MAX_HP + 2 * count('hp_up') + 2 * questHearts));
     this.player.setSpeedMult(Math.pow(1.15, count('speed_up')));
     this.doubleShot = count('double_shot') > 0;
@@ -1801,9 +1804,9 @@ export class MainScene extends Phaser.Scene {
       } else if (progress >= 0 && progress < quest.goal) {
         if (quest.activeLines) this.queueQuestDialog(quest.activeLines, false);
       } else if (progress === -1) {
-        // Completed but not yet thanked: the payoff dialog, once.
-        this.sideQuests[quest.id] = -2;
+        // Goal reached: hand it in — the payoff dialog and the reward.
         this.queueQuestDialog(quest.doneLines, true, quest.doneVoice);
+        this.turnInSideQuest(quest.id);
         changed = true;
       }
     }
@@ -2012,10 +2015,30 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
+  /** Goal reached: the quest waits to be handed in (✓ over the NPC). */
   private completeSideQuest(questId: string): void {
     const quest = SIDE_QUESTS.find(q => q.id === questId);
     if (!quest) return;
     this.sideQuests[questId] = -1;
+    SoundSystem.playPickup();
+    this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `${quest.title} erfüllt! ✓ Abgeben: ${MainScene.npcName(quest.giver)}`);
+    this.refreshQuestMarkers();
+  }
+
+  /** Display name of an NPC id (from any zone). */
+  private static npcName(id: string): string {
+    for (const cfg of Object.values(ZONE_CONFIGS)) {
+      const n = cfg.npcs.find(d => d.id === id);
+      if (n) return n.name;
+    }
+    return id;
+  }
+
+  /** Talking to the giver with the goal reached: reward. */
+  private turnInSideQuest(questId: string): void {
+    const quest = SIDE_QUESTS.find(q => q.id === questId);
+    if (!quest) return;
+    this.sideQuests[questId] = -2;
     this.gainXp(quest.rewardXp);
     this.addGold(quest.rewardGold);
     switch (quest.rewardItem) {
@@ -2031,20 +2054,45 @@ export class MainScene extends Phaser.Scene {
     }
     SoundSystem.playLevelUp();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0x4ade80, 14, 70, 500);
-    this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `${quest.title} erfüllt! ${quest.rewardLabel}`);
+    this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `${quest.title} abgegeben! ${quest.rewardLabel}`);
+  }
+
+  /** Which marker an NPC shows: ✓ hand in / deliver > ! new task > … running. */
+  private questMarkerFor(npcId: string): QuestMarker | undefined {
+    let marker: QuestMarker | undefined;
+    for (const q of SIDE_QUESTS) {
+      const p = this.sideQuests[q.id];
+      if (q.giver === npcId && p === -1) return 'turnin';
+      if (q.kind === 'talk_npc' && q.targetNpc === npcId && p !== undefined && p >= 0 && p < q.goal) return 'turnin';
+      if (q.giver === npcId && p === undefined) marker = 'offer';
+      else if (q.giver === npcId && p !== undefined && p >= 0 && marker !== 'offer') marker = 'active';
+    }
+    return marker;
+  }
+
+  private refreshQuestMarkers(): void {
+    for (const npc of this.npcs) if (npc.active) npc.setQuestMarker(this.questMarkerFor(npc.npcId));
   }
 
   private emitSideQuests(): void {
     const list: SideQuestState[] = SIDE_QUESTS
       .filter(q => this.sideQuests[q.id] !== undefined)
-      .map(q => ({
-        id: q.id,
-        title: q.title,
-        progress: this.sideQuests[q.id] < 0 ? q.goal : this.sideQuests[q.id],
-        goal: q.goal,
-        done: this.sideQuests[q.id] < 0,
-      }));
+      .map(q => {
+        const p = this.sideQuests[q.id];
+        const deliver = q.kind === 'talk_npc' && p >= 0 && p < q.goal;
+        return {
+          id: q.id,
+          title: q.title,
+          progress: p < 0 ? q.goal : p,
+          goal: q.goal,
+          done: p === -2,
+          ready: p === -1,
+          returnTo: p === -1 ? MainScene.npcName(q.giver)
+            : deliver && q.targetNpc ? MainScene.npcName(q.targetNpc) : undefined,
+        };
+      });
     this.game.events.emit(GAME_EVENTS.SIDE_QUESTS_UPDATE, list);
+    this.refreshQuestMarkers();
   }
 
   // ─── Camera & depth ───────────────────────────────────────────────────────

@@ -144,7 +144,19 @@ function drawMinimap(ctx: CanvasRenderingContext2D, W: number, H: number, data: 
     ctx.fillStyle = '#f59e0b';
     ctx.fillRect(c.nx * W - 4 * k, c.ny * H - 3 * k, 8 * k, 6 * k);
   }
-  for (const n of data.npcs ?? []) dot(n.nx, n.ny, 4, n.crafter ? '#22d3ee' : '#60a5fa');
+  for (const n of data.npcs ?? []) {
+    dot(n.nx, n.ny, 4, n.crafter ? '#22d3ee' : '#60a5fa');
+    // quest markers: ! new task, ✓ hand in (the "…" of running quests stays off the map)
+    if (n.quest === 'offer' || n.quest === 'turnin') {
+      const x = n.nx * W, y = n.ny * H - 9 * k;
+      ctx.fillStyle = n.quest === 'offer' ? '#f59e0b' : '#16a34a';
+      ctx.beginPath(); ctx.arc(x, y, 6 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = n.quest === 'offer' ? '#3b1d04' : '#ffffff';
+      ctx.font = `bold ${Math.round(9 * k)}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(n.quest === 'offer' ? '!' : '✓', x, y + 0.5 * k);
+    }
+  }
   for (const e of data.enemies) dot(e.nx, e.ny, 3.2, '#ef4444');
   if (data.boss) dot(data.boss.nx, data.boss.ny, 6, '#a855f7');
   if (data.objective) {
@@ -273,7 +285,8 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
     const id = window.setTimeout(() => setQuestOpen(false), 12000);
     return () => window.clearTimeout(id);
   }, [questOpen]);
-  const activeSide = (sideQuests ?? []).filter(q => !q.done);
+  // ready-to-hand-in quests first: they need a visit
+  const activeSide = (sideQuests ?? []).filter(q => !q.done).sort((a, b) => Number(b.ready) - Number(a.ready));
   const xpPct = nextLevelXp ? Math.min(xp / nextLevelXp, 1) : 1;
 
   // side effects (onMapToggle → game event) stay outside the state updaters
@@ -378,10 +391,19 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
                   {activeSide.length > 0 && (
                     <div className={cn(quest && 'mt-1.5 pt-1 border-t border-stone-700/60')}>
                       <div className="text-[8px] font-bold tracking-widest text-emerald-500/80 uppercase">Nebenaufgaben</div>
-                      {activeSide.slice(0, 3).map(q => (
-                        <div key={q.id} className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[9px] text-emerald-100 truncate flex-1">{q.title}</span>
-                          <span className="text-[9px] font-mono text-stone-400 shrink-0">{q.progress}/{q.goal}</span>
+                      {activeSide.slice(0, 4).map(q => (
+                        <div key={q.id} className="mt-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className={cn('text-[9px] truncate flex-1', q.ready ? 'text-green-300 font-semibold' : 'text-emerald-100')}>
+                              {q.ready ? '✓ ' : ''}{q.title}
+                            </span>
+                            {!q.ready && <span className="text-[9px] font-mono text-stone-400 shrink-0">{q.progress}/{q.goal}</span>}
+                          </div>
+                          {q.returnTo && (
+                            <div className="text-[8px] text-green-400/90 leading-tight truncate">
+                              {q.ready ? 'Abgeben: ' : 'Überbringen: '}{q.returnTo}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -472,6 +494,8 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
               <span><span className="inline-block w-2 h-2 rounded-full border-2 border-amber-400 mr-1 align-middle" />Ziel</span>
               <span><span className="inline-block w-1.5 h-2.5 bg-[#fde68a] mr-1 align-middle" />Ausgang</span>
               <span><span className="inline-block w-2 h-2 rounded-full bg-[#60a5fa] mr-1 align-middle" />Leute</span>
+              <span><span className="inline-flex w-3 h-3 rounded-full bg-[#f59e0b] text-[#3b1d04] text-[8px] font-bold items-center justify-center mr-1 align-middle">!</span>Aufgabe</span>
+              <span><span className="inline-flex w-3 h-3 rounded-full bg-[#16a34a] text-white text-[8px] font-bold items-center justify-center mr-1 align-middle">✓</span>Abgeben</span>
               <span><span className="inline-block w-2 h-1.5 bg-[#f59e0b] mr-1 align-middle" />Truhe</span>
               <span><span className="inline-block w-2 h-2 rounded-full bg-[#ef4444] mr-1 align-middle" />Gegner</span>
             </div>
