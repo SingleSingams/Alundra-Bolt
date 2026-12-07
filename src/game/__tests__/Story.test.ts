@@ -302,3 +302,46 @@ describe('forest quests (Schritt 2)', () => {
     }
   });
 });
+
+describe('Silberufer (Schritt 3)', () => {
+  it('every lakeside resident has a quest, a sprite and barks', async () => {
+    const { SIDE_QUESTS, NPC_BARKS, ZONE_ENTRY_BEATS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    for (const id of ['gerold', 'wenna', 'nele', 'brida']) {
+      expect(ZONE_CONFIGS.lakeside.npcs.some(n => n.id === id), id).toBe(true);
+      expect(NPC_BARKS[id]?.length, id).toBeGreaterThan(0);
+      expect(SIDE_QUESTS.some(q => q.giver === id), id).toBe(true);
+    }
+    expect(SIDE_QUESTS.find(q => q.id === 'agnes_tea')?.targetNpc).toBe('brida');
+    expect(ZONE_ENTRY_BEATS.lakeside?.lines.length).toBeGreaterThan(0);
+  });
+
+  it('enough crabs for Gerold, and Brida\'s mementos each have their own picture', async () => {
+    const { SIDE_QUESTS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const crabs = ZONE_CONFIGS.lakeside.enemySpawns.filter(e => e.type === 'crab').length;
+    for (const q of SIDE_QUESTS.filter(x => x.kind === 'kill_crab')) expect(crabs).toBeGreaterThanOrEqual(q.goal);
+    const brida = SIDE_QUESTS.find(q => q.id === 'brida_memories')!;
+    const textures = brida.fetch!.spots.map(sp => sp.texture);
+    expect(new Set(textures).size).toBe(3);
+    expect(brida.rewardItem).toBe('hp_up');
+  });
+
+  it('nothing quest-related lies in the lake', async () => {
+    const { SIDE_QUESTS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const { TILE_SIZE, WORLD_WIDTH, WORLD_HEIGHT } = await import('../constants');
+    // keep in sync with LAKE.water in WorldDressing
+    const water = { cx: 420, cy: 390, rx: 248, ry: 114 };
+    const inLake = (x: number, y: number) => ((x - water.cx) / (water.rx + 24)) ** 2 + ((y - water.cy) / (water.ry + 24)) ** 2 < 1;
+    const cx = WORLD_WIDTH / 2, cy = WORLD_HEIGHT / 2;
+    const pts: Array<[string, number, number]> = [];
+    for (const q of SIDE_QUESTS) {
+      if (q.fetch?.zone === 'lakeside') for (const sp of q.fetch.spots) pts.push([q.id, (sp.tx + 0.5) * TILE_SIZE, (sp.ty + 0.5) * TILE_SIZE]);
+      if (q.catch?.zone === 'lakeside') for (const [dx, dy] of q.catch.spots) pts.push([q.id, cx + dx, cy + dy]);
+    }
+    for (const e of ZONE_CONFIGS.lakeside.enemySpawns) pts.push(['enemy', (e.tx + 0.5) * TILE_SIZE, (e.ty + 0.5) * TILE_SIZE]);
+    for (const n of ZONE_CONFIGS.lakeside.npcs) pts.push([n.id, n.x, n.y]);
+    for (const [id, x, y] of pts) expect(inLake(x, y), `${id} at ${x},${y}`).toBe(false);
+  });
+});

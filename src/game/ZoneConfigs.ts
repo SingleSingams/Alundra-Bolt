@@ -26,6 +26,81 @@ const cx = WORLD_WIDTH / 2;
 const cy = WORLD_HEIGHT / 2;
 
 export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
+  // Schritt 3: a side area west of the village — the lake where Mira and
+  // Arthos grew up (see dressLakeside for the lake, houses and mill)
+  lakeside: {
+    numTrees: 34,
+    obstacleDensity: 0.01,
+    enemySpawns: [
+      { tx: 24, ty: 7, axis: 'x', type: 'crab' },
+      { tx: 8, ty: 19, axis: 'x', type: 'crab' },
+      { tx: 16, ty: 27, axis: 'y', type: 'crab' },
+      { tx: 31, ty: 14, axis: 'y', type: 'crab' },
+      { tx: 35, ty: 28, axis: 'x', type: 'crab' },
+      { tx: 22, ty: 35, axis: 'x', type: 'crab' },
+      { tx: 6, ty: 26, axis: 'y', type: 'crab' },
+    ],
+    heartSpawns: [{ tx: 28, ty: 26 }],
+    npcs: [
+      {
+        id: 'gerold',
+        name: 'Fischer Gerold',
+        spriteKey: 'npc-gerold',
+        portrait: 'assets/portraits/gerold.webp',
+        x: 772,
+        y: 528,
+        lines: [
+          'Hmpf. Ein Ritter am Silberufer. Das letzte Mal, dass hier einer war, hatte ich noch Haare.',
+          'Der See war mal so klar, dass man die Steine am Grund zählen konnte. Jetzt kriechen Krebse aus dem Schlick. Mit violetten Augen.',
+          'Fisch? Hab keinen. Die Biester fressen mir alles vom Haken.',
+        ],
+      },
+      {
+        id: 'wenna',
+        name: 'Müllerin Wenna',
+        spriteKey: 'npc-wenna',
+        portrait: 'assets/portraits/wenna.webp',
+        x: 1004,
+        y: 1090,
+        lines: [
+          'Willkommen am Silberufer! Mehl hab ich grad keins, aber gute Laune für zwei.',
+          'Meine Mühle mahlt für drei Dörfer. Wenn sie sich dreht. Im Moment dreht sich nur mein Magen.',
+        ],
+      },
+      {
+        id: 'nele',
+        name: 'Nele',
+        spriteKey: 'npc-nele',
+        portrait: 'assets/portraits/nele.webp',
+        x: 548,
+        y: 612,
+        lines: [
+          'Bist du ein echter Ritter? Mit echtem Schwert? Darf ich mal… nein? Na gut.',
+          'Opa Gerold sagt, ich soll nicht so weit raus. Opa Gerold sagt viel.',
+        ],
+      },
+      {
+        id: 'brida',
+        name: 'Die alte Brida',
+        spriteKey: 'npc-brida',
+        portrait: 'assets/portraits/brida.webp',
+        x: 420,
+        y: 1124,
+        lines: [
+          'Schritte, die ich nicht kenne… schwer, aber freundlich. Setz dich, Fremder. Die Bank hält noch.',
+          'Ich sehe nichts mehr, mein Junge. Aber ich höre den See. Und manchmal höre ich ein Lied darin.',
+          'In diesem Haus haben einmal zwei Kinder gewohnt. Ich habe ihnen Gute-Nacht-Geschichten erzählt. Das ist lange her. Sehr lange.',
+        ],
+      },
+    ],
+    transitions: { east: 'grasslands' },
+    clearings: [
+      { tx: 13, ty: 12, r: 9 }, // the lake
+      { tx: 27, ty: 11, r: 3 }, // fisher's hut
+      { tx: 10, ty: 33, r: 4 }, // the old house
+      { tx: 34, ty: 32, r: 3 }, // the mill
+    ],
+  },
   grasslands: {
     numTrees: 16,       // fewer trees — buildings fill the space
     obstacleDensity: 0, // no random rocks — village roads should be clear
@@ -216,7 +291,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
         ],
       },
     ],
-    transitions: { east: 'forest' },
+    transitions: { west: 'lakeside', east: 'forest' },
     secretWall: { tx: 6, ty: 28, reward: 'sword_upgrade' },
     shards: [{ id: 'shard_1', tx: 34, ty: 35 }],
   },

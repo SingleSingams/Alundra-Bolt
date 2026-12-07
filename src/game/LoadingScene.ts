@@ -50,7 +50,7 @@ export class LoadingScene extends Phaser.Scene {
     const enemySprites = [
       'enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger',
       'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant',
-      'enemy-wolf', 'enemy-guardian',
+      'enemy-wolf', 'enemy-guardian', 'enemy-crab',
     ];
     for (const key of enemySprites) {
       this.load.spritesheet(key, `assets/${key}.webp`, {
@@ -69,6 +69,8 @@ export class LoadingScene extends Phaser.Scene {
       'building-farm', 'building-tavern', 'building-apothecary', 'building-market',
       'building-blacksmith', 'building-windmill', 'building-watchtower', 'building-manor',
       'building-bakery', 'building-chapel', 'building-cottage',
+      // Silberufer
+      'building-fisher-hut', 'building-lake-mill', 'building-farm-ruin',
     ];
     for (const key of buildings) {
       this.load.image(key, `assets/${key}.webp`);
@@ -81,6 +83,8 @@ export class LoadingScene extends Phaser.Scene {
       'decor-dungeon-gate', 'decor-dungeon-wall',
       ...DRESSING_KEYS,
       ...ANIMAL_KEYS,
+      // Silberufer: the lake decal and Brida's three mementos
+      'decor-lake', 'quest-toy-sword', 'quest-ribbon', 'quest-music-box',
     ];
     for (const key of decors) {
       this.load.image(key, `assets/${key}.webp`);
@@ -145,7 +149,7 @@ export class LoadingScene extends Phaser.Scene {
     }
     single('knight-hurt', 'knight');
     single('knight-death', 'knight');
-    for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant', 'enemy-wolf', 'enemy-guardian']) {
+    for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant', 'enemy-wolf', 'enemy-guardian', 'enemy-crab']) {
       single(`${key}-idle`, key);
       single(`${key}-walk`, key);
     }

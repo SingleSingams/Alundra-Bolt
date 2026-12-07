@@ -20,7 +20,9 @@ export type EnemyType = 'basic' | 'ranger' | 'shielder' | 'speedrunner' | 'drago
   /** shadow wolf: fast pack hunter of the forest */
   | 'wolf'
   /** the corrupted forest guardian (quest mini-boss) */
-  | 'guardian';
+  | 'guardian'
+  /** mud crab of the Silberufer: tough shell, slow */
+  | 'crab';
 
 const ENEMY_SPRITE_SCALE = 0.145; // 256px frame → ~37px visual
 
@@ -72,6 +74,9 @@ export class Enemy extends Phaser.GameObjects.Container {
       this.maxHp = Math.round((type === 'dragon-red' ? 8 : 6) * hpMult);
       this.hp = this.maxHp;
       this.contactDamage = Math.round((type === 'dragon-red' ? 4 : 3) * damageMult);
+    } else if (type === 'crab') {
+      this.maxHp = Math.round(6 * hpMult);
+      this.hp = this.maxHp;
     } else if (type === 'guardian') {
       this.maxHp = Math.round(18 * hpMult);
       this.hp = this.maxHp;
@@ -80,6 +85,7 @@ export class Enemy extends Phaser.GameObjects.Container {
     this.chaseSpeed = type === 'speedrunner' ? ENEMY_SPEED * 2.1
       : type === 'wolf' ? ENEMY_SPEED * 1.75
       : type === 'guardian' ? ENEMY_SPEED * 0.55
+      : type === 'crab' ? ENEMY_SPEED * 0.8
       : type === 'dragon' || type === 'dragon-red' ? ENEMY_SPEED * 0.7
       : ENEMY_SPEED;
 
@@ -94,6 +100,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       : type === 'dragon-red' ? 'enemy-red-dragon'
       : type === 'wolf' ? 'enemy-wolf'
       : type === 'guardian' ? 'enemy-guardian'
+      : type === 'crab' ? 'enemy-crab'
       : null;
 
     const fallbackKey = type === 'ranger' ? 'enemy-ranger'
@@ -108,6 +115,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       const spriteScale = (type === 'dragon' || type === 'dragon-red') ? ENEMY_SPRITE_SCALE * 1.45
         : type === 'guardian' ? ENEMY_SPRITE_SCALE * 3.9
         : type === 'wolf' ? ENEMY_SPRITE_SCALE * 1.4
+        : type === 'crab' ? ENEMY_SPRITE_SCALE * 1.15
         : type === 'speedrunner' ? ENEMY_SPRITE_SCALE * 1.05
         : ENEMY_SPRITE_SCALE * 1.1;
       const spr = scene.add.sprite(0, 0, realSpriteKey, 0).setScale(spriteScale);

@@ -66,6 +66,7 @@ export const XP_BY_ENEMY_TYPE: Record<string, number> = {
   'dragon-red': 20,
   wolf:         6,
   guardian:     40,
+  crab:         5,
 };
 // More quests and two more zones' worth of content (the "1 hour" plan):
 // the curve continues past level 6 instead of capping early.
@@ -85,6 +86,7 @@ export const HAZARD_DAMAGE_INTERVAL = 1000;
  * NG+ multipliers stack on top.
  */
 export const ENEMY_SCALE_BY_ZONE: Record<ZoneId, { hpMult: number; contactDamage: number }> = {
+  lakeside:         { hpMult: 1.0,  contactDamage: 1 },
   grasslands:       { hpMult: 1.0,  contactDamage: 1 },
   forest:           { hpMult: 1.25, contactDamage: 2 },
   dungeon:          { hpMult: 1.5,  contactDamage: 2 },
@@ -101,10 +103,12 @@ export const NPC_SPRITE_KEYS = [
   'npc-hilde', 'npc-jorin', 'npc-tim', 'npc-ella', 'npc-liras', 'npc-ole', 'npc-agnes', 'npc-brann',
   // forest (Schritt 2)
   'npc-rowan', 'npc-morla', 'npc-pim', 'npc-jasper',
+  // Silberufer (Schritt 3)
+  'npc-gerold', 'npc-wenna', 'npc-nele', 'npc-brida',
 ] as const;
 
 /** Painted village animals (single images; motion is procedural, Critter.ts). */
-export const ANIMAL_KEYS = ['animal-hen', 'animal-cat', 'animal-dog', 'animal-sheep'] as const;
+export const ANIMAL_KEYS = ['animal-hen', 'animal-cat', 'animal-dog', 'animal-sheep', 'animal-duck'] as const;
 
 /**
  * Painted world-dressing props (WorldDressing.ts). `width` is the in-game
@@ -136,6 +140,8 @@ export const DRESSING: Record<string, DressingSpec> = {
   'decor-signpost':     { width: 42 },
   // Schritt 2 — the hunters' camp and the old forest
   'decor-tent':          { width: 74, block: [58, 22] },
+  'decor-pier':          { width: 112 },
+  'decor-reeds':         { width: 50 },
   'decor-hunting-stand': { width: 58, block: [42, 18] },
   'decor-fairy-ring':    { width: 116 },
   'decor-forest-shrine': { width: 46, block: [34, 14] },
@@ -288,6 +294,7 @@ export const RECIPES: Recipe[] = [
 
 /** Resource node spawn counts per zone (kind → count). */
 export const RESOURCE_NODE_COUNTS: Record<ZoneId, Partial<Record<Exclude<MaterialId, 'essence'>, number>>> = {
+  lakeside:         { wood: 5, herb: 4, stone: 2 },
   grasslands:       { herb: 5, wood: 4, stone: 2 },
   forest:           { wood: 6, herb: 4, stone: 3 },
   dungeon:          { stone: 5, ore: 3 },
@@ -345,6 +352,7 @@ export const GOLD_BY_ENEMY_TYPE: Record<string, number> = {
   'dragon-red': 8,
   wolf: 3,
   guardian: 40,
+  crab: 3,
 };
 export const GOLD_DROP_VARIANCE = 0.25;
 export const GOLD_BOSS = 50;
@@ -418,11 +426,12 @@ export interface ObjectiveInfo {
 
 export type InventoryItem = 'heart' | 'sword_upgrade' | 'potion' | 'shield_fragment' | 'projectile_upgrade';
 
-export type ZoneId = 'grasslands' | 'forest' | 'dungeon' | 'dungeon_interior' | 'boss_room';
+export type ZoneId = 'lakeside' | 'grasslands' | 'forest' | 'dungeon' | 'dungeon_interior' | 'boss_room';
 
 export interface LootEntry { item: InventoryItem; weight: number; }
 
 export const ZONE_LOOT_TABLE: Record<ZoneId, LootEntry[]> = {
+  lakeside:         [{ item: 'heart', weight: 50 }, { item: 'potion', weight: 35 }, { item: 'sword_upgrade', weight: 15 }],
   grasslands:       [{ item: 'heart', weight: 50 }, { item: 'potion', weight: 30 }, { item: 'sword_upgrade', weight: 20 }],
   forest:           [{ item: 'heart', weight: 50 }, { item: 'potion', weight: 30 }, { item: 'sword_upgrade', weight: 20 }],
   dungeon:          [{ item: 'heart', weight: 30 }, { item: 'potion', weight: 30 }, { item: 'sword_upgrade', weight: 25 }, { item: 'shield_fragment', weight: 15 }],
@@ -447,6 +456,7 @@ export interface ZoneMeta {
 }
 
 export const ZONES: Record<ZoneId, ZoneMeta> = {
+  lakeside:          { id: 'lakeside',          name: 'Silberufer',       tint: 0xffffff },
   grasslands:        { id: 'grasslands',        name: 'Grasland',         tint: 0xffffff },
   forest:            { id: 'forest',            name: 'Wald',             tint: 0x78a878 },
   dungeon:           { id: 'dungeon',           name: 'Verlies-Eingang',  tint: 0x8a8a8a },
@@ -454,7 +464,8 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
   boss_room:         { id: 'boss_room',         name: 'Bosskammer',       tint: 0x5a2850 },
 };
 
-export const ZONE_ORDER: ZoneId[] = ['grasslands', 'forest', 'dungeon', 'dungeon_interior', 'boss_room'];
+/** West → east. The Silberufer is a side area west of the village. */
+export const ZONE_ORDER: ZoneId[] = ['lakeside', 'grasslands', 'forest', 'dungeon', 'dungeon_interior', 'boss_room'];
 
 export const TRANSITION_FADE_MS = 500;
 export const TRANSITION_EDGE_TILES = 2;
@@ -479,6 +490,7 @@ export interface QuestState {
 }
 
 export const ZONE_BOB_FREQ: Record<string, number> = {
+  lakeside:         0.9,
   grasslands:       1.0,
   forest:           0.7,
   dungeon:          1.35,

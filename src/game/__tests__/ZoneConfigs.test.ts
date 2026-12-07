@@ -110,9 +110,15 @@ describe('zone graph connectivity', () => {
 
   it('every non-start zone has a way back west', () => {
     for (const [id, cfg] of Object.entries(WP9_CONFIGS)) {
-      if (id === 'grasslands') continue;
+      if (id === 'grasslands' || id === 'lakeside') continue;
       expect(cfg.transitions.west, `${id} needs a west exit`).toBeDefined();
     }
+  });
+
+  it('the Silberufer side area hangs off the village and leads back east', () => {
+    expect(WP9_CONFIGS.grasslands.transitions.west).toBe('lakeside');
+    expect(WP9_CONFIGS.lakeside.transitions.east).toBe('grasslands');
+    expect(WP9_CONFIGS.lakeside.transitions.west).toBeUndefined();
   });
 });
 

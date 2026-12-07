@@ -491,7 +491,7 @@ export class MainScene extends Phaser.Scene {
     this.exploredChunks.clear();
     this.groundLayer.setTint(ZONES[zone].tint);
     if (this.groundPaint) {
-      const groundKey = zone === 'grasslands' ? 'ground-grass'
+      const groundKey = zone === 'grasslands' || zone === 'lakeside' ? 'ground-grass'
         : zone === 'forest' ? 'ground-forest'
         : zone === 'boss_room' ? 'ground-boss'
         : 'ground-dungeon';
@@ -499,6 +499,7 @@ export class MainScene extends Phaser.Scene {
       // Per-zone grading: the ground must stay calmer and darker than the
       // characters so they read clearly on top of it.
       const look: Record<ZoneId, { scale: number; tint: number }> = {
+        lakeside:         { scale: 0.62, tint: 0xeef5e6 },
         grasslands:       { scale: 0.62, tint: 0xffffff },
         forest:           { scale: 0.8,  tint: 0x9aa892 },
         dungeon:          { scale: 0.42, tint: 0x8e8c98 },
@@ -735,7 +736,7 @@ export class MainScene extends Phaser.Scene {
   // ─── Treasure chests (fixed per zone, remembered once opened) ─────────────
 
   private static readonly TREASURE_CHESTS: Record<ZoneId, number> = {
-    grasslands: 3, forest: 4, dungeon: 3, dungeon_interior: 3, boss_room: 1,
+    lakeside: 2, grasslands: 3, forest: 4, dungeon: 3, dungeon_interior: 3, boss_room: 1,
   };
 
   /** Hidden chests off the main road: rewards for exploring the edges. The
@@ -1188,6 +1189,7 @@ export class MainScene extends Phaser.Scene {
       this.progressSideQuests('kill_dragon');
     }
     if (enemyType === 'wolf') this.progressSideQuests('kill_wolf');
+    if (enemyType === 'crab') this.progressSideQuests('kill_crab');
     if (enemyType === 'guardian') {
       this.progressSideQuests('kill_guardian');
       this.cameras.main.shake(400, 0.01);
@@ -1377,7 +1379,7 @@ export class MainScene extends Phaser.Scene {
 
   // ─── Objective hint ───────────────────────────────────────────────────────
 
-  private static readonly ZONE_ORDER: ZoneId[] = ['grasslands', 'forest', 'dungeon', 'dungeon_interior', 'boss_room'];
+  private static readonly ZONE_ORDER: ZoneId[] = ['lakeside', 'grasslands', 'forest', 'dungeon', 'dungeon_interior', 'boss_room'];
 
   /** Where the main quest wants you to go, as a screen-edge chevron target. */
   private computeObjective(): ObjectiveInfo | null {
@@ -1670,7 +1672,9 @@ export class MainScene extends Phaser.Scene {
   private applySkillEffects(): void {
     const count = (s: LevelUpSkill) => this.chosenSkills.filter(k => k === s).length;
     this.recalculateAttackDamage();
-    this.player.setMaxHp(Math.min(MAX_HP_CAP, MAX_HP + 2 * count('hp_up')));
+    // + one heart per finished side quest that rewards one (Brida's blessing)
+    const questHearts = SIDE_QUESTS.filter(q => q.rewardItem === 'hp_up' && (this.sideQuests[q.id] ?? 0) < 0).length;
+    this.player.setMaxHp(Math.min(MAX_HP_CAP, MAX_HP + 2 * count('hp_up') + 2 * questHearts));
     this.player.setSpeedMult(Math.pow(1.15, count('speed_up')));
     this.doubleShot = count('double_shot') > 0;
     this.vampireActive = count('vampire') > 0;
@@ -1861,6 +1865,14 @@ export class MainScene extends Phaser.Scene {
       const ella = this.sideQuests['ella_cat'];
       if (ella !== undefined && ella < 0) add('animal-cat', centerX - 70, centerY + 112, { width: 19, still: true });
     }
+    if (zone === 'lakeside') {
+      // ducks on the south shore (the lake's blockers keep them on land)
+      const duck = { width: 22, roam: 46, speed: 24, hop: 1.5, idleMotion: 'peck' as const };
+      for (const [x, y] of [[330, 560], [362, 578], [296, 548]]) add('animal-duck', x, y, duck);
+      // Nele's runaways are back home once her quest is done
+      const nele = this.sideQuests['nele_ducks'];
+      if (nele !== undefined && nele < 0) for (const [x, y] of [[500, 640], [520, 660], [590, 650], [610, 628]]) add('animal-duck', x, y, duck);
+    }
     for (const quest of SIDE_QUESTS) {
       const p = this.sideQuests[quest.id];
       if (p === undefined || p < 0 || p >= quest.goal) continue;
@@ -1885,7 +1897,9 @@ export class MainScene extends Phaser.Scene {
     for (const spot of f.spots.slice(done)) {
       const x = spot.tx * TILE_SIZE + TILE_SIZE / 2;
       const y = spot.ty * TILE_SIZE + TILE_SIZE / 2;
-      const img = this.add.image(x, y, f.texture).setOrigin(0.5, 0.92);
+      const tex = spot.texture ?? f.texture;
+      if (!this.textures.exists(tex)) continue;
+      const img = this.add.image(x, y, tex).setOrigin(0.5, 0.92);
       img.setScale(f.width / img.width).setDepth(y);
       if (f.tint !== undefined) img.setTint(f.tint);
       let glint: Phaser.GameObjects.Image | null = null;
@@ -1998,6 +2012,11 @@ export class MainScene extends Phaser.Scene {
       case 'shield_charge': this.player.addShield(); break;
       case 'sword_upgrade': this.grantItem('sword_upgrade'); break;
       case 'heal_full':     this.player.setHp(this.player.getMaxHp()); SoundSystem.playHeal(); break;
+      case 'hp_up':
+        this.applySkillEffects(); // derives the extra heart from the finished quest
+        this.player.heal(2);
+        this.juice.showFloatingText(this.player.x, this.player.y - 24, '+1 Herz ❤', '#fca5a5');
+        break;
     }
     SoundSystem.playLevelUp();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0x4ade80, 14, 70, 500);

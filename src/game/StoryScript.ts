@@ -131,6 +131,10 @@ export const NPC_BARKS: Record<string, string[]> = {
   ole: ['Ohne meinen Ring fühl ich mich nackt.', 'Früher hab ich Forellen mit der Hand gefangen!', 'Der Wald war mal freundlich, weißt du.'],
   agnes: ['Komm zu mir, wenn du Heilung brauchst, Kind.', 'Die Kapelle steht allen offen.', 'Das Licht verlässt uns nicht.'],
   brann: ['Holz für den Winter… wenn die Schatten mich lassen.', 'In den Wald? Nicht ohne meine Axt.', 'Pass auf, wo du hintrittst — Splitter!'],
+  gerold: ['Hmpf. Krebse.', 'Wer hat meine Pfeife gesehen?', 'Der See ist heute launisch.'],
+  wenna: ['Mehl! Bald wieder Mehl!', 'Der Wind ist launisch heute.', 'Na, Ritter? Hunger?'],
+  nele: ['Erna! Berta! Wo seid ihr?', 'Ich bin die schnellste Entenfängerin der Welt!'],
+  brida: ['Der See singt heute leise…', 'Komm näher, Kind. Ich beiße nicht.'],
   rowan: ['Psst — Spuren. Frisch.', 'Ein Pfeil, ein Wolf. So rechne ich.', 'Bleib vom tiefen Wald weg. Oder komm mit Bogen.'],
   morla: ['Hihi! Pilze, Pilze, Pilze…', 'Riechst du das? Das Lied, unter den Wurzeln.', 'Der Singvogel wacht. Immer noch.'],
   pim: ['Tränke! Schilde! Kuriositäten!', 'Pim hat alles — fast alles!', 'Frisch aus dem Rucksack!'],
@@ -148,6 +152,14 @@ export interface StoryBeat {
 
 /** Kael's inner voice when entering a zone for the first time. */
 export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {
+  lakeside: {
+    id: 'enter_lakeside',
+    npcName: 'Kael',
+    lines: [
+      'Silberufer. Das Wasser liegt so still, als würde es schlafen.',
+      'Mira hat nie von diesem Ort erzählt. Und doch fühlt sich hier etwas an wie ein Zuhause, das jemand verlassen hat.',
+    ],
+  },
   forest: {
     id: 'enter_forest',
     npcName: 'Kael',
@@ -453,9 +465,12 @@ export type SideQuestKind =
   /** shadow wolves (forest) */
   | 'kill_wolf'
   /** the corrupted forest guardian — appears while the quest is active */
-  | 'kill_guardian';
+  | 'kill_guardian'
+  /** mud crabs of the Silberufer */
+  | 'kill_crab';
 
-export type SideQuestRewardItem = 'potion' | 'shield_charge' | 'sword_upgrade' | 'heal_full';
+/** hp_up: one more heart for good (derived from the finished quest on load). */
+export type SideQuestRewardItem = 'potion' | 'shield_charge' | 'sword_upgrade' | 'heal_full' | 'hp_up';
 
 export interface SideQuestDef {
   id: string;
@@ -468,7 +483,7 @@ export interface SideQuestDef {
   /** For talk_npc quests: the NPC to deliver the message to. */
   targetNpc?: string;
   /** For fetch quests: what lies where (one tile per item; goal = count). */
-  fetch?: { zone: ZoneId; spots: Array<{ tx: number; ty: number }>; texture: string; width: number; tint?: number; found: string };
+  fetch?: { zone: ZoneId; spots: Array<{ tx: number; ty: number; texture?: string }>; texture: string; width: number; tint?: number; found: string };
   /** For catch quests: the creatures and where they start (px offsets from the zone centre). */
   catch?: { zone: ZoneId; texture: string; width: number; tint?: number; glow?: boolean; spots: Array<[number, number]>; found: string };
   /** For kill_guardian: where the mini-boss waits while the quest is active. */
@@ -958,6 +973,150 @@ export const SIDE_QUESTS: SideQuestDef[] = [
       'Ich hab es gespürt. Der ganze Wald hat ausgeatmet.',
       'Weißt du, was das Schlimmste an der Leere ist? Sie macht nichts Neues. Sie nimmt das, was beschützt, und dreht es um. Wie einen Handschuh.',
       '(Er sieht nach Osten.) Behalte das im Kopf, wenn du da reingehst. Und nimm das — Arthos\' alter Schleifstein. Mein Großvater hat ihn aufgehoben. Jetzt gehört er dir.',
+    ],
+  },
+  // ── Schritt 3: Silberufer ─────────────────────────────────────────────────
+  {
+    id: 'agnes_tea',
+    giver: 'agnes',
+    title: 'Tee für Brida',
+    desc: 'Bring der alten Brida am Silberufer (westlich des Dorfes) Agnes\' Kräutertee.',
+    goal: 1,
+    kind: 'talk_npc',
+    targetNpc: 'brida',
+    rewardXp: 14,
+    rewardGold: 15,
+    rewardItem: 'potion',
+    rewardLabel: '+14 XP, 15 Gold & Heiltrank',
+    offerLines: [
+      'Kael, hast du einen Moment? Am Silberufer, westlich des Dorfes, wohnt die alte Brida. Sie war vor mir die Heilerin hier.',
+      'Ihre Augen sind zu schwach für den Weg ins Dorf. Ich schicke ihr jeden Monat Tee. Diesen Monat… traue ich mich nicht über die Straße. Die Krebse.',
+      'Bringst du ihr den Tee? Und sag ihr, Agnes denkt an sie.',
+    ],
+    activeLines: [
+      'Westlich des Dorfes, am Silberufer. Die alte Brida sitzt meistens auf der Bank vor dem verfallenen Haus.',
+    ],
+    targetLines: [
+      'Tee? Von Agnes? (Sie riecht daran und lächelt.) Kamille und Lindenblüte. Das Mädchen hat aufgepasst, als ich es ihr beigebracht habe.',
+      'Sag ihr, sie soll aufhören, sich Sorgen zu machen. Alte Frauen sind zäh. Wie Wurzeln.',
+    ],
+    doneLines: [
+      'Sie hat sich gefreut? Wirklich? (Agnes atmet auf.) Danke, Kael.',
+      'Hier — für den Weg. Brida hat mir beigebracht: Ein Heiler, der sich selbst vergisst, heilt niemanden. Pass auf dich auf.',
+    ],
+  },
+  {
+    id: 'gerold_crabs',
+    giver: 'gerold',
+    title: 'Schlick und Scheren',
+    desc: 'Erlege 4 Schlickkrebse am Silberufer.',
+    goal: 4,
+    kind: 'kill_crab',
+    rewardXp: 24,
+    rewardGold: 28,
+    rewardItem: 'potion',
+    rewardLabel: '+24 XP, 28 Gold & Heiltrank',
+    offerLines: [
+      'Du willst wissen, warum ich so schlecht gelaunt bin? Krebse. Schlickkrebse, so groß wie ein Fass. Seit die Leere stärker wird, kriechen sie aus dem See.',
+      'Sie fressen mir die Netze leer, sie zwicken meine Enkelin, und gestern hat einer meine Pfeife geklaut. Meine PFEIFE.',
+      'Erledige vier von denen. Ihr Panzer ist hart — schlag zu, wenn sie die Scheren heben, und dann weg da.',
+    ],
+    activeLines: [
+      'Vier Schlickkrebse. Sie lauern am Ufer und im Schilf. Und wenn du meine Pfeife findest — die hat Zahnspuren.',
+    ],
+    doneLines: [
+      'Vier! Hah! Heute Nacht wird es ruhig, und morgen beißen wieder die Fische.',
+      '(Er zieht an einer neuen Pfeife.) Nele hat mir eine geschnitzt. Krumm wie ein Hering, aber sie zieht.',
+      'Nimm den Trank. Und komm vorbei, wenn du Fisch willst. Ich brat ihn dir. Schlecht, aber mit Liebe.',
+    ],
+  },
+  {
+    id: 'wenna_mill',
+    giver: 'wenna',
+    title: 'Die Mühle steht still',
+    desc: 'Bring Wenna 5 Holz für neue Flügelstreben.',
+    goal: 5,
+    kind: 'gather_wood',
+    rewardXp: 20,
+    rewardGold: 30,
+    rewardItem: 'heal_full',
+    rewardLabel: '+20 XP, 30 Gold & frisches Brot (volle Heilung)',
+    offerLines: [
+      'Siehst du die Flügel da oben? Die Strebe ist gebrochen. Ein Sturm in der Nacht — oder etwas, das sich wie ein Sturm angefühlt hat.',
+      'Ohne Mühle kein Mehl, ohne Mehl kein Brot, und ohne Brot wird Hilde im Dorf sehr, sehr ungemütlich.',
+      'Bring mir 5 Holz, gutes, gerades. Dann nagle ich das wieder zusammen. Ich bin Müllerin, kein Zimmermann — aber wie schwer kann das sein?',
+    ],
+    activeLines: [
+      '5 Holz, Kael. Die Baumstümpfe rund um den See geben gutes her.',
+    ],
+    doneLines: [
+      'Sie dreht sich! Hörst du das Knarren? Das schönste Geräusch der Welt. Gleich nach Hildes Lachen.',
+      'Hier — das erste Brot aus dem neuen Mehl. Noch warm. Iss es, bevor Nele es riecht.',
+    ],
+  },
+  {
+    id: 'nele_ducks',
+    giver: 'nele',
+    title: 'Entenjagd',
+    desc: 'Fange Neles 4 ausgebüxte Enten.',
+    goal: 4,
+    kind: 'catch',
+    catch: {
+      zone: 'lakeside', texture: 'animal-duck', width: 22, found: 'Ente gefangen!',
+      // by the old house, by the mill, north-east and on the south shore
+      spots: [[-320, 300], [240, 350], [380, -260], [-80, -80]],
+    },
+    rewardXp: 16,
+    rewardGold: 15,
+    rewardItem: 'potion',
+    rewardLabel: '+16 XP, 15 Gold & Heiltrank',
+    offerLines: [
+      'Ritter! RITTER! Meine Enten sind weg! Alle vier! Ich hab das Gatter nur GANZ kurz offen gelassen. Eine Stunde oder so.',
+      'Opa sagt, die kommen von allein zurück. Das sagt er auch über seine Pfeife.',
+      'Die laufen weg, wenn man kommt — aber Enten sind faul. Wenn sie müde sind, bleiben sie stehen. Dann schnappst du sie!',
+    ],
+    activeLines: [
+      'Vier Enten! Eine ist bestimmt bei der Mühle, eine beim alten Haus… und die anderen irgendwo. Enten sind überall!',
+    ],
+    doneLines: [
+      'Alle vier! Erna, Berta, Kuno und Sir Watschel! Du bist der beste Ritter der Welt. Nach Opa. Nein — vor Opa.',
+      'Hier, das hab ich im Schilf gefunden. Ist bestimmt was Wertvolles. Es blubbert.',
+    ],
+  },
+  {
+    id: 'brida_memories',
+    giver: 'brida',
+    title: 'Was der See bewahrt',
+    desc: 'Finde Arthos\' Holzschwert, Miras Haarband und die alte Spieldose am Silberufer.',
+    goal: 3,
+    kind: 'fetch',
+    fetch: {
+      zone: 'lakeside', texture: 'quest-music-box', width: 20, found: 'Erinnerung gefunden!',
+      spots: [
+        { tx: 7, ty: 30, texture: 'quest-toy-sword' },   // by the old house
+        { tx: 21, ty: 18, texture: 'quest-ribbon' },     // on the lake shore
+        { tx: 38, ty: 8, texture: 'quest-music-box' },   // buried in the north-east
+      ],
+    },
+    rewardXp: 40,
+    rewardGold: 40,
+    rewardItem: 'hp_up',
+    rewardLabel: '+40 XP, 40 Gold & ein Herz mehr',
+    offerLines: [
+      'Du bist der Ritter, von dem der Wind erzählt. Der mit Miras Segen. Ja, ich kenne Mira. Ich habe sie gewickelt.',
+      'Dieses Haus hier… hier sind Mira und ihr Bruder aufgewachsen. Arthos. Ein wilder Junge mit einem Holzschwert und einem Herzen, das zu groß für ihn war.',
+      'Als ihre Eltern im Sturm auf dem See blieben, hat Arthos seiner kleinen Schwester jede Nacht ein Lied gesungen. Das Lied ihrer Mutter.',
+      'Ihre Sachen sind noch hier draußen. Das Holzschwert, Miras Band, die Spieldose. Bring sie mir, Kael. Ich möchte sie noch einmal halten.',
+    ],
+    activeLines: [
+      'Das Holzschwert lag immer beim Haus. Das Band hat Mira am Seeufer verloren. Und die Spieldose… die hat Arthos im Nordosten vergraben, als er fortging. „Damit sie auf mich wartet", hat er gesagt.',
+    ],
+    doneLines: [
+      '(Sie tastet über das Holzschwert, das Band, die Spieldose. Ihre Finger erkennen jedes Stück.)',
+      '(Sie dreht die Kurbel. Eine zarte Melodie erklingt — dieselbe, die Lina im Wald summt.)',
+      'Das ist ihr Lied, Kael. Aelindras Lied. Ihre Mutter hat es hier am Ufer geschrieben. Wer es hört, erinnert sich daran, wer er ist.',
+      'Wenn du dort draußen jemanden triffst, der vergessen hat, wer er ist… sing es ihm vor. Versprich mir das.',
+      'Und nimm das hier — den Segen einer alten Frau. Er macht dein Herz ein wenig stärker. Das wirst du brauchen.',
     ],
   },
 ];

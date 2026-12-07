@@ -378,6 +378,99 @@ function dressForest(c: Ctx): void {
   fireflies(c, 18, 0xd9f99d);
 }
 
+/** The lake decal of the Silberufer and its water ellipse (world px). */
+export const LAKE = {
+  x: 430, y: 400, width: 660,
+  // the painted water inside the decal's shoreline
+  water: { cx: 420, cy: 390, rx: 248, ry: 114 },
+};
+
+/** A painted building with a blocking footprint at its base (hand-placed). */
+function building(c: Ctx, key: string, x: number, y: number, width: number, block: [number, number], flip = false): Phaser.GameObjects.Image | null {
+  if (!c.scene.textures.exists(key)) return null;
+  ensureBlockerTexture(c.scene);
+  const [bw, bh] = block;
+  const blocker = c.obstacles.create(x, y - bh / 2, '_blocker') as Phaser.Physics.Arcade.Image;
+  blocker.setDisplaySize(bw, bh).setVisible(false); // size the image, then refreshBody
+  blocker.refreshBody();
+  markBlocked(c, x, y, bw, bh);
+  const sh = c.scene.add.image(x + width * 0.05, y - 4, 'shadow')
+    .setDisplaySize(width * 0.95, Math.max(10, width * 0.3)).setAlpha(0.7).setDepth(0.1);
+  c.decorGroup.add(sh);
+  const img = c.scene.add.image(x, y, key).setOrigin(0.5, 0.92);
+  img.setScale(width / img.width).setFlipX(flip).setDepth(y);
+  c.decorGroup.add(img);
+  return img;
+}
+
+function dressLakeside(c: Ctx): void {
+  groundPatches(c, 16, 0xf3e3a0, 0.16, 160, 340); // sunny meadow
+  groundPatches(c, 10, 0x1d3512, 0.2, 140, 280);
+  // the road from the village (east) to the lake
+  const tint = 0x9c8a6c;
+  drawPath(c.scene, c.decorGroup, [
+    { x: WORLD_WIDTH + 20, y: CORRIDOR_Y + 4 }, { x: cx * 1.4, y: CORRIDOR_Y - 8 }, { x: cx, y: CORRIDOR_Y + 6 },
+    { x: cx * 0.75, y: CORRIDOR_Y - 30 }, { x: 640, y: 560 },
+  ], 30, tint);
+  drawPath(c.scene, c.decorGroup, [{ x: cx * 0.8, y: CORRIDOR_Y + 10 }, { x: 430, y: 1060 }], 22, tint);   // to the old house
+  drawPath(c.scene, c.decorGroup, [{ x: cx * 1.25, y: CORRIDOR_Y + 10 }, { x: 1060, y: 1050 }], 22, tint); // to the mill
+  borderFrame(c, 'decor-tree', 72, 2, [0.56, 0.7], [0xffffff, 0xeef3e4, 0xdde8d2]);
+
+  // The lake: a flat decal + an ellipse of blocking strips over the water.
+  if (c.scene.textures.exists('decor-lake')) {
+    const lake = c.scene.add.image(LAKE.x, LAKE.y, 'decor-lake').setOrigin(0.5, 0.5);
+    lake.setScale(LAKE.width / lake.width).setDepth(0.11);
+    c.decorGroup.add(lake);
+    ensureBlockerTexture(c.scene);
+    const { cx: wx, cy: wy, rx, ry } = LAKE.water;
+    for (let y = wy - ry + 10; y < wy + ry - 4; y += 20) {
+      const t = (y + 10 - wy) / ry;
+      const hw = rx * Math.sqrt(Math.max(0, 1 - t * t)) - 12;
+      if (hw < 20) continue;
+      const strip = c.obstacles.create(wx, y + 10, '_blocker') as Phaser.Physics.Arcade.Image;
+      strip.setDisplaySize(hw * 2, 20).setVisible(false);
+      strip.refreshBody();
+      markBlocked(c, wx, y + 20, hw * 2, 20);
+    }
+    // a soft glint on the water
+    c.atmosphere.addLightHalo(wx - 40, wy - 20, 110, 0xe0f2fe, 0.18);
+  }
+  // fishing jetty with Gerold's boat on the east shore (over the water edge)
+  const pier = c.scene.add.image(626, 486, 'decor-pier').setOrigin(0.5, 0.85);
+  if (c.scene.textures.exists('decor-pier')) {
+    pier.setScale(DRESSING['decor-pier'].width / pier.width).setDepth(0.13);
+    c.decorGroup.add(pier);
+  } else pier.destroy();
+
+  // buildings: the fisher's hut, the old house (Mira & Arthos' home), the mill
+  building(c, 'building-fisher-hut', 884, 388, 170, [130, 40]);
+  building(c, 'building-farm-ruin', 300, 1086, 190, [150, 46]);
+  building(c, 'building-lake-mill', 1104, 1044, 150, [80, 40]);
+  c.smoke.push({ x: 852, y: 300 }); // the hut's chimney
+  addProp(c, 'decor-crates', 960, 410, { force: true, scale: 0.8 });
+  addProp(c, 'decor-haybales', 1010, 1000, { force: true, scale: 0.8, flip: true });
+  for (const fx of [190, 250]) addProp(c, 'decor-fence', fx, 1120, { force: true, scale: 0.9 });
+
+  // reeds around the shore (walk-through, swaying)
+  if (c.scene.textures.exists('decor-reeds')) {
+    const { cx: wx, cy: wy, rx, ry } = LAKE.water;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + c.rng.frac() * 0.25;
+      if (Math.abs(a - 0.35) < 0.3) continue; // keep the jetty free
+      const x = wx + Math.cos(a) * (rx + 6), y = wy + Math.sin(a) * (ry + 8);
+      const img = c.scene.add.image(x, y, 'decor-reeds').setOrigin(0.5, 0.92);
+      img.setScale((DRESSING['decor-reeds'].width * (0.8 + c.rng.frac() * 0.5)) / img.width).setDepth(y).setFlipX(c.rng.frac() < 0.5);
+      c.decorGroup.add(img);
+      sway(c, img, 2.5);
+    }
+  }
+
+  coverClusters(c, ['decor-grass-tuft', 'decor-grass-tuft', 'decor-flowers-blue'], 36, [3, 5], 46, { swayAmp: 2.5, avoidCentre: true });
+  coverClusters(c, ['decor-tall-grass'], 18, [1, 3], 40, { swayAmp: 2.5, avoidCentre: true });
+  coverClusters(c, ['decor-flowers-blue', 'decor-bush-flower'], 12, [2, 3], 34, { avoidCentre: true });
+  butterflies(c, 10);
+}
+
 function dressDungeon(c: Ctx, interior: boolean): void {
   groundPatches(c, 22, 0x000000, 0.42, 160, 340);
   groundPatches(c, 10, interior ? 0x2d2a4a : 0x3b4a36, 0.3, 140, 280);
@@ -426,6 +519,7 @@ export function dressZone(ctx: DressingContext): DressingResult {
   const c: Ctx = { ...ctx, blocked, swayers: [], smoke: [] };
   switch (ctx.zone) {
     case 'grasslands': dressGrasslands(c); break;
+    case 'lakeside': dressLakeside(c); break;
     case 'forest': dressForest(c); break;
     case 'dungeon': dressDungeon(c, false); break;
     case 'dungeon_interior': dressDungeon(c, true); break;
@@ -433,7 +527,7 @@ export function dressZone(ctx: DressingContext): DressingResult {
   }
   // Later placement (resource nodes) must not land inside a prop.
   for (const k of blocked) ctx.protectedTiles.add(k);
-  return { swayers: c.swayers, smoke: c.smoke, birds: ctx.zone === 'grasslands' || ctx.zone === 'forest' };
+  return { swayers: c.swayers, smoke: c.smoke, birds: ctx.zone === 'grasslands' || ctx.zone === 'forest' || ctx.zone === 'lakeside' };
 }
 
 /**

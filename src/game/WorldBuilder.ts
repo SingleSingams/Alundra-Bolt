@@ -201,6 +201,12 @@ export function placeDecorations(
 ): void {
   type DecorSet = { keys: string[]; scale: number; count: number };
   const byZone: Partial<Record<ZoneId, DecorSet[]>> = {
+    lakeside: [
+      { keys: ['decor-bush-flower', 'decor-bush-berry', 'decor-bush-yellow'], scale: 0.34, count: 16 },
+      { keys: ['decor-bush'], scale: 0.34, count: 12 },
+      { keys: ['decor-rock'], scale: 0.26, count: 8 },
+      { keys: ['decor-log', 'decor-stump'], scale: 0.32, count: 6 },
+    ],
     grasslands: [
       { keys: ['decor-bush-yellow', 'decor-bush-berry', 'decor-bush-flower'], scale: 0.36, count: 26 },
       { keys: ['decor-bush'], scale: 0.34, count: 18 },

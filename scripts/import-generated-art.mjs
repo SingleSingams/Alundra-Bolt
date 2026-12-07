@@ -75,6 +75,9 @@ const DECOR_MAX_EDGE = {
   'animal-hen': 140, 'animal-cat': 140, 'animal-dog': 170, 'animal-sheep': 180,
   // forest camp (Schritt 2)
   'decor-tent': 260, 'decor-hunting-stand': 220, 'decor-fairy-ring': 300, 'decor-forest-shrine': 180,
+  // Silberufer (Schritt 3)
+  'decor-lake': 1400, 'decor-pier': 320, 'decor-reeds': 200, 'animal-duck': 140,
+  'quest-toy-sword': 120, 'quest-ribbon': 110, 'quest-music-box': 110,
 };
 
 async function fittedImage(key, file) {
@@ -135,7 +138,7 @@ for (const f of files) {
   } else if (key.startsWith('npc-')) {
     const t = await characterSheet(key, file);
     await portraitFrom(key, t);
-  } else if (key.startsWith('building-') || key.startsWith('decor-') || key.startsWith('animal-')) {
+  } else if (key.startsWith('building-') || key.startsWith('decor-') || key.startsWith('animal-') || key.startsWith('quest-')) {
     await fittedImage(key, file);
   } else if (key.startsWith('ground-')) {
     await (await seamlessSquare(file, 512)).webp({ quality: 85 }).toFile(path.join(OUT, `${key}.webp`));

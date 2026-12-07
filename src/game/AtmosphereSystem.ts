@@ -21,6 +21,7 @@ interface ZoneGrade {
 }
 
 const ZONE_GRADES: Record<ZoneId, ZoneGrade> = {
+  lakeside:         { brightness: 1.05, saturate: 0.16, overlay: 0xbfe3ff, overlayAlpha: 0.05, particles: 'pollen', particleTint: 0xe0f2fe },
   grasslands:       { brightness: 1.06, saturate: 0.18, overlay: 0xffd9a0, overlayAlpha: 0.06, particles: 'pollen', particleTint: 0xfff3c4 },
   forest:           { brightness: 0.97, saturate: 0.12, overlay: 0x86efac, overlayAlpha: 0.05, particles: 'leaves', particleTint: 0x86c06a },
   dungeon:          { brightness: 0.90, saturate: -0.08, overlay: 0x94a3b8, overlayAlpha: 0.08, particles: 'dust',   particleTint: 0xcbd5e1 },

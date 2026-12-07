@@ -103,6 +103,7 @@ const CHUNKS_Y = Math.ceil(MAP_HEIGHT / MINIMAP_CHUNK_SIZE);
 
 /** Explored-ground colour per zone on the map. */
 const MAP_GROUND: Record<ZoneId, string> = {
+  lakeside: '#4f8045',
   grasslands: '#4d7a33',
   forest: '#2e5428',
   dungeon: '#55606e',
