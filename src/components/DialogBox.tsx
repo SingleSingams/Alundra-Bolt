@@ -98,10 +98,10 @@ export function DialogBox({ isOpen, npcName, lines, voice, portrait, portraitCol
       setDisplayed(lines[pageIndex] ?? '');
       return;
     }
-    setPageIndex((prev) => {
-      if (prev + 1 >= lines.length) { onClose(); return prev; }
-      return prev + 1;
-    });
+    // onClose updates GameCanvas: never call it from inside a state updater
+    // (React runs those while rendering DialogBox → "update while rendering")
+    if (pageIndex + 1 >= lines.length) { onClose(); return; }
+    setPageIndex(pageIndex + 1);
   }, [isOpen, lines, pageIndex, onClose]);
 
   useEffect(() => {

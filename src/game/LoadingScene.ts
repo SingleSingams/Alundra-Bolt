@@ -87,6 +87,8 @@ export class LoadingScene extends Phaser.Scene {
       'decor-lake', 'quest-toy-sword', 'quest-ribbon', 'quest-music-box',
       // gear icons (ground loot + equipment screen)
       'item-weapon', 'item-helm', 'item-chest', 'item-gloves', 'item-boots', 'item-amulet',
+      // dungeon puzzles (scripts/split-puzzle-sheet.mjs)
+      'pz-lever', 'pz-plate', 'pz-crystal', 'pz-block', 'pz-key', 'pz-spikes', 'pz-tablet', 'pz-door',
     ];
     for (const key of decors) {
       this.load.image(key, `assets/${key}.webp`);

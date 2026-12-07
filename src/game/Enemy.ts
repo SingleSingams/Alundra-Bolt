@@ -27,6 +27,15 @@ export type EnemyType = 'basic' | 'ranger' | 'shielder' | 'speedrunner' | 'drago
 
 const ENEMY_SPRITE_SCALE = 0.145; // 256px frame → ~37px visual
 
+/** Labyrinth navigation (set in maze zones): sight lines and a flow field to Kael. */
+export interface EnemyNavigator {
+  los(x0: number, y0: number, x1: number, y1: number): boolean;
+  /** next waypoint towards Kael, or null if there is no way / already there */
+  steer(x: number, y: number): { x: number; y: number } | null;
+  /** walking distance to Kael in tiles (-1 = unreachable) */
+  pathTiles(x: number, y: number): number;
+}
+
 export class Enemy extends Phaser.GameObjects.Container {
   private sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
   private shadow: Phaser.GameObjects.Image;
@@ -64,6 +73,7 @@ export class Enemy extends Phaser.GameObjects.Container {
   private shieldGfx!: Phaser.GameObjects.Graphics;
   private shootCooldown = 0;
   private chaseSpeed: number;
+  navigator: EnemyNavigator | null = null;
 
   constructor(scene: Phaser.Scene, x: number, y: number, patrolAxis: PatrolAxis = 'x', zone: ZoneId = 'grasslands', type: EnemyType = 'basic', hpMult = 1, damageMult = 1) {
     super(scene, x, y);
@@ -314,7 +324,8 @@ export class Enemy extends Phaser.GameObjects.Container {
 
     switch (this.aiState) {
       case 'PATROL':
-        if (dist < CHASE_RANGE) {
+        // in a labyrinth only what can see Kael comes for him
+        if (dist < CHASE_RANGE && (!this.navigator || this.navigator.los(this.x, this.y, player.x, player.y))) {
           this.enterChase();
         } else {
           this.doPatrol(body);
@@ -324,6 +335,13 @@ export class Enemy extends Phaser.GameObjects.Container {
       case 'CHASE':
         if (dist > LEASH_RANGE) {
           this.enterPatrol(body);
+        } else if (this.navigator && !this.navigator.los(this.x, this.y, player.x, player.y)) {
+          // around the corner: follow the corridors instead of hugging a wall
+          const next = this.navigator.pathTiles(this.x, this.y) <= 30 ? this.navigator.steer(this.x, this.y) : null;
+          if (!next) { this.enterPatrol(body); break; }
+          const ndx = next.x - this.x, ndy = next.y - this.y;
+          const nl = Math.hypot(ndx, ndy) || 1;
+          body.setVelocity((ndx / nl) * this.chaseSpeed, (ndy / nl) * this.chaseSpeed);
         } else if (this.enemyType === 'ranger' && dist < RANGER_STOP_RANGE) {
           body.setVelocity(0, 0);
         } else {
@@ -363,6 +381,7 @@ export class Enemy extends Phaser.GameObjects.Container {
   wantsShoot(player: Player): boolean {
     if (this.enemyType !== 'ranger' || this.dying || this.aiState !== 'CHASE') return false;
     if (this.shootCooldown > 0) return false;
+    if (this.navigator && !this.navigator.los(this.x, this.y, player.x, player.y)) return false;
     const dist = Phaser.Math.Distance.Between(this.x, this.y, player.x, player.y);
     return dist < RANGER_STOP_RANGE + 30;
   }
@@ -397,6 +416,11 @@ export class Enemy extends Phaser.GameObjects.Container {
       this.patrolDir = -1;
     } else if (current <= center - PATROL_RANGE) {
       this.patrolDir = 1;
+    } else {
+      // bumped into a wall/rock: turn around instead of walking in place
+      const b = body.blocked;
+      if (this.patrolDir > 0 && (isX ? b.right : b.down)) this.patrolDir = -1;
+      else if (this.patrolDir < 0 && (isX ? b.left : b.up)) this.patrolDir = 1;
     }
 
     if (isX) {

@@ -103,6 +103,8 @@ import {
   SIDE_QUESTS,
   SideQuestKind,
   ARTHOS_TRACES,
+  DUNGEON_BEATS,
+  type DungeonBeatId,
   ArthosTrace,
   SHARD_MEMORIES,
   ALL_SHARDS_BEAT,
@@ -127,6 +129,7 @@ import {
 } from './WorldBuilder';
 import { dressZone, DecorRuntime } from './WorldDressing';
 import { InteractionManager } from './InteractionManager';
+import { DungeonRuntime, type DungeonLayout } from './DungeonRuntime';
 
 const centerX = WORLD_WIDTH / 2;
 const centerY = WORLD_HEIGHT / 2;
@@ -160,6 +163,10 @@ export class MainScene extends Phaser.Scene {
   private treeObstacles!: Phaser.Physics.Arcade.StaticGroup;
   private hazardGroup!: Phaser.Physics.Arcade.StaticGroup;
   private secretWallGroup!: Phaser.Physics.Arcade.StaticGroup;
+  /** labyrinth puzzle objects (blocks, levers, crystals): solid, struck by the sword */
+  private puzzleSolids!: Phaser.Physics.Arcade.StaticGroup;
+  private dungeon!: DungeonRuntime;
+  private dungeonLayout: DungeonLayout | null = null;
   private hazardCooldown = 0;
 
   // Stats (replaced the old 3-slot inventory — upgrades can no longer fall out)
@@ -282,8 +289,26 @@ export class MainScene extends Phaser.Scene {
     this.treeObstacles = this.physics.add.staticGroup();
     this.hazardGroup = this.physics.add.staticGroup();
     this.secretWallGroup = this.physics.add.staticGroup();
+    this.puzzleSolids = this.physics.add.staticGroup();
     this.treeGroup = this.add.group();
     this.decorGroup = this.add.group();
+    this.dungeon = new DungeonRuntime({
+      scene: this,
+      obstacles: this.obstacles,
+      solids: this.puzzleSolids,
+      decorGroup: this.decorGroup,
+      atmosphere: this.atmosphere,
+      isDone: (key) => this.openedSecrets.has(key),
+      markDone: (key) => { this.openedSecrets.add(key); this.saveCurrentState(); },
+      notify: (text) => this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `Rätsel: ${text}`),
+      beat: (id) => this.showDungeonBeat(id),
+      hurtPlayer: (x, y) => {
+        if (this.hazardCooldown > 0) return;
+        this.player.takeDamage(1, x, y);
+        this.hazardCooldown = HAZARD_DAMAGE_INTERVAL;
+      },
+      showGate: (x, y) => this.glanceAt(x, y),
+    });
 
     this.player = new Player(this, centerX, centerY);
     this.combat = new CombatSystem({
@@ -375,8 +400,12 @@ export class MainScene extends Phaser.Scene {
     if (save && save.posX !== null && save.posY !== null
       && save.posX > TILE_SIZE && save.posX < WORLD_WIDTH - TILE_SIZE
       && save.posY > TILE_SIZE && save.posY < WORLD_HEIGHT - TILE_SIZE) {
-      this.player.setPosition(save.posX, save.posY);
-      (this.player.body as Phaser.Physics.Arcade.Body).reset(save.posX, save.posY);
+      // labyrinth saves from before the walls existed: onto the nearest floor
+      const p = this.dungeonLayout
+        ? this.dungeon.snap(save.posX, save.posY + 12, this.dungeonLayout.lockedRooms)
+        : { x: save.posX, y: save.posY + 12 };
+      this.player.setPosition(p.x, p.y - 12);
+      (this.player.body as Phaser.Physics.Arcade.Body).reset(p.x, p.y - 12);
       this.player.setDepth(this.player.y + 1);
     }
 
@@ -570,7 +599,17 @@ export class MainScene extends Phaser.Scene {
     // landmarks stay landmarks. NG+ reshuffles.
     const rng = new Phaser.Math.RandomDataGenerator([`${zone}:${this.ngPlus}`]);
 
-    const protectedTiles = new Set<string>();
+    // Labyrinth zones: walls, gates and puzzles come first; everything else
+    // is placed on their floor.
+    const maze = config.maze ? this.dungeon.build(zone, config.maze, config.puzzles) : null;
+    this.dungeonLayout = maze;
+    const allRooms = maze ? maze.maze.rooms.map(r => r.id) : [];
+    const snapTile = (tx: number, ty: number, avoid: string[]) => {
+      const p = this.dungeon.snap(tx * TILE_SIZE + TILE_SIZE / 2, ty * TILE_SIZE + TILE_SIZE / 2, avoid);
+      return { tx: Math.floor(p.x / TILE_SIZE), ty: Math.floor(p.y / TILE_SIZE) };
+    };
+
+    const protectedTiles = new Set<string>(maze?.protectedTiles ?? []);
     for (const spawn of config.enemySpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const spawn of config.heartSpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const q of SIDE_QUESTS) {
@@ -602,8 +641,10 @@ export class MainScene extends Phaser.Scene {
       grasslands: [0xffffff, 0xf1f5e6, 0xe2ead6],
       forest: [0xd9e4cf, 0xc6d4ba, 0xe6eddc],
     };
-    placeTrees(this, this.treeGroup, config.numTrees, rng, protectedTiles, treeTints[zone]);
-    placeObstacles(this, this.obstacles, this.treeObstacles, config.obstacleDensity, protectedTiles, rng);
+    if (!maze) {
+      placeTrees(this, this.treeGroup, config.numTrees, rng, protectedTiles, treeTints[zone]);
+      placeObstacles(this, this.obstacles, this.treeObstacles, config.obstacleDensity, protectedTiles, rng);
+    }
     // Grade the painted boulders into the zone's light (they're daylight-lit).
     const rockTint: Partial<Record<ZoneId, number>> = {
       forest: 0xa3ad96, dungeon: 0x9a98a6, dungeon_interior: 0x85809a, boss_room: 0x9d8cb0,
@@ -615,7 +656,7 @@ export class MainScene extends Phaser.Scene {
         if (img.texture?.key === 'decor-rock') img.setTint(rt);
       }
     }
-    placeDecorations(this, this.decorGroup, this.currentZone, protectedTiles, rng);
+    if (!maze) placeDecorations(this, this.decorGroup, this.currentZone, protectedTiles, rng);
     if (this.currentZone === 'grasslands') placeVillage(this, this.obstacles, this.decorGroup);
     if (this.currentZone === 'forest') {
       placeCampfire(this, this.decorGroup, centerX - 50, centerY + 195, this.atmosphere);
@@ -624,26 +665,36 @@ export class MainScene extends Phaser.Scene {
     }
     const dressed = dressZone({
       scene: this, decorGroup: this.decorGroup, obstacles: this.obstacles,
-      zone, protectedTiles, rng, atmosphere: this.atmosphere,
+      zone, protectedTiles, rng, atmosphere: this.atmosphere, maze: !!maze,
     });
     this.atmosphere.applyZone(zone);
     this.spawnResourceNodes(zone, protectedTiles);
-    this.spawnTreasureChests(zone, rng, protectedTiles);
-    this.spawnEnemies(config.enemySpawns);
-    this.spawnInitialItems(config.heartSpawns);
-    if (config.hazardSpawns) spawnHazards(this, this.hazardGroup, config.hazardSpawns);
-    if (config.secretWall) {
-      const secretId = `${this.currentZone}:${config.secretWall.tx},${config.secretWall.ty}`;
-      if (!this.openedSecrets.has(secretId))
-        spawnSecretWall(this, this.secretWallGroup, secretId, config.secretWall);
+    this.spawnTreasureChests(zone, rng, protectedTiles, maze);
+    this.spawnEnemies(config.enemySpawns, maze ? (tx, ty) => snapTile(tx, ty, allRooms) : undefined);
+    this.spawnInitialItems(maze ? config.heartSpawns.map(h => snapTile(h.tx, h.ty, maze.lockedRooms)) : config.heartSpawns);
+    if (config.hazardSpawns) {
+      spawnHazards(this, this.hazardGroup, maze
+        ? config.hazardSpawns.map(h => ({ ...h, ...snapTile(h.tx, h.ty, allRooms) }))
+        : config.hazardSpawns);
     }
-    this.spawnNPCs(config.npcs);
+    if (config.secretWall) {
+      const w = config.secretWall;
+      const secretId = `${this.currentZone}:${w.key ?? `${w.tx},${w.ty}`}`;
+      const [stx, sty] = maze?.secretTile ?? [w.tx, w.ty];
+      if (!this.openedSecrets.has(secretId))
+        spawnSecretWall(this, this.secretWallGroup, secretId, { ...w, tx: stx, ty: sty });
+    }
+    const npcTiles = config.puzzles?.npcTiles;
+    this.spawnNPCs(npcTiles
+      ? config.npcs.map(n => (npcTiles[n.id] ? { ...n, x: npcTiles[n.id][0] * TILE_SIZE + TILE_SIZE / 2, y: npcTiles[n.id][1] * TILE_SIZE + TILE_SIZE / 2 } : n))
+      : config.npcs);
     this.spawnZoneLife(zone);
 
     // Arthos' traces: unseen proximity story beats in this zone get a soft
     // glint so wandering players notice something is there.
     this.activeTraces = ARTHOS_TRACES
       .filter(t => t.zone === zone && !this.seenStoryBeats.has(t.id))
+      .map(t => (maze ? { ...t, ...snapTile(t.tx, t.ty, maze.lockedRooms) } : t))
       .map(trace => {
         let glint: Phaser.GameObjects.Image | null = null;
         if (this.textures.exists('particle-soft')) {
@@ -674,16 +725,20 @@ export class MainScene extends Phaser.Scene {
       item.setName(shard.id);
     }
     if (config.bossSpawn && !this.bossDefeated) this.spawnBoss(config.bossSpawn.tx, config.bossSpawn.ty);
-    this.createTransitionZones(config.transitions);
+    this.createTransitionZones(config.transitions, maze ? (maze.maze.entrance.ty - 1) * TILE_SIZE - 16 : undefined);
     // everything static is in place: start culling + plant sway
     this.decorRuntime.setup([this.decorGroup, this.treeGroup, this.obstacles], dressed);
 
+    // labyrinths: arrive in the middle of the entrance / exit corridor
+    const westY = maze ? maze.maze.entrance.ty * TILE_SIZE + TILE_SIZE / 2 : centerY;
+    const eastY = maze ? maze.maze.exit.ty * TILE_SIZE + TILE_SIZE / 2 : centerY;
     if (enteredFrom === 'east') {
-      this.player.setPosition(TILE_SIZE * 3, centerY);
+      this.player.setPosition(TILE_SIZE * 3, westY);
     } else if (enteredFrom === 'west') {
-      this.player.setPosition(WORLD_WIDTH - TILE_SIZE * 3, centerY);
+      this.player.setPosition(WORLD_WIDTH - TILE_SIZE * 3, eastY);
     } else {
-      this.player.setPosition(centerX, centerY);
+      const p = maze ? this.dungeon.snap(centerX, centerY, maze.lockedRooms) : { x: centerX, y: centerY };
+      this.player.setPosition(p.x, p.y);
     }
 
     this.player.setZone(zone);
@@ -700,6 +755,9 @@ export class MainScene extends Phaser.Scene {
 
   private clearZoneContent(): void {
     this.decorRuntime.clear();
+    this.dungeon?.clear();
+    this.puzzleSolids?.clear(true, true);
+    this.dungeonLayout = null;
     this.combat?.clearZone();
     for (const g of this.groundLoot) this.destroyGroundLoot(g);
     this.groundLoot = [];
@@ -745,15 +803,17 @@ export class MainScene extends Phaser.Scene {
 
   // ─── Enemies ──────────────────────────────────────────────────────────────
 
-  private spawnEnemies(spawns: ZoneConfig['enemySpawns']): void {
+  /** `place` moves a spawn onto walkable floor (labyrinths); ids keep the config tile. */
+  private spawnEnemies(spawns: ZoneConfig['enemySpawns'], place?: (tx: number, ty: number) => { tx: number; ty: number }): void {
     for (const spawn of spawns) {
       // Only dragons (mini-bosses) stay dead; generic enemies respawn on
       // zone re-entry — the world never runs out of things to fight.
       const persistent = spawn.type === 'dragon' || spawn.type === 'dragon-red';
       const id = persistent ? `${this.currentZone}:${spawn.tx},${spawn.ty}` : '';
       if (persistent && this.killedEnemyIds.has(id)) continue;
-      const px = spawn.tx * TILE_SIZE + TILE_SIZE / 2;
-      const py = spawn.ty * TILE_SIZE + TILE_SIZE / 2;
+      const at = place ? place(spawn.tx, spawn.ty) : spawn;
+      const px = at.tx * TILE_SIZE + TILE_SIZE / 2;
+      const py = at.ty * TILE_SIZE + TILE_SIZE / 2;
       const hpMult = Math.pow(NG_PLUS_HP_MULT, this.ngPlus);
       const dmgMult = Math.pow(NG_PLUS_DAMAGE_MULT, this.ngPlus);
       const type = spawn.type ?? 'basic';
@@ -780,6 +840,7 @@ export class MainScene extends Phaser.Scene {
   private addEnemy(x: number, y: number, axis: PatrolAxis, type: EnemyType, hpMult: number, dmgMult: number, id: string): Enemy {
     const enemy = new Enemy(this, x, y, axis, this.currentZone, type, hpMult, dmgMult);
     enemy.setName(id);
+    if (this.dungeon.active) enemy.navigator = this.dungeon;
     this.enemies.push(enemy);
     this.zoneColliders.push(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -833,11 +894,13 @@ export class MainScene extends Phaser.Scene {
   /** Hidden chests off the main road: rewards for exploring the edges. The
    *  spots come from the zone's seeded RNG (stable per run); opened ones are
    *  stored in openedSecrets as `chest:<zone>:<n>`. */
-  private spawnTreasureChests(zone: ZoneId, rng: Phaser.Math.RandomDataGenerator, protectedTiles: Set<string>): void {
+  private spawnTreasureChests(zone: ZoneId, rng: Phaser.Math.RandomDataGenerator, protectedTiles: Set<string>, maze: DungeonLayout | null = null): void {
     const count = MainScene.TREASURE_CHESTS[zone];
     const cTile = Math.floor(MAP_WIDTH / 2);
     const spots: Array<{ tx: number; ty: number }> = [];
-    for (let attempt = 0; attempt < 200 && spots.length < count; attempt++) {
+    // labyrinths: chests wait at the ends of the blind alleys
+    if (maze) for (const [tx, ty] of maze.chestSpots.slice(0, count)) spots.push({ tx, ty });
+    for (let attempt = 0; attempt < 200 && spots.length < count && !maze; attempt++) {
       const tx = rng.between(4, MAP_WIDTH - 5);
       const ty = rng.between(4, MAP_HEIGHT - 5);
       if (Math.abs(ty - cTile) < 4) continue;                                   // off the road
@@ -857,22 +920,35 @@ export class MainScene extends Phaser.Scene {
       const py = spot.ty * TILE_SIZE + TILE_SIZE / 2;
       const chest = this.spawnWorldItem(px, py, 'chest');
       chest.setName(id);
-      if (this.textures.exists('particle-soft')) {
-        // golden glint so a chest catches the eye from across the screen
-        const glint = this.add.image(px, py - 10, 'particle-soft')
-          .setTint(0xfde68a).setBlendMode(Phaser.BlendModes.ADD).setScale(1.2).setDepth(py + 2);
-        this.tweens.add({ targets: glint, alpha: { from: 0.2, to: 0.9 }, scale: { from: 0.9, to: 1.5 }, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.easeInOut' });
-        glint.once(Phaser.GameObjects.Events.DESTROY, () => this.tweens.killTweensOf(glint));
-        this.decorGroup.add(glint);
-        chest.setData('glint', glint);
-      }
+      this.addChestGlint(chest, px, py);
     });
+    // the vault behind the lever gate holds a legendary chest
+    if (maze?.legendChest && !this.openedSecrets.has(`chest:${zone}:legend`)) {
+      const [lx, ly] = maze.legendChest;
+      const px = lx * TILE_SIZE + TILE_SIZE / 2, py = ly * TILE_SIZE + TILE_SIZE / 2;
+      const chest = this.spawnWorldItem(px, py, 'chest');
+      chest.setName(`chest:${zone}:legend`);
+      this.addChestGlint(chest, px, py);
+    }
+  }
+
+  /** Golden glint so a chest catches the eye from across the screen. */
+  private addChestGlint(chest: Item, px: number, py: number): void {
+    if (!this.textures.exists('particle-soft')) return;
+    const glint = this.add.image(px, py - 10, 'particle-soft')
+      .setTint(0xfde68a).setBlendMode(Phaser.BlendModes.ADD).setScale(1.2).setDepth(py + 2);
+    this.tweens.add({ targets: glint, alpha: { from: 0.2, to: 0.9 }, scale: { from: 0.9, to: 1.5 }, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.easeInOut' });
+    glint.once(Phaser.GameObjects.Events.DESTROY, () => this.tweens.killTweensOf(glint));
+    this.decorGroup.add(glint);
+    chest.setData('glint', glint);
   }
 
   private onTreasureChestOpened(chest: Item): void {
     (chest.getData('glint') as Phaser.GameObjects.Image | undefined)?.destroy();
     const treasure = chest.name.startsWith('chest:');
-    if (Math.random() < (treasure ? 0.8 : 0.35)) {
+    if (chest.name.endsWith(':legend')) {
+      this.dropLoot(chest.x, chest.y + 18, { rarity: 'legendary' });
+    } else if (Math.random() < (treasure ? 0.8 : 0.35)) {
       this.dropLoot(chest.x, chest.y + 18, treasure ? { minRarity: 'magic', boost: 1 } : {});
     }
     if (!treasure) return;
@@ -1044,7 +1120,7 @@ export class MainScene extends Phaser.Scene {
 
   // ─── Transitions ──────────────────────────────────────────────────────────
 
-  private createTransitionZones(transitions: ZoneConfig['transitions']): void {
+  private createTransitionZones(transitions: ZoneConfig['transitions'], signY = centerY - 54): void {
     const edgeHeight = WORLD_HEIGHT - 4 * TILE_SIZE;
 
     if (transitions.east) {
@@ -1053,7 +1129,7 @@ export class MainScene extends Phaser.Scene {
       (zone.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
       this.transitionZones.push({ zone, target: transitions.east, edge: 'east' });
       this.zoneColliders.push(this.physics.add.overlap(this.player, zone, () => this.changeToZone('east', transitions.east!)));
-      this.addSignpost(WORLD_WIDTH - TILE_SIZE * 4, centerY - 54, `${ZONES[transitions.east].name} →`);
+      this.addSignpost(WORLD_WIDTH - TILE_SIZE * 4, signY, `${ZONES[transitions.east].name} →`);
     }
 
     if (transitions.west) {
@@ -1062,7 +1138,7 @@ export class MainScene extends Phaser.Scene {
       (zone.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
       this.transitionZones.push({ zone, target: transitions.west, edge: 'west' });
       this.zoneColliders.push(this.physics.add.overlap(this.player, zone, () => this.changeToZone('west', transitions.west!)));
-      this.addSignpost(TILE_SIZE * 4, centerY - 54, `← ${ZONES[transitions.west].name}`);
+      this.addSignpost(TILE_SIZE * 4, signY, `← ${ZONES[transitions.west].name}`);
     }
   }
 
@@ -1143,11 +1219,40 @@ export class MainScene extends Phaser.Scene {
     return true;
   }
 
+  /** Kael's one-time thought at a dungeon puzzle (no-op once seen). */
+  private showDungeonBeat(id: DungeonBeatId): boolean {
+    if (this.seenStoryBeats.has(id) || this.worldPaused) return false;
+    return this.showStoryBeat(DUNGEON_BEATS[id]);
+  }
+
+  /** A gate opened somewhere else: the camera glances at it, then returns. */
+  private glanceAt(x: number, y: number): void {
+    const cam = this.cameras.main;
+    if (Phaser.Math.Distance.Between(x, y, this.player.x, this.player.y) < 260) return;
+    this.pauseWorld();
+    cam.stopFollow();
+    cam.pan(x, y, 650, 'Sine.easeInOut');
+    this.time.delayedCall(1700, () => {
+      cam.pan(this.player.x, this.player.y, 500, 'Sine.easeInOut', false, (_c: Phaser.Cameras.Scene2D.Camera, progress: number) => {
+        if (progress < 1) return;
+        cam.startFollow(this.player, false, CAMERA_LERP, CAMERA_LERP);
+        this.resumeWorld();
+      });
+    });
+  }
+
   // ─── Persistent colliders ─────────────────────────────────────────────────
 
   private setupPersistentColliders(): void {
     this.physics.add.collider(this.player, this.obstacles);
     this.physics.add.collider(this.player, this.treeObstacles);
+    this.physics.add.collider(this.player, this.puzzleSolids);
+    // levers, crystals and the song tablet answer to the sword
+    this.physics.add.overlap(
+      this.player.getAttackZone(), this.puzzleSolids,
+      (_zone, obj) => this.dungeon.onSwordHit(obj as Phaser.GameObjects.GameObject, this.player.getSwingId()),
+      undefined, this,
+    );
 
     this.physics.add.overlap(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1224,9 +1329,11 @@ export class MainScene extends Phaser.Scene {
     // straight through the scenery.
     // Enemy shots break on rocks/trees (cover!); the player's magic bolts fly
     // over low scenery — a bolt fizzling on a pebble read as "never hits".
-    const stopProjectile = (projObj: unknown) => {
+    const stopProjectile = (projObj: unknown, other?: unknown) => {
       const proj = projObj as Projectile;
-      if (!proj.isEnemyProjectile) return;
+      // ...but nothing flies through the stone of a labyrinth wall
+      const wall = (other as Phaser.GameObjects.GameObject | undefined)?.getData?.('mazeWall') === true;
+      if (!proj.isEnemyProjectile && !wall) return;
       if (!proj.isSpent()) proj.hit();
     };
     this.physics.add.overlap(
@@ -1240,6 +1347,10 @@ export class MainScene extends Phaser.Scene {
     this.physics.add.overlap(
       this.projectiles as unknown as Phaser.GameObjects.GameObject[],
       this.secretWallGroup, stopProjectile, undefined, this,
+    );
+    this.physics.add.overlap(
+      this.projectiles as unknown as Phaser.GameObjects.GameObject[],
+      this.puzzleSolids, (p) => { const pr = p as Projectile; if (!pr.isSpent()) pr.hit(); }, undefined, this,
     );
 
     this.physics.add.overlap(
@@ -1481,6 +1592,8 @@ export class MainScene extends Phaser.Scene {
     let any: { angle: number; t: HomingTarget } | null = null;
     let anyDist = AIM_ASSIST_RANGE;
     const consider = (t: HomingTarget) => {
+      // never lock onto something behind a labyrinth wall
+      if (!this.dungeon.lineOfSight(this.player.x, this.player.y, t.x, t.y)) return;
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, t.x, t.y);
       const angle = Phaser.Math.RadToDeg(Math.atan2(t.y - this.player.y, t.x - this.player.x));
       if (dist < anyDist) { anyDist = dist; any = { angle, t }; }
@@ -1502,6 +1615,7 @@ export class MainScene extends Phaser.Scene {
     let best: { x: number; y: number } | null = null;
     let bestDist = range;
     const consider = (tx: number, ty: number) => {
+      if (!this.dungeon.lineOfSight(this.player.x, this.player.y, tx, ty)) return;
       const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, tx, ty);
       if (d < bestDist) { bestDist = d; best = { x: tx, y: ty }; }
     };
@@ -1624,6 +1738,7 @@ export class MainScene extends Phaser.Scene {
       targetZone = 'dungeon';
       if (this.currentZone === 'dungeon') {
         const wall = ZONE_CONFIGS.dungeon.secretWall;
+        // behind the plate gate: point at the puzzle room until it is solved
         if (wall) target = { x: wall.tx * TILE_SIZE + TILE_SIZE / 2, y: wall.ty * TILE_SIZE + TILE_SIZE / 2 };
       }
     } else if (!this.questBossKilled) {
@@ -1641,6 +1756,8 @@ export class MainScene extends Phaser.Scene {
       else if (tgt < cur) target = { x: TILE_SIZE, y: centerY };
       else return null; // in the right zone, nothing concrete to point at
     }
+    // labyrinths: a closed gate in the way? point at the puzzle that opens it
+    if (this.dungeon.active) target = this.dungeon.objectiveFor(target, this.player);
 
     this.objectiveTarget = target;
     const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, target.x, target.y);
@@ -1672,6 +1789,14 @@ export class MainScene extends Phaser.Scene {
       zone: this.currentZone,
       exploredChunks: [...this.exploredChunks],
     };
+    const maze = this.dungeon.layout;
+    if (maze) {
+      const mk = this.dungeon.mapMarkers();
+      data.walls = maze.solid;
+      data.wallSize = maze.size;
+      data.gates = mk.gates.map(g => ({ nx: g.x * sx, ny: g.y * sy }));
+      data.keyItem = mk.key ? { nx: mk.key.x * sx, ny: mk.key.y * sy } : null;
+    }
     this.game.events.emit(GAME_EVENTS.MINIMAP_UPDATE, data);
   }
 
@@ -2369,6 +2494,13 @@ export class MainScene extends Phaser.Scene {
 
     this.player.update(delta);
     this.player.setDepth(this.player.y + 1);
+    if (this.dungeon.active) {
+      this.dungeon.updateFlow(this.player.x, this.player.y + 12);
+      this.dungeon.update({
+        x: this.player.x, y: this.player.y, facing: this.player.getFacing(),
+        dodging: this.player.isInAir(), time,
+      }, delta);
+    }
     this.combat.update(time, delta);
     this.updateGroundLoot(time);
 

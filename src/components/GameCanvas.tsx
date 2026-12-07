@@ -480,13 +480,17 @@ export function GameCanvas() {
         // one notice channel for new / finished quests and finds — the header
         // says which (it used to read "Aufgabe erfüllt!" even for new quests)
         const isNew = questCompleteNotice.startsWith('Neue Aufgabe: ');
+        const isPuzzle = questCompleteNotice.startsWith('Rätsel: ');
         const isDone = questCompleteNotice.includes('erfüllt');
-        const header = isNew ? 'Neue Aufgabe' : isDone ? 'Aufgabe erfüllt!' : 'Gefunden';
-        const body = isNew ? questCompleteNotice.slice('Neue Aufgabe: '.length) : questCompleteNotice;
+        const header = isNew ? 'Neue Aufgabe' : isPuzzle ? 'Verlies' : isDone ? 'Aufgabe erfüllt!' : 'Gefunden';
+        const body = isNew ? questCompleteNotice.slice('Neue Aufgabe: '.length)
+          : isPuzzle ? questCompleteNotice.slice('Rätsel: '.length) : questCompleteNotice;
+        const box = isNew ? 'bg-sky-950/85 border-sky-400/70' : isPuzzle ? 'bg-stone-950/85 border-amber-500/70' : 'bg-emerald-900/85 border-emerald-400/70';
+        const head = isNew ? 'text-sky-300' : isPuzzle ? 'text-amber-300' : 'text-emerald-300';
         return (
           <div className="absolute top-[18%] left-1/2 -translate-x-1/2 pointer-events-none z-50 text-center max-w-[70vw]">
-            <div className={`border text-emerald-50 px-3 py-1 rounded-lg shadow-xl ${isNew ? 'bg-sky-950/85 border-sky-400/70' : 'bg-emerald-900/85 border-emerald-400/70'}`}>
-              <div className={`text-[9px] font-bold tracking-widest uppercase ${isNew ? 'text-sky-300' : 'text-emerald-300'}`}>{header}</div>
+            <div className={`border text-emerald-50 px-3 py-1 rounded-lg shadow-xl ${box}`}>
+              <div className={`text-[9px] font-bold tracking-widest uppercase ${head}`}>{header}</div>
               <div className="text-xs font-semibold leading-snug">{body}</div>
             </div>
           </div>

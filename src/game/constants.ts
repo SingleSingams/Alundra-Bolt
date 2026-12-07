@@ -512,6 +512,11 @@ export interface MinimapData {
   npcs: Array<MinimapDot & { crafter: boolean; quest?: QuestMarker }>;
   zone: ZoneId;
   exploredChunks: string[];
+  /** labyrinth zones: 1 = wall per tile (row-major, `wallSize`²), closed gates, the key */
+  walls?: Uint8Array | null;
+  wallSize?: number;
+  gates?: MinimapDot[];
+  keyItem?: MinimapDot | null;
 }
 
 /** Screen-edge objective hint: where the main quest wants you to go. */

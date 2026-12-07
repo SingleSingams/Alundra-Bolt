@@ -123,9 +123,9 @@ export const NPC_BARKS: Record<string, string[]> = {
   finn: ['Abseits der Wege stehen Truhen, wenn man genau hinsieht.', 'Die Schatten meiden das Feuer.'],
   soldier: ['Wir hielten die Linie… bis die Schatten kamen.', 'Das Verlies liegt weiter im Osten.'],
   arwen: ['Bleib in Bewegung, dann treffen sie dich nicht.', 'Nimm dich vor den Drachen in Acht.'],
-  selin: ['Der Westflügel! Hinter der rissigen Wand liegt sein Schild!', 'Schlag mit dem Schwert gegen die Wand mit den Rissen!'],
-  'wounded-knight': ['Geh weiter… das Herz der Leere ist nah.', 'Ich hab ihn summen hören… dort unten.'],
-  'survivor-mage': ['Die Leere hasst das Lied. Vergiss das nicht.', 'Meine Magie reicht nicht mehr… deine Klinge schon.'],
+  selin: ['Das Gewölbe im Nordwesten! Die Blöcke auf die Platten!', 'Schlag mit dem Schwert gegen die Wand mit den Rissen!'],
+  'wounded-knight': ['Geh weiter… das Herz der Leere ist nah.', 'Ich hab ihn summen hören… dort unten.', 'Irgendwo in den Gängen liegt ein Schlüssel.'],
+  'survivor-mage': ['Die Leere hasst das Lied. Vergiss das nicht.', 'Meine Magie reicht nicht mehr… deine Klinge schon.', 'Die Kristalle singen, wenn man sie anschlägt.'],
   // village (Schritt 1: "Das Dorf lebt")
   hilde: ['Frisches Brot! Noch warm!', 'Ein Held braucht ein Frühstück, Kael!', 'Riechst du das? Zimtschnecken!'],
   jorin: ['Henriette, komm sofort zurück!', 'Die Schatten machen meine Hühner ganz verrückt.', 'Gute Ernte dieses Jahr — wenn man uns lässt.'],
@@ -155,6 +155,45 @@ export interface StoryBeat {
   /** Voice-over clip per line (same index as `lines`). */
   voice?: string[];
 }
+
+/** Kael's thoughts at the dungeon puzzles (one-time, unvoiced). */
+export type DungeonBeatId = 'hint_plates' | 'hint_lever_gate' | 'hint_song' | 'hint_keydoor' | 'song_solved';
+export const DUNGEON_BEATS: Record<DungeonBeatId, StoryBeat> = {
+  hint_plates: {
+    id: 'hint_plates',
+    npcName: 'Kael',
+    lines: [
+      'Zwei Steinblöcke, zwei Platten mit Runen — und hinter dem Gitter im Norden liegt das Gewölbe.',
+      'Wenn ich gegen einen Block laufe, schiebe ich ihn ein Feld weiter. Verkeile ich mich, setzt mich die blaue Rune am Eingang zurück.',
+    ],
+  },
+  hint_lever_gate: {
+    id: 'hint_lever_gate',
+    npcName: 'Kael',
+    lines: ['Ein Gitter, fest im Stein. Kein Schloss, keine Kette... irgendwo in diesen Gängen muss ein Hebel sein, den ich mit dem Schwert umschlagen kann.'],
+  },
+  hint_song: {
+    id: 'hint_song',
+    npcName: 'Kael',
+    lines: [
+      'Vier Kristalle, eine Steintafel voller Noten — und ein kleiner Singvogel aus Stein obendrauf.',
+      'Wenn ich die Tafel mit dem Schwert anschlage, singt sie mir das Lied vor. Dann die Kristalle in derselben Reihenfolge anschlagen.',
+    ],
+  },
+  hint_keydoor: {
+    id: 'hint_keydoor',
+    npcName: 'Kael',
+    lines: ['Verschlossen. Ein schweres altes Schloss. Der Schlüssel muss irgendwo in diesem Labyrinth liegen — vermutlich in einem der hintersten Winkel.'],
+  },
+  song_solved: {
+    id: 'song_solved',
+    npcName: 'Kael',
+    lines: [
+      'Das ist Linas Lied. Das Lied von Aelindra.',
+      'Wer dieses Tor gebaut hat, wollte, dass nur jemand hindurchgeht, der es kennt. Jemand von zu Hause.',
+    ],
+  },
+};
 
 /** Kael's inner voice when entering a zone for the first time. */
 export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {

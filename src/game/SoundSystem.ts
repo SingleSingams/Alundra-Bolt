@@ -444,6 +444,50 @@ class SoundSystemClass {
     this.tone(440, 'sine', 0.28, 0.12, 0.001, 0.14);
   }
 
+  /** A crystal of the song puzzle: bell-like note (C5 D5 E5 G5). */
+  playCrystalNote(index: number): void {
+    const f = [523, 587, 659, 784][index % 4];
+    this.tone(f, 'sine', 0.9, 0.22, 0.001);
+    this.tone(f * 2, 'sine', 0.5, 0.06, 0.001);
+    this.tone(f * 3, 'triangle', 0.25, 0.03, 0.001);
+  }
+
+  /** Wrong crystal: a dull, falling buzz. */
+  playPuzzleWrong(): void {
+    this.tone(196, 'sawtooth', 0.22, 0.14, 0.001);
+    this.tone(147, 'sawtooth', 0.3, 0.12, 0.001, 0.08);
+  }
+
+  /** Lever thunk / block scrape. */
+  playLever(): void {
+    this.tone(150, 'square', 0.08, 0.2, 0.001);
+    this.tone(95, 'sawtooth', 0.16, 0.16, 0.001, 0.05);
+  }
+
+  playBlockPush(): void {
+    this.tone(70, 'sawtooth', 0.22, 0.14, 0.001);
+    this.tone(105, 'triangle', 0.18, 0.08, 0.001, 0.03);
+  }
+
+  /** A plate clicks down under a block. */
+  playPlateClick(): void {
+    this.tone(320, 'square', 0.05, 0.16, 0.001);
+    this.tone(640, 'sine', 0.12, 0.1, 0.001, 0.04);
+  }
+
+  /** A gate grinds open: low rumble and a bright "solved" chime. */
+  playGateOpen(): void {
+    this.tone(60, 'sawtooth', 0.9, 0.16, 0.001);
+    this.tone(90, 'square', 0.7, 0.06, 0.001, 0.1);
+    [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 'sine', 0.5, 0.14, 0.001, 0.35 + i * 0.1));
+  }
+
+  /** Spikes snap up. */
+  playSpikes(): void {
+    this.tone(1400, 'square', 0.03, 0.05, 0.001);
+    this.tone(700, 'sawtooth', 0.06, 0.05, 0.001, 0.01);
+  }
+
   playProjectileHit(): void {
     this.tone(540, 'square', 0.04, 0.20, 0.001);
     this.tone(360, 'sawtooth', 0.06, 0.14, 0.001, 0.02);

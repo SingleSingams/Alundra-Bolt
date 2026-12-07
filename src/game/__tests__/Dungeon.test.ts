@@ -176,3 +176,32 @@ describe('Verlies-Inneres puzzles', () => {
     expect(tilePath(m, sp.from, sp.to, gateTiles(m)).length).toBeGreaterThan(10);
   });
 });
+
+describe('dungeon story hooks', () => {
+  it('every puzzle beat has Kael lines', async () => {
+    const { DUNGEON_BEATS } = await import('../StoryScript');
+    for (const id of ['hint_plates', 'hint_lever_gate', 'hint_song', 'hint_keydoor', 'song_solved'] as const) {
+      expect(DUNGEON_BEATS[id].id).toBe(id);
+      expect(DUNGEON_BEATS[id].lines.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('Selin explains the plate puzzle in front of the vault', () => {
+    const selin = ZONE_CONFIGS.dungeon.npcs.find(n => n.id === 'selin')!;
+    const hint = selin.lines.join(' ');
+    expect(hint).toMatch(/Runenplatten/);
+    expect(hint).toMatch(/Steinblöcke/);
+  });
+
+  it('the moved shield wall keeps its old save id (no second shield fragment)', () => {
+    expect(ZONE_CONFIGS.dungeon.secretWall!.key).toBe('6,16');
+  });
+
+  it('the interior secret wall sits in a wall behind a dead end', () => {
+    const cfg = ZONE_CONFIGS.dungeon_interior;
+    const m = buildMaze(cfg.maze!);
+    expect(cfg.puzzles!.secretTile).toBe('deadEnd');
+    // at least two dead ends: one for the key, one for the secret wall
+    expect(deadEndsByDistance(m, [m.entrance.tx + 3, m.entrance.ty]).length).toBeGreaterThanOrEqual(2);
+  });
+});

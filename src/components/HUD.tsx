@@ -131,9 +131,30 @@ function drawMinimap(ctx: CanvasRenderingContext2D, W: number, H: number, data: 
       ctx.fillStyle = explored.has(`${cx},${cy}`) ? ground : 'rgba(28,25,23,0.9)';
       ctx.fillRect(Math.floor(cx * cw), Math.floor(cy * ch), Math.ceil(cw), Math.ceil(ch));
     }
-  // the west-east road through the middle of every zone
-  ctx.fillStyle = 'rgba(214,190,140,0.45)';
-  ctx.fillRect(0, H * 0.5 + H * 0.012, W, Math.max(2, 3 * k));
+  if (data.walls && data.wallSize) {
+    // labyrinth: the corridors of the explored part, closed gates in amber
+    const n = data.wallSize, tw = W / n, th = H / n;
+    const perChunk = n / CHUNKS_X;
+    ctx.fillStyle = 'rgba(20,17,24,0.92)';
+    for (let ty = 0; ty < n; ty++)
+      for (let tx = 0; tx < n; tx++) {
+        if (!data.walls[ty * n + tx]) continue;
+        if (!explored.has(`${Math.floor(tx / perChunk)},${Math.floor(ty / perChunk)}`)) continue;
+        ctx.fillRect(Math.floor(tx * tw), Math.floor(ty * th), Math.ceil(tw), Math.ceil(th));
+      }
+    for (const g of data.gates ?? []) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(g.nx * W - 3 * k, g.ny * H - 3 * k, 6 * k, 6 * k);
+    }
+    if (data.keyItem && explored.has(`${Math.floor(data.keyItem.nx * CHUNKS_X)},${Math.floor(data.keyItem.ny * CHUNKS_Y)}`)) {
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath(); ctx.arc(data.keyItem.nx * W, data.keyItem.ny * H, 3.5 * k, 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // the west-east road through the middle of every zone
+    ctx.fillStyle = 'rgba(214,190,140,0.45)';
+    ctx.fillRect(0, H * 0.5 + H * 0.012, W, Math.max(2, 3 * k));
+  }
 
   const dot = (nx: number, ny: number, rad: number, color: string) => {
     ctx.fillStyle = color;

@@ -15,7 +15,8 @@ export interface ZoneConfig {
   npcs: NPCDefinition[];
   transitions: Partial<Record<EdgeDirection, ZoneId>>;
   bossSpawn?: { tx: number; ty: number };
-  secretWall?: { tx: number; ty: number; reward: InventoryItem };
+  /** `key` keeps the saved "opened" id when a wall moves (`<zone>:<key>`, default `tx,ty`) */
+  secretWall?: { tx: number; ty: number; reward: InventoryItem; key?: string };
   /** Collectible song shards (Liedfragmente) in this zone. */
   shards?: Array<{ id: string; tx: number; ty: number }>;
   /** Hand-placed places (camps, shrines, glades): no random trees/rocks
@@ -491,13 +492,14 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
         lines: [
           'Er sperrt uns ein — aber dann vergisst er uns. Manchmal bringt uns die Dunkelheit Wasser. Frag mich nicht, wie das funktioniert.',
           'Nachts hört man ihn durch die Gänge gehen. Er summt, Ritter. Ein Monster, das summt. Ich habe Angst davor — und manchmal muss ich davon weinen, und ich weiß nicht, warum.',
-          'Das Schild im WESTFLÜGEL ist echt — hinter der brüchigen Wand, man sieht die Risse. Schlag mit dem Schwert dagegen. Und dann beende das hier — so oder so.',
+          'Das Schild ist echt. Es liegt im Gewölbe ganz im NORDWESTEN, hinter einem Gitter. Schieb die zwei Steinblöcke im Raum davor auf die Runenplatten — dann hebt es sich.',
+          'Drinnen steht eine brüchige Wand, man sieht die Risse. Schlag mit dem Schwert dagegen. Und dann beende das hier — so oder so.',
         ],
       },
     ],
     transitions: { west: 'forest', east: 'dungeon_interior' },
     // the shield lies in the vault (north-west) behind the pressure-plate puzzle
-    secretWall: { tx: 4, ty: 4, reward: 'shield_fragment' },
+    secretWall: { tx: 5, ty: 2, reward: 'shield_fragment', key: '6,16' },
     shards: [{ id: 'shard_4', tx: 35, ty: 7 }],
     maze: {
       seed: 'verlies-eingang',
@@ -561,6 +563,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
           'Du bist weit gekommen. Weiter als ich.',
           'Er hätte mich töten können. Stattdessen hat er mein Schild angestarrt — MEIN Schild, ein einfaches Ding aus Eichenholz — und ist einfach gegangen.',
           'Was auch immer dort hinten wartet: Es kämpft nicht gegen dich. Es kämpft gegen etwas in sich. Er teleportiert sich, kurz bevor er zustößt — nutze das. Oder erlöse ihn.',
+          'Die Tür hinter uns ist verschlossen. Den Schlüssel hat einer der Wächter verloren, irgendwo tief in den Gängen. Und gib acht auf die Stacheln im Boden — roll einfach hindurch.',
         ],
       },
       {
@@ -573,6 +576,7 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
         lines: [
           'Mein Schutzzauber hält diese Kammer. Er hält, glaube ich, weil das Wesen ihn halten LÄSST. Es will nicht, dass wir sterben. Denk darüber nach.',
           'Die Leere hat kein Herz, sagen die Bücher. Aber ich habe eines schlagen hören, dort hinten. Langsam. Müde. Hundert Jahre müde.',
+          'Der Weg zu ihm führt durch die Halle der Kristalle. Das Tor dort öffnet sich nur für ein Lied — die Steintafel kennt es.',
           'Was auch immer du dort erlöst: Sei sanft dabei, wenn du kannst. Und schnell, wenn du musst.',
         ],
       },

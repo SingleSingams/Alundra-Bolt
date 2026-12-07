@@ -33,6 +33,8 @@ export interface DressingContext {
   protectedTiles: Set<string>;
   rng: LayoutRng;
   atmosphere: AtmosphereSystem;
+  /** labyrinth zone: walls/torches come from DungeonRuntime, only floor dressing here */
+  maze?: boolean;
 }
 
 interface SwayItem { img: Phaser.GameObjects.Image; amp: number; speed: number; phase: number }
@@ -474,6 +476,15 @@ function dressLakeside(c: Ctx): void {
 function dressDungeon(c: Ctx, interior: boolean): void {
   groundPatches(c, 22, 0x000000, 0.42, 160, 340);
   groundPatches(c, 10, interior ? 0x2d2a4a : 0x3b4a36, 0.3, 140, 280);
+  if (c.maze) {
+    // labyrinth: the walls are the frame; bones and rubble on the floor
+    // only (walls and puzzle rooms are protected tiles), no blocking props
+    // that could plug a corridor
+    coverClusters(c, ['decor-bones'], interior ? 22 : 18, [1, 2], 24);
+    coverClusters(c, ['decor-rubble'], interior ? 14 : 16, [1, 1], 8, { tint: 0xb8b4c4 });
+    fireflies(c, 10, interior ? 0xa5b4fc : 0xbae6fd);
+    return;
+  }
   borderFrame(c, 'decor-dungeon-wall', 86, 1, [0.6, 0.72], [interior ? 0x8a84a0 : 0xa09eac]);
 
   // braziers flank the road through the dungeon, every few tiles
