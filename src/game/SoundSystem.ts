@@ -1,3 +1,5 @@
+import { MusicPlayer } from './MusicPlayer';
+
 type OscType = OscillatorType;
 
 type ZoneTheme = 'grasslands' | 'forest' | 'dungeon' | 'boss';
@@ -31,6 +33,16 @@ export const MIRAS_SONG_FAREWELL_ENDING: SongNote[] = [
 
 export type SongVariant = 'lullaby' | 'haunted' | 'farewell';
 
+/** Every sampled effect in public/assets/sfx (ambience loops are streamed by MusicPlayer). */
+export const SFX_FILES = [
+  'sword-swing-1', 'sword-swing-2', 'sword-heavy-1', 'sword-heavy-2', 'hit-1', 'hit-2', 'crit-1', 'crit-2',
+  'enemy-death-1', 'enemy-death-2', 'player-hurt-1', 'player-hurt-2', 'shield-block', 'magic-bolt',
+  'bolt-impact', 'dodge', 'heal', 'coin', 'pickup', 'chest-open', 'level-up', 'loot-legendary', 'loot-drop',
+  'whirlwind', 'charge', 'slam', 'orb', 'ui-click', 'zone', 'gate-open', 'lever', 'block-push', 'plate',
+  'spikes', 'door-unlock', 'quest-done', 'boss-roar', 'boss-death', 'harvest',
+] as const;
+const SFX_LEVEL = 0.8;
+
 class SoundSystemClass {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -46,8 +58,59 @@ class SoundSystemClass {
   private percussionInterval: ReturnType<typeof setInterval> | null = null;
   private _combatIntensity: 0 | 1 | 2 = 0;
 
+  // ─── Sampled effects (ElevenLabs SFX in public/assets/sfx) ─────────────
+  // Decoded once into AudioBuffers; every play*() tries its sample first and
+  // falls back to the synthesized tones below (offline, decode errors, tests).
+  private sfxBus: GainNode | null = null;
+  private samples = new Map<string, AudioBuffer>();
+  private samplesRequested = false;
+  private lastSample = new Map<string, number>();
+
+  /** Fetch + decode every effect (call once after the game boots). */
+  loadSamples(): void {
+    if (this.samplesRequested) return;
+    const ctx = this.ensure();
+    if (!ctx || typeof fetch === 'undefined') return;
+    this.samplesRequested = true;
+    for (const name of SFX_FILES) {
+      fetch(`assets/sfx/${name}.mp3`)
+        .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then(buf => ctx.decodeAudioData(buf))
+        .then(audio => { this.samples.set(name, audio); })
+        .catch(() => { /* keep the procedural fallback */ });
+    }
+  }
+
+  /**
+   * Plays one of the named samples (variants picked at random, slight pitch
+   * jitter so repeats don't sound mechanical). Returns false if none is
+   * loaded. The same effect retriggers at most every `minGapMs` — a
+   * Wirbelwind hitting six enemies must not stack six full-volume hits.
+   */
+  private sample(names: string | string[], gain = 1, jitter = 0.05, minGapMs = 45): boolean {
+    const ctx = this.ensure();
+    if (!ctx || !this.sfxBus) return false;
+    const list = (Array.isArray(names) ? names : [names]).filter(n => this.samples.has(n));
+    if (!list.length) return false;
+    const key = list[0];
+    const now = performance.now();
+    if (now - (this.lastSample.get(key) ?? -1e9) < minGapMs) return true;
+    this.lastSample.set(key, now);
+    const src = ctx.createBufferSource();
+    src.buffer = this.samples.get(list[Math.floor(Math.random() * list.length)])!;
+    src.playbackRate.value = 1 + (Math.random() * 2 - 1) * jitter;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(this.sfxBus);
+    src.start();
+    return true;
+  }
+
   setVolume(v: number): void {
     this.volumeMultiplier = Math.max(0, Math.min(1, v));
+    MusicPlayer.setVolume(this.volumeMultiplier);
+    if (this.sfxBus) this.sfxBus.gain.value = SFX_LEVEL * this.volumeMultiplier;
     if (this.master) this.master.gain.value = 0.18 * this.volumeMultiplier;
     if (this.musicGain && this.ctx) {
       this.musicGain.gain.setTargetAtTime(0.06 * this.volumeMultiplier, this.ctx.currentTime, 0.1);
@@ -66,6 +129,10 @@ class SoundSystemClass {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.18 * this.volumeMultiplier;
       this.master.connect(this.ctx.destination);
+
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = SFX_LEVEL * this.volumeMultiplier;
+      this.sfxBus.connect(this.ctx.destination);
 
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = 0.06 * this.volumeMultiplier;
@@ -257,6 +324,9 @@ class SoundSystemClass {
       t += 3.2;
     }
     this.songEndsAt = t;
+    // the motif sings over the soundtrack: let the music step back meanwhile
+    MusicPlayer.duck(true);
+    setTimeout(() => MusicPlayer.duck(false), Math.max(0, (t - ctx.currentTime) * 1000 + 300));
   }
 
   private songVoice(freq: number, start: number, dur: number, variant: SongVariant, gainScale = 1): void {
@@ -276,6 +346,8 @@ class SoundSystemClass {
   }
 
   setCombatIntensity(level: 0 | 1 | 2): void {
+    // the real soundtrack carries the tension; the drum layer is for the synth music
+    if (MusicPlayer.isPlaying && level > 0) return;
     if (this._combatIntensity === level) return;
     this._combatIntensity = level;
     const ctx = this.ensure();
@@ -341,76 +413,91 @@ class SoundSystemClass {
     osc.stop(t + durationSec + 0.02);
   }
 
-  playAttack(): void {
+  playAttack(heavy = false): void {
+    if (heavy && this.sample(['sword-heavy-1', 'sword-heavy-2'], 0.7, 0.05)) return;
+    if (this.sample(['sword-swing-1', 'sword-swing-2'], 0.55, 0.08)) return;
     this.tone(340, 'sawtooth', 0.10, 0.22, 0.001);
     this.tone(200, 'sawtooth', 0.08, 0.12, 0.001, 0.03);
   }
 
   playProjectile(): void {
+    if (this.sample('magic-bolt', 0.5)) return;
     this.tone(900, 'square', 0.05, 0.09, 0.001);
     this.tone(1300, 'square', 0.04, 0.06, 0.001, 0.01);
   }
 
   playEnemyHit(): void {
+    if (this.sample(['hit-1', 'hit-2'], 0.7, 0.1)) return;
     this.tone(160, 'square', 0.08, 0.28, 0.001);
   }
 
   /** A critical hit: a bright ting over the impact. */
   playCrit(): void {
+    if (this.sample(['crit-1', 'crit-2'], 0.85)) return;
     this.tone(1200, 'triangle', 0.06, 0.12, 0.001);
     this.tone(1800, 'triangle', 0.04, 0.1, 0.001, 0.02);
   }
 
   playWhirlwind(): void {
+    if (this.sample('whirlwind', 0.7, 0.03, 300)) return;
     this.tone(260, 'sawtooth', 0.05, 0.35, 0.02);
     this.tone(390, 'sawtooth', 0.04, 0.3, 0.02, 0.05);
     this.tone(330, 'sawtooth', 0.035, 0.3, 0.02, 0.18);
   }
 
   playCharge(): void {
+    if (this.sample('charge', 0.8)) return;
     this.tone(200, 'sawtooth', 0.06, 0.22, 0.001);
     this.tone(500, 'square', 0.03, 0.15, 0.001, 0.05);
   }
 
   playSlam(): void {
+    if (this.sample('slam', 0.9, 0.02)) return;
     this.tone(70, 'square', 0.16, 0.4, 0.001);
     this.tone(50, 'sawtooth', 0.12, 0.5, 0.001, 0.03);
   }
 
   /** A life orb picked up. */
   playOrb(): void {
+    if (this.sample('orb', 0.55, 0.06)) return;
     this.tone(660, 'sine', 0.06, 0.18, 0.005);
     this.tone(990, 'sine', 0.05, 0.2, 0.005, 0.06);
   }
 
   playEnemyDeath(): void {
+    if (this.sample(['enemy-death-1', 'enemy-death-2'], 0.6, 0.1, 70)) return;
     this.tone(220, 'square', 0.07, 0.35, 0.001);
     this.tone(110, 'sawtooth', 0.12, 0.25, 0.001, 0.04);
   }
 
   playPlayerDamage(): void {
+    if (this.sample(['player-hurt-1', 'player-hurt-2'], 0.85, 0.06)) return;
     this.tone(90, 'square', 0.12, 0.35, 0.001);
     this.tone(60, 'square', 0.15, 0.20, 0.001, 0.05);
   }
 
   playShieldBlock(): void {
+    if (this.sample('shield-block', 0.8)) return;
     this.tone(480, 'square', 0.05, 0.30, 0.001);
     this.tone(720, 'square', 0.07, 0.22, 0.001, 0.02);
   }
 
   playHeal(): void {
+    if (this.sample('heal', 0.7, 0.02, 200)) return;
     this.tone(440, 'sine', 0.22, 0.18, 0.001);
     this.tone(554, 'sine', 0.22, 0.16, 0.001, 0.07);
     this.tone(659, 'sine', 0.30, 0.14, 0.001, 0.14);
   }
 
   playChestOpen(): void {
+    if (this.sample('chest-open', 0.8, 0.02, 200)) return;
     this.tone(660, 'sine', 0.14, 0.18, 0.001);
     this.tone(880, 'sine', 0.18, 0.16, 0.001, 0.10);
     this.tone(1100, 'sine', 0.22, 0.12, 0.001, 0.20);
   }
 
   playLevelUp(): void {
+    if (this.sample('level-up', 0.85, 0, 500)) return;
     const notes = [523, 659, 784, 1047];
     notes.forEach((freq, i) => {
       this.tone(freq, 'sine', 0.38, 0.26, 0.001, i * 0.09);
@@ -418,6 +505,7 @@ class SoundSystemClass {
   }
 
   playBossPhase2(): void {
+    if (this.sample('boss-roar', 0.9, 0.03, 500)) return;
     const notes = [220, 277, 330, 440];
     notes.forEach((freq, i) => {
       this.tone(freq, 'sawtooth', 0.55, 0.32, 0.001, i * 0.05);
@@ -425,6 +513,7 @@ class SoundSystemClass {
   }
 
   playBossDeath(): void {
+    if (this.sample('boss-death', 1, 0, 1000)) return;
     const notes = [110, 138, 165, 220, 293];
     notes.forEach((freq, i) => {
       this.tone(freq, 'sawtooth', 0.6, 0.4, 0.001, i * 0.07);
@@ -433,16 +522,30 @@ class SoundSystemClass {
   }
 
   playPickup(): void {
+    if (this.sample('pickup', 0.55, 0.06)) return;
     this.tone(880, 'sine', 0.05, 0.18, 0.001);
     this.tone(1320, 'sine', 0.07, 0.14, 0.001, 0.04);
     this.tone(1760, 'sine', 0.06, 0.10, 0.001, 0.09);
   }
 
   playZoneTransition(): void {
+    if (this.sample('zone', 0.55, 0.03, 500)) return;
     this.tone(220, 'sine', 0.18, 0.22, 0.001);
     this.tone(330, 'sine', 0.22, 0.16, 0.001, 0.06);
     this.tone(440, 'sine', 0.28, 0.12, 0.001, 0.14);
   }
+
+  playDodge(): void { this.sample('dodge', 0.5, 0.08); }
+  playCoin(): void { this.sample('coin', 0.45, 0.08, 80); }
+  playLootDrop(legendary: boolean): void {
+    if (legendary) this.sample('loot-legendary', 0.9, 0, 300);
+    else this.sample('loot-drop', 0.55, 0.06, 80);
+  }
+  playQuestDone(): void { if (!this.sample('quest-done', 0.75, 0, 600)) this.playLevelUp(); }
+  playDoorUnlock(): void { if (!this.sample('door-unlock', 0.85, 0, 400)) this.playGateOpen(); }
+  playHarvest(): void { this.sample('harvest', 0.55, 0.1, 100); }
+  playUiClick(): void { this.sample('ui-click', 0.35, 0.05, 60); }
+  playBossRoar(): void { this.sample('boss-roar', 0.95, 0.02, 1500); }
 
   /** A crystal of the song puzzle: bell-like note (C5 D5 E5 G5). */
   playCrystalNote(index: number): void {
@@ -460,23 +563,27 @@ class SoundSystemClass {
 
   /** Lever thunk / block scrape. */
   playLever(): void {
+    if (this.sample('lever', 0.8)) return;
     this.tone(150, 'square', 0.08, 0.2, 0.001);
     this.tone(95, 'sawtooth', 0.16, 0.16, 0.001, 0.05);
   }
 
   playBlockPush(): void {
+    if (this.sample('block-push', 0.75, 0.05, 150)) return;
     this.tone(70, 'sawtooth', 0.22, 0.14, 0.001);
     this.tone(105, 'triangle', 0.18, 0.08, 0.001, 0.03);
   }
 
   /** A plate clicks down under a block. */
   playPlateClick(): void {
+    if (this.sample('plate', 0.8)) return;
     this.tone(320, 'square', 0.05, 0.16, 0.001);
     this.tone(640, 'sine', 0.12, 0.1, 0.001, 0.04);
   }
 
   /** A gate grinds open: low rumble and a bright "solved" chime. */
   playGateOpen(): void {
+    if (this.sample('gate-open', 0.9, 0, 400)) { setTimeout(() => this.sample('quest-done', 0.5, 0, 0), 900); return; }
     this.tone(60, 'sawtooth', 0.9, 0.16, 0.001);
     this.tone(90, 'square', 0.7, 0.06, 0.001, 0.1);
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 'sine', 0.5, 0.14, 0.001, 0.35 + i * 0.1));
@@ -484,11 +591,13 @@ class SoundSystemClass {
 
   /** Spikes snap up. */
   playSpikes(): void {
+    if (this.sample('spikes', 0.45, 0.08, 120)) return;
     this.tone(1400, 'square', 0.03, 0.05, 0.001);
     this.tone(700, 'sawtooth', 0.06, 0.05, 0.001, 0.01);
   }
 
   playProjectileHit(): void {
+    if (this.sample('bolt-impact', 0.55, 0.08)) return;
     this.tone(540, 'square', 0.04, 0.20, 0.001);
     this.tone(360, 'sawtooth', 0.06, 0.14, 0.001, 0.02);
   }

@@ -3,6 +3,7 @@ import { SaveSystem } from '../game/SaveSystem';
 import { EPILOGUE, EPILOGUE_TITLE, EPILOGUE_NG_PLUS_HINT, EPILOGUE_SHARD_BONUS, EPILOGUE_VOICE, SIDE_QUESTS } from '../game/StoryScript';
 import { VoicePlayer } from './voicePlayer';
 import { TOTAL_SONG_SHARDS } from '../game/constants';
+import { MusicPlayer } from '../game/MusicPlayer';
 
 interface Props {
   isOpen: boolean;
@@ -15,6 +16,7 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
   // The narrator reads the epilogue, paragraph by paragraph.
   useEffect(() => {
     if (!isOpen) return;
+    MusicPlayer.play('finale');
     let i = 0;
     let stopped = false;
     let timer = 0;

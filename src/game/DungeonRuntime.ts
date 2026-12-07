@@ -895,6 +895,7 @@ export class DungeonRuntime {
       if (Math.abs(bx - gx) < 56 && Math.abs(by - gy) < 44) {
         if (this.host.isDone(this.doneKey('key'))) {
           this.openGate(doorId, false);
+          SoundSystem.playDoorUnlock();
           this.host.notify('Der Schlüssel dreht sich — die Tür ist offen.');
         } else if (!this.host.beat('hint_keydoor') && hero.time > this.lockedNoticeAt) {
           this.lockedNoticeAt = hero.time + 6000;

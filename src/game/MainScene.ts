@@ -129,6 +129,7 @@ import {
 import { dressZone, DecorRuntime } from './WorldDressing';
 import { InteractionManager } from './InteractionManager';
 import { DungeonRuntime, type DungeonLayout } from './DungeonRuntime';
+import { MusicPlayer } from './MusicPlayer';
 
 const centerX = WORLD_WIDTH / 2;
 const centerY = WORLD_HEIGHT / 2;
@@ -282,6 +283,7 @@ export class MainScene extends Phaser.Scene {
     groundDetail.setAlpha(this.groundPaint ? 0.35 : 0.8);
 
     this.juice = new JuiceHelper(this);
+    SoundSystem.loadSamples();
     this.atmosphere = new AtmosphereSystem(this);
 
     this.obstacles = this.physics.add.staticGroup();
@@ -460,7 +462,9 @@ export class MainScene extends Phaser.Scene {
     }, this);
     this.game.events.on(GAME_EVENTS.PLAYER_DAMAGED, this.onPlayerDamaged, this);
     this.game.events.on(GAME_EVENTS.SHIELD_BLOCK, this.onShieldBlock, this);
-    this.game.events.on(GAME_EVENTS.PLAYER_ATTACK, () => SoundSystem.playAttack(), this);
+    // the finisher (3rd hit) gets the heavy swing
+    this.game.events.on(GAME_EVENTS.PLAYER_ATTACK, () => SoundSystem.playAttack(this.player.getComboStep() >= 2), this);
+    this.game.events.on(GAME_EVENTS.PLAYER_JUMP, () => SoundSystem.playDodge(), this);
     this.game.events.on(GAME_EVENTS.USE_POTION, () => this.interactionMgr.handleUsePotion(), this);
     this.game.events.on(GAME_EVENTS.LEVEL_UP_CHOSEN, this.handleSkillChosen, this);
     this.game.events.on(GAME_EVENTS.SHOP_BUY, this.handleShopBuy, this);
@@ -749,7 +753,8 @@ export class MainScene extends Phaser.Scene {
       : zone === 'dungeon' || zone === 'dungeon_interior' ? 'dungeon'
       : zone === 'forest' ? 'forest'
       : 'grasslands';
-    SoundSystem.startMusic(musicTheme);
+    // the generated soundtrack + ambience; the synth music only if a file fails
+    MusicPlayer.playZone(zone, () => SoundSystem.startMusic(musicTheme));
   }
 
   private clearZoneContent(): void {
@@ -1001,6 +1006,7 @@ export class MainScene extends Phaser.Scene {
     const py = ty * TILE_SIZE + TILE_SIZE / 2;
     this.boss = new Boss(this, px, py, this.ngPlus);
     this.boss.emitHp();
+    SoundSystem.playBossRoar();
     this.zoneColliders.push(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       this.physics.add.collider(this.boss as any, this.obstacles),
@@ -1091,6 +1097,7 @@ export class MainScene extends Phaser.Scene {
     this.pendingVictory = { ngPlus: this.ngPlus, level: this.level, xp: this.xp };
     this.time.delayedCall(1600, () => {
       SoundSystem.stopMusicFade();
+      MusicPlayer.stop(2200);
       SoundSystem.playMirasSong('farewell');
       if (!this.showStoryBeat(ARTHOS_FAREWELL) && this.pendingVictory) {
         const data = this.pendingVictory;
@@ -1437,7 +1444,8 @@ export class MainScene extends Phaser.Scene {
     // pop out of the corpse
     img.y -= 14;
     this.tweens.add({ targets: img, y, duration: 280, ease: 'Bounce.easeOut' });
-    if (item.rarity === 'legendary') { SoundSystem.playLevelUp(); this.cameras.main.flash(120, 251, 146, 60, false); }
+    SoundSystem.playLootDrop(item.rarity === 'legendary');
+    if (item.rarity === 'legendary') this.cameras.main.flash(120, 251, 146, 60, false);
     this.groundLoot.push({ item, img, glow, label, beam, bagFullAt: 0 });
   }
 
@@ -1908,6 +1916,7 @@ export class MainScene extends Phaser.Scene {
     this.gold = Math.max(0, this.gold + amount);
     this.game.events.emit(GAME_EVENTS.GOLD_CHANGE, this.gold);
     if (showText && amount > 0) {
+      SoundSystem.playCoin();
       this.juice.showFloatingText(this.player.x, this.player.y - 30, `+${amount} Gold`, '#fcd34d');
     }
     this.saveCurrentState();
@@ -2362,7 +2371,7 @@ export class MainScene extends Phaser.Scene {
     const quest = SIDE_QUESTS.find(q => q.id === questId);
     if (!quest) return;
     this.sideQuests[questId] = -1;
-    SoundSystem.playPickup();
+    SoundSystem.playQuestDone();
     this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `${quest.title} erfüllt! ✓ Abgeben: ${MainScene.npcName(quest.giver)}`);
     this.refreshQuestMarkers();
   }
@@ -2381,6 +2390,7 @@ export class MainScene extends Phaser.Scene {
     const quest = SIDE_QUESTS.find(q => q.id === questId);
     if (!quest) return;
     this.sideQuests[questId] = -2;
+    SoundSystem.playQuestDone();
     this.gainXp(quest.rewardXp);
     this.addGold(quest.rewardGold);
     switch (quest.rewardItem) {

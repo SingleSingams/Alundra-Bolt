@@ -3,6 +3,7 @@ import { SaveSystem } from '../game/SaveSystem';
 import { ZONES, ZoneId } from '../game/constants';
 import { submitScore, fetchTopScores, supabaseConfigured, Score } from '../lib/scores';
 import { GAME_OVER_FLAVOR } from '../game/StoryScript';
+import { MusicPlayer } from '../game/MusicPlayer';
 
 interface Props {
   isOpen: boolean;
@@ -19,6 +20,10 @@ export function GameOverScreen({ isOpen, level, xp, zone }: Props) {
   const [scores, setScores] = useState<Score[]>([]);
   const [loadingScores, setLoadingScores] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) MusicPlayer.stop(1200);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !supabaseConfigured) return;

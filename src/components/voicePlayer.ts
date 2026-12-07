@@ -1,4 +1,5 @@
 import { SettingsSystem } from '../game/SettingsSystem';
+import { MusicPlayer } from '../game/MusicPlayer';
 
 /**
  * Plays one voice-over clip at a time (intro narration, voiced dialog lines).
@@ -14,10 +15,11 @@ export const VoicePlayer = {
     if (volume <= 0) { onEnded?.(); return; }
     const audio = new Audio(src);
     audio.volume = Math.min(1, volume);
-    audio.onended = () => { if (current === audio) current = null; onEnded?.(); };
+    audio.onended = () => { if (current === audio) { current = null; MusicPlayer.duck(false); } onEnded?.(); };
     current = audio;
+    MusicPlayer.duck(true); // the voice sits on top of a quieter soundtrack
     // a blocked autoplay (no user gesture yet) just stays silent
-    audio.play().catch(() => { if (current === audio) current = null; });
+    audio.play().catch(() => { if (current === audio) { current = null; MusicPlayer.duck(false); } });
   },
 
   stop(): void {
@@ -27,5 +29,6 @@ export const VoicePlayer = {
     current.removeAttribute('src');
     current.load();
     current = null;
+    MusicPlayer.duck(false);
   },
 };

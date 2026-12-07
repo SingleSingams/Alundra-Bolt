@@ -182,7 +182,7 @@ export class InteractionManager {
       if (this.player.wantsInteract()) {
         const node = this.activeNode;
         if (node.gather()) {
-          SoundSystem.playPickup();
+          SoundSystem.playHarvest();
           this.cb.addMaterial(node.kind, 1);
           const meta = MATERIALS[node.kind];
           this.juice.showFloatingText(node.x, node.y - 14, `+1 ${meta.label}`, '#a7f3d0');

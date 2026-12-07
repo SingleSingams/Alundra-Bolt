@@ -116,6 +116,7 @@ function ActionBtn({
   return (
     <div className="flex flex-col items-center gap-0.5" style={{ pointerEvents: 'none' }}>
       <button
+        data-sfx="off"
         className="relative rounded-full flex items-center justify-center text-stone-100 select-none touch-none active:scale-95 transition-transform"
         style={{
           pointerEvents: pe,

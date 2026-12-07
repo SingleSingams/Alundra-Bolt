@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SaveSystem, SlotPreview } from '../game/SaveSystem';
 import { SettingsSystem, Settings } from '../game/SettingsSystem';
+import { MusicPlayer } from '../game/MusicPlayer';
 
 type Screen = 'main' | 'slots-new' | 'slots-continue' | 'settings';
 
@@ -63,6 +64,12 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
   const [settings, setSettings] = useState<Settings>(() => SettingsSystem.load());
   const slots = SaveSystem.listSlots();
   const hasAnySave = slots.some(Boolean);
+
+  // the title theme (starts with the first tap if the browser blocks autoplay)
+  useEffect(() => {
+    MusicPlayer.setVolume(SettingsSystem.load().volume);
+    MusicPlayer.play('title');
+  }, []);
 
   // "Weiter vom letzten Speicherpunkt" after a game over: the reload lands
   // here with a flag and jumps straight back into the run.

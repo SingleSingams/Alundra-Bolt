@@ -77,17 +77,37 @@ describe('asset files', () => {
     }
   });
 
-  it('total asset weight stays mobile-friendly (< 7 MB)', () => {
+  // music and ambience loops are streamed while playing (MusicPlayer), not
+  // loaded up front — they get their own budget
+  const isStreamed = (p: string) => p.includes(`${path.sep}music${path.sep}`) || path.basename(p).startsWith('amb-');
+  const weigh = (streamed: boolean) => {
     let total = 0;
     const walk = (dir: string) => {
       for (const e of require('node:fs').readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) walk(p);
-        else total += require('node:fs').statSync(p).size;
+        else if (isStreamed(p) === streamed) total += require('node:fs').statSync(p).size;
       }
     };
     walk(ASSETS);
-    expect(total).toBeLessThan(7 * 1024 * 1024);
+    return total;
+  };
+
+  it('total asset weight stays mobile-friendly (< 7 MB loaded up front)', () => {
+    expect(weigh(false)).toBeLessThan(7 * 1024 * 1024);
+  });
+
+  it('the streamed soundtrack stays reasonable (< 11 MB for the APK)', () => {
+    expect(weigh(true)).toBeLessThan(11 * 1024 * 1024);
+  });
+
+  it('every sampled effect and every music track exists', async () => {
+    const { SFX_FILES } = await import('../SoundSystem');
+    const { MUSIC_TRACKS } = await import('../MusicPlayer');
+    const fs = require('node:fs');
+    for (const n of SFX_FILES) expect(fs.existsSync(path.join(ASSETS, 'sfx', `${n}.mp3`)), n).toBe(true);
+    for (const t of Object.values(MUSIC_TRACKS)) expect(fs.existsSync(path.join(ASSETS, 'music', `${t.file}.mp3`)), t.file).toBe(true);
+    for (const a of ['village', 'forest', 'lake', 'dungeon']) expect(fs.existsSync(path.join(ASSETS, 'sfx', `amb-${a}.mp3`)), a).toBe(true);
   });
 });
 

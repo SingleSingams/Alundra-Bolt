@@ -19,6 +19,7 @@ import {
   ObjectiveInfo,
 } from '../game/constants';
 import { SoundSystem } from '../game/SoundSystem';
+import { MusicPlayer } from '../game/MusicPlayer';
 import { SettingsSystem, Settings } from '../game/SettingsSystem';
 import { SaveSystem } from '../game/SaveSystem';
 import { VirtualInput } from '../game/VirtualInput';
@@ -94,9 +95,17 @@ export function GameCanvas() {
     Quality.setMode(s.quality);
   }, []);
 
-  // Apply initial volume on mount
+  // Apply initial volume on mount; decode the sampled effects early so the
+  // menus already click; every UI button (not the touch pad) gives a soft click
   useEffect(() => {
     SoundSystem.setVolume(settings.volume);
+    SoundSystem.loadSamples();
+    const onClick = (e: MouseEvent) => {
+      const b = (e.target as HTMLElement | null)?.closest?.('button');
+      if (b && !b.closest('[data-sfx="off"]')) SoundSystem.playUiClick();
+    };
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -303,6 +312,7 @@ export function GameCanvas() {
     gameRef.current = game;
     if (import.meta.env.DEV) {
       (window as unknown as { __game?: Phaser.Game }).__game = game;
+      (window as unknown as { __sound?: unknown }).__sound = { SoundSystem, MusicPlayer };
     }
 
     game.events.on(GAME_EVENTS.HP_CHANGE, handleHpChange);
