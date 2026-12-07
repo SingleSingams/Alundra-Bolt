@@ -64,6 +64,11 @@ export class Enemy extends Phaser.GameObjects.Container {
   private spriteKey: string | null = null;
   private baseScale = ENEMY_SPRITE_SCALE;
   private motionTime = Math.random() * 10;
+  /** painted walk/attack frames exist for this sprite (scripts/build-enemy-anims.mjs) */
+  private hasWalkAnim = false;
+  private hasAttackAnim = false;
+  private attackAnimCooldown = 0;
+  private attacking = false;
   private knockTimer = 0;
   private stunTimer = 0;
   private knockVX = 0;
@@ -141,6 +146,12 @@ export class Enemy extends Phaser.GameObjects.Container {
       spr.setOrigin(0.5, 0.875);
       spr.y = 12;
       if (scene.anims.exists(`${realSpriteKey}-idle`)) spr.play(`${realSpriteKey}-idle`);
+      this.hasWalkAnim = (scene.anims.get(`${realSpriteKey}-walk`)?.frames.length ?? 0) > 1;
+      this.hasAttackAnim = (scene.anims.get(`${realSpriteKey}-attack`)?.frames.length ?? 0) > 1;
+      spr.on(Phaser.Animations.Events.ANIMATION_COMPLETE, (anim: Phaser.Animations.Animation) => {
+        if (anim.key.endsWith('-attack')) this.attacking = false;
+      });
+      if (this.hasWalkAnim) spr.anims.setProgress(Math.random()); // packs don't step in sync
       this.sprite = spr;
       this.spriteKey = realSpriteKey;
       this.baseScale = spriteScale;
@@ -346,6 +357,8 @@ export class Enemy extends Phaser.GameObjects.Container {
           body.setVelocity(0, 0);
         } else {
           this.doChase(player, body);
+          // close enough to strike: the painted attack (contact damage is the overlap)
+          if (this.enemyType !== 'ranger' && dist < 44) this.playAttackAnim(player.x);
         }
         break;
     }
@@ -360,7 +373,8 @@ export class Enemy extends Phaser.GameObjects.Container {
    */
   private updateWalkAnim(body: Phaser.Physics.Arcade.Body): void {
     if (!this.spriteKey || !(this.sprite instanceof Phaser.GameObjects.Sprite)) return;
-    if (Math.abs(body.velocity.x) > 2) this.sprite.setFlipX(body.velocity.x < 0);
+    if (Math.abs(body.velocity.x) > 2 && !this.attacking) this.sprite.setFlipX(body.velocity.x < 0);
+    if (this.hasWalkAnim) { this.updatePaintedAnim(body, this.sprite); return; }
     const speed = Math.hypot(body.velocity.x, body.velocity.y);
     const dt = this.scene.game.loop.delta;
     if (speed > 2) {
@@ -386,8 +400,41 @@ export class Enemy extends Phaser.GameObjects.Container {
     return dist < RANGER_STOP_RANGE + 30;
   }
 
+  /** Painted frames: walk cycle while moving (pace follows the speed), the
+   *  idle pose breathing while standing, the attack plays through once. */
+  private updatePaintedAnim(body: Phaser.Physics.Arcade.Body, spr: Phaser.GameObjects.Sprite): void {
+    const key = this.spriteKey!;
+    const speed = Math.hypot(body.velocity.x, body.velocity.y);
+    const dt = this.scene.game.loop.delta;
+    if (this.attackAnimCooldown > 0) this.attackAnimCooldown -= dt;
+    spr.y = 12;
+    spr.angle = 0;
+    if (this.attacking) { spr.setScale(this.baseScale); return; }
+    if (speed > 6) {
+      if (spr.anims.currentAnim?.key !== `${key}-walk`) spr.play({ key: `${key}-walk`, startFrame: Math.floor(Math.random() * 8) });
+      spr.anims.timeScale = Phaser.Math.Clamp(speed / 70, 0.6, 2.2);
+      spr.setScale(this.baseScale);
+    } else {
+      if (spr.anims.currentAnim?.key !== `${key}-idle`) spr.play(`${key}-idle`);
+      this.motionTime += dt * 0.003;
+      spr.setScale(this.baseScale, this.baseScale * (1 + Math.sin(this.motionTime) * 0.025));
+    }
+  }
+
+  /** Strike animation (contact range / a shot), at most every ~0.9 s. */
+  playAttackAnim(towardX?: number): void {
+    if (!this.hasAttackAnim || this.attacking || this.attackAnimCooldown > 0 || this.dying) return;
+    const spr = this.sprite as Phaser.GameObjects.Sprite;
+    if (towardX !== undefined) spr.setFlipX(towardX < this.x);
+    this.attacking = true;
+    this.attackAnimCooldown = 900;
+    spr.setScale(this.baseScale);
+    spr.play(`${this.spriteKey}-attack`);
+  }
+
   markShot(): void {
     this.shootCooldown = RANGER_SHOOT_INTERVAL;
+    this.playAttackAnim();
   }
 
   getShootAngle(playerX: number, playerY: number): number {

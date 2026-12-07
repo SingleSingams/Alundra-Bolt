@@ -58,6 +58,8 @@ describe('asset files', () => {
       ...S.INTRO_VOICE, ...S.INTRO_PANELS.map(p => p.voice).filter(Boolean) as string[],
       ...beats.flatMap(b => b?.voice ?? []), ...S.EPILOGUE_VOICE, S.BOSS_PHASE3_VOICE,
       ...S.SIDE_QUESTS.flatMap(q => q.doneVoice ?? []),
+      ...Object.values(S.SHARD_MEMORIES).flatMap(m => m.voice ?? []),
+      ...Object.values(S.STORY_NPC_VOICE).flatMap(st => Object.values(st).flat() as string[]),
     ].filter(Boolean);
     expect(clips.length).toBeGreaterThan(40);
     for (const v of clips) expect(existsSync(path.join(ASSETS, v.replace(/^assets\//, ''))), v).toBe(true);
@@ -69,6 +71,12 @@ describe('asset files', () => {
     for (const b of beats) if (b?.voice) expect(b.voice.length, b.id).toBe(b.lines.length);
     expect(S.EPILOGUE_VOICE.length).toBe(S.EPILOGUE.length);
     for (const q of S.SIDE_QUESTS) if (q.doneVoice) expect(q.doneVoice.length, q.id).toBe(q.doneLines.length);
+    for (const [id, m] of Object.entries(S.SHARD_MEMORIES)) if (m.voice) expect(m.voice.length, id).toBe(m.lines.length);
+    for (const [npc, stages] of Object.entries(S.STORY_NPC_VOICE))
+      for (const [stage, v] of Object.entries(stages)) {
+        const lines = (S.STORY_NPC_LINES[npc] as Record<string, string[]>)[stage];
+        expect(v?.length, `${npc}/${stage}`).toBe(lines.length);
+      }
   });
 
   it('no stray PNGs remain in assets (all converted to webp)', () => {
@@ -79,7 +87,8 @@ describe('asset files', () => {
 
   // music and ambience loops are streamed while playing (MusicPlayer), not
   // loaded up front — they get their own budget
-  const isStreamed = (p: string) => p.includes(`${path.sep}music${path.sep}`) || path.basename(p).startsWith('amb-');
+  const isStreamed = (p: string) => p.includes(`${path.sep}music${path.sep}`) || p.includes(`${path.sep}voice${path.sep}`)
+    || path.basename(p).startsWith('amb-');
   const weigh = (streamed: boolean) => {
     let total = 0;
     const walk = (dir: string) => {
@@ -97,8 +106,8 @@ describe('asset files', () => {
     expect(weigh(false)).toBeLessThan(7 * 1024 * 1024);
   });
 
-  it('the streamed soundtrack stays reasonable (< 11 MB for the APK)', () => {
-    expect(weigh(true)).toBeLessThan(11 * 1024 * 1024);
+  it('the streamed audio (music, ambience, voice) stays reasonable (< 16 MB for the APK)', () => {
+    expect(weigh(true)).toBeLessThan(16 * 1024 * 1024);
   });
 
   it('every sampled effect and every music track exists', async () => {

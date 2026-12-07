@@ -167,6 +167,9 @@ export const MAX_LEVEL = 10;
 // Cumulative XP thresholds to reach levels 2–10 (steps 40, 70, 100, 130, 150 … 230)
 export const XP_THRESHOLDS = [40, 110, 210, 340, 490, 660, 850, 1060, 1290] as const;
 
+/** Painted enemy sheets: [idle, walk ×ENEMY_WALK_FRAMES, attack ×ENEMY_ATTACK_FRAMES] */
+export const ENEMY_WALK_FRAMES = 8;
+export const ENEMY_ATTACK_FRAMES = 6;
 export const ENEMY_MAX_HP = 4;
 /** Short: melee swings are de-duplicated per swing (swing id), this only
  *  stops a bolt and a slash from double-dipping in the same instant. */

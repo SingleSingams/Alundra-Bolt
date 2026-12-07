@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, ANIMAL_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H,
+import { GAME_EVENTS, ENEMY_WALK_FRAMES, ENEMY_ATTACK_FRAMES, NPC_SPRITE_KEYS, DRESSING_KEYS, ANIMAL_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H,
   HERO_ATTACK_VIEWS, HERO_ATTACK_FRAMES, HERO_ATTACK_FRAME_W, HERO_ATTACK_FRAME_H, ATTACK_DURATION } from './constants';
 import {
   createGrassTileset,
@@ -153,9 +153,21 @@ export class LoadingScene extends Phaser.Scene {
     }
     single('knight-hurt', 'knight');
     single('knight-death', 'knight');
+    // Enemy sheets: [idle, walk ×8, attack ×6] (scripts/build-enemy-anims.mjs);
+    // a sheet that is still a single frame keeps the procedural motion.
     for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant', 'enemy-wolf', 'enemy-guardian', 'enemy-crab']) {
       single(`${key}-idle`, key);
-      single(`${key}-walk`, key);
+      const frames = this.textures.exists(key) ? this.textures.get(key).frameTotal - 1 : 0;
+      if (frames >= 1 + ENEMY_WALK_FRAMES && !this.anims.exists(`${key}-walk`)) {
+        this.anims.create({ key: `${key}-walk`, frames: this.anims.generateFrameNumbers(key, { start: 1, end: ENEMY_WALK_FRAMES }), frameRate: 10, repeat: -1 });
+      } else single(`${key}-walk`, key);
+      if (frames >= 1 + ENEMY_WALK_FRAMES + ENEMY_ATTACK_FRAMES && !this.anims.exists(`${key}-attack`)) {
+        this.anims.create({
+          key: `${key}-attack`,
+          frames: this.anims.generateFrameNumbers(key, { start: 1 + ENEMY_WALK_FRAMES, end: ENEMY_WALK_FRAMES + ENEMY_ATTACK_FRAMES }),
+          frameRate: 14, repeat: 0,
+        });
+      }
     }
     for (const key of NPC_SPRITE_KEYS) single(`${key}-idle`, key);
 

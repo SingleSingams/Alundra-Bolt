@@ -95,6 +95,7 @@ import {
   ZONE_ENTRY_BEATS,
   SHIELD_REVELATION,
   STORY_NPC_LINES,
+  STORY_NPC_VOICE,
   BOSS_INTRO,
   ARTHOS_FAREWELL,
   BOSS_PHASE3_VOICE,
@@ -350,6 +351,7 @@ export class MainScene extends Phaser.Scene {
           // override; reminder lines yield to it.
           this.lastNpcVoice = quest?.important ? quest.voice : undefined;
           if (quest?.important) return quest.lines;
+          if (story) this.lastNpcVoice = STORY_NPC_VOICE[npcId]?.[stage];
           return story ?? quest?.lines ?? null;
         },
         getNpcVoice: () => this.lastNpcVoice,
@@ -1992,7 +1994,7 @@ export class MainScene extends Phaser.Scene {
     const memory = SHARD_MEMORIES[id];
     if (memory) {
       this.time.delayedCall(650, () => {
-        this.showStoryBeat({ id: `memory_${id}`, npcName: memory.npcName, lines: memory.lines });
+        this.showStoryBeat({ id: `memory_${id}`, npcName: memory.npcName, lines: memory.lines, voice: memory.voice });
         // All six: the whole song — full heal, once, after the memory closes.
         if (this.collectedShards.size >= TOTAL_SONG_SHARDS && !this.seenStoryBeats.has(ALL_SHARDS_BEAT.id)) {
           this.game.events.once(GAME_EVENTS.DIALOG_CLOSE, () => {

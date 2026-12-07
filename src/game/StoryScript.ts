@@ -254,6 +254,11 @@ export const SHIELD_REVELATION: StoryBeat = {
 // ─── Stage-dependent NPC dialog overrides ────────────────────────────────────
 // Missing stages fall back to the NPC's base lines in ZoneConfigs.
 
+/** Voiced story-stage lines (same index as STORY_NPC_LINES); Mira = "Kassandra". */
+export const STORY_NPC_VOICE: Record<string, Partial<Record<StoryStage, string[]>>> = {
+  mira: { act2: clips('mira-act2', 3), act3: clips('mira-act3', 6), done: clips('mira-done', 3) },
+};
+
 export const STORY_NPC_LINES: Record<string, Partial<Record<StoryStage, string[]>>> = {
   mira: {
     act2: [
@@ -382,9 +387,10 @@ export const ARTHOS_TRACES: ArthosTrace[] = [
 // ─── Song shard memories (Liedfragmente) ─────────────────────────────────────
 // Each collected shard returns one of Arthos' memories to the world.
 
-export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }> = {
+export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[]; voice?: string[] }> = {
   shard_1: {
     npcName: 'Erinnerung — Arthos',
+    voice: clips('memory-shard_1', 2), // narrator Vat
     lines: [
       '(Die Scherbe singt eine einzelne Note. Ein Bild: zwei Kinder auf einem Zaun, Beine baumelnd, Sommerlicht.)',
       '„Wenn ich groß bin, beschütze ich das ganze Dorf." — „Du kannst ja nicht mal auf den Zaun klettern, Arthos."',
@@ -392,6 +398,7 @@ export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }
   },
   shard_2: {
     npcName: 'Erinnerung — Arthos',
+    voice: clips('memory-shard_2', 2), // narrator Vat
     lines: [
       '(Die Scherbe klingt nach Regen. Ein Junge übt im Wald mit einem Holzschwert, bis die Hände bluten.)',
       '„Nochmal. Helden geben nicht auf, Mira. Das ist die ganze Regel. Mehr ist es nicht."',
@@ -399,6 +406,7 @@ export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }
   },
   shard_3: {
     npcName: 'Erinnerung — Arthos',
+    voice: clips('memory-shard_3', 2), // narrator Vat
     lines: [
       '(Lachen in der Scherbe. Eine Taverne, jünger und heller: Magnus\' Urgroßvater schenkt aus, ein junger Mann falsch-schreibt seinen Namen in einen Tisch.)',
       '„A-R-T-O-S. — Du hast das H vergessen. — Das H weiß, was es getan hat."',
@@ -406,6 +414,7 @@ export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }
   },
   shard_4: {
     npcName: 'Erinnerung — Arthos',
+    voice: clips('memory-shard_4', 2), // narrator Vat
     lines: [
       '(Die Note wird dunkler. Ein Abschied am Dorfrand, im Morgengrauen, damit niemand weint.)',
       '„Sag ihnen nicht, dass ich weg bin, bis ich weit genug bin. Und Mira... sing es trotzdem. Jeden Abend. Ich höre es bestimmt."',
@@ -413,6 +422,7 @@ export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }
   },
   shard_5: {
     npcName: 'Erinnerung — Arthos',
+    voice: clips('memory-shard_5', 2), // narrator Vat
     lines: [
       '(Die Scherbe zittert. Das Siegel, frisch geschlossen. Ein Ritter, allein davor, der begreift, was Wache halten bedeutet.)',
       '„Einer muss bleiben. Schon gut. Schon gut... Wie ging die zweite Strophe? Mira? Wie ging die zweite Strophe?"',
@@ -420,6 +430,7 @@ export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }
   },
   shard_6: {
     npcName: 'Erinnerung — Arthos',
+    voice: clips('memory-shard_6', 2), // narrator Vat
     lines: [
       '(Die letzte Note. Kein Bild mehr — nur noch ein Gefühl, das Jahrzehnte überlebt hat, als alles andere fort war.)',
       '(Es ist kein Mut. Kein Pflichtgefühl. Es ist: jemandes kleine Schwester, die singt, damit man keine Angst hat.)',
