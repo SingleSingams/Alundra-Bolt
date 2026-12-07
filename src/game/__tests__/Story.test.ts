@@ -205,3 +205,41 @@ describe('intro, quest steps and barks', () => {
     }
   });
 });
+
+describe('village quests (Schritt 1)', () => {
+  it('fetch quests point at a real zone, inside the map', async () => {
+    const { SIDE_QUESTS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const { MAP_WIDTH, MAP_HEIGHT, isInCorridor } = await import('../constants');
+    const fetches = SIDE_QUESTS.filter(q => q.kind === 'fetch');
+    expect(fetches.length).toBeGreaterThanOrEqual(2);
+    for (const q of fetches) {
+      expect(q.fetch, q.id).toBeDefined();
+      expect(ZONE_CONFIGS[q.fetch!.zone]).toBeDefined();
+      expect(q.fetch!.tx).toBeGreaterThan(2);
+      expect(q.fetch!.tx).toBeLessThan(MAP_WIDTH - 2);
+      expect(q.fetch!.ty).toBeGreaterThan(2);
+      expect(q.fetch!.ty).toBeLessThan(MAP_HEIGHT - 2);
+      // off the main road, so finding it is a little detour
+      expect(isInCorridor(q.fetch!.ty)).toBe(false);
+      expect(q.goal).toBe(1);
+    }
+  });
+
+  it('shard and hen quests are achievable', async () => {
+    const { SIDE_QUESTS } = await import('../StoryScript');
+    const { TOTAL_SONG_SHARDS } = await import('../constants');
+    for (const q of SIDE_QUESTS.filter(x => x.kind === 'collect_shards')) expect(q.goal).toBeLessThanOrEqual(TOTAL_SONG_SHARDS);
+    // MainScene.HEN_SPOTS has 6 spots
+    for (const q of SIDE_QUESTS.filter(x => x.kind === 'catch_chickens')) expect(q.goal).toBeLessThanOrEqual(6);
+  });
+
+  it('every new villager has a quest or something to say', async () => {
+    const { SIDE_QUESTS, NPC_BARKS } = await import('../StoryScript');
+    for (const id of ['hilde', 'jorin', 'tim', 'ella', 'liras', 'ole', 'agnes', 'brann']) {
+      expect(NPC_BARKS[id]?.length, id).toBeGreaterThan(0);
+    }
+    const givers = new Set(SIDE_QUESTS.map(q => q.giver));
+    for (const id of ['hilde', 'jorin', 'ella', 'liras', 'ole']) expect(givers.has(id), id).toBe(true);
+  });
+});

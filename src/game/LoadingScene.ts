@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H,
+import { GAME_EVENTS, NPC_SPRITE_KEYS, DRESSING_KEYS, ANIMAL_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FPS, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H,
   HERO_ATTACK_VIEWS, HERO_ATTACK_FRAMES, HERO_ATTACK_FRAME_W, HERO_ATTACK_FRAME_H, ATTACK_DURATION } from './constants';
 import {
   createGrassTileset,
@@ -67,6 +67,7 @@ export class LoadingScene extends Phaser.Scene {
     const buildings = [
       'building-farm', 'building-tavern', 'building-apothecary', 'building-market',
       'building-blacksmith', 'building-windmill', 'building-watchtower', 'building-manor',
+      'building-bakery', 'building-chapel', 'building-cottage',
     ];
     for (const key of buildings) {
       this.load.image(key, `assets/${key}.webp`);
@@ -78,6 +79,7 @@ export class LoadingScene extends Phaser.Scene {
       'decor-bush', 'decor-bush-yellow', 'decor-bush-berry', 'decor-bush-flower',
       'decor-dungeon-gate', 'decor-dungeon-wall',
       ...DRESSING_KEYS,
+      ...ANIMAL_KEYS,
     ];
     for (const key of decors) {
       this.load.image(key, `assets/${key}.webp`);

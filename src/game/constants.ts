@@ -93,7 +93,12 @@ export const NPC_SPRITE_KEYS = [
   'npc-mira', 'npc-elara', 'npc-torvin', 'npc-magnus', 'npc-bram', 'npc-aldric',
   'npc-theron', 'npc-lina', 'npc-finn', 'npc-soldier', 'npc-arwen', 'npc-selin',
   'npc-knight', 'npc-yara',
+  // village (Schritt 1)
+  'npc-hilde', 'npc-jorin', 'npc-tim', 'npc-ella', 'npc-liras', 'npc-ole', 'npc-agnes', 'npc-brann',
 ] as const;
+
+/** Painted village animals (single images; motion is procedural, Critter.ts). */
+export const ANIMAL_KEYS = ['animal-hen', 'animal-cat', 'animal-dog', 'animal-sheep'] as const;
 
 /**
  * Painted world-dressing props (WorldDressing.ts). `width` is the in-game

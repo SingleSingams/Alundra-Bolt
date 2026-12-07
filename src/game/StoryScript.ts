@@ -113,6 +113,15 @@ export const NPC_BARKS: Record<string, string[]> = {
   selin: ['Der Westflügel! Hinter der rissigen Wand liegt sein Schild!', 'Schlag mit dem Schwert gegen die Wand mit den Rissen!'],
   'wounded-knight': ['Geh weiter… das Herz der Leere ist nah.', 'Ich hab ihn summen hören… dort unten.'],
   'survivor-mage': ['Die Leere hasst das Lied. Vergiss das nicht.', 'Meine Magie reicht nicht mehr… deine Klinge schon.'],
+  // village (Schritt 1: "Das Dorf lebt")
+  hilde: ['Frisches Brot! Noch warm!', 'Ein Held braucht ein Frühstück, Kael!', 'Riechst du das? Zimtschnecken!'],
+  jorin: ['Henriette, komm sofort zurück!', 'Die Schatten machen meine Hühner ganz verrückt.', 'Gute Ernte dieses Jahr — wenn man uns lässt.'],
+  tim: ['Ich bin der Ritter von Aelindra! Hah!', 'Wenn ich groß bin, krieg ich ein echtes Schwert!', 'Fang mich doch, Kael!'],
+  ella: ['Minka? Miiinka, wo bist du?', 'Minka hat nur vor Gurken Angst. Nicht vor Schatten.'],
+  liras: ['♪ La-la… nein, die zweite Strophe fehlt.', 'Gib mir eine Geschichte, Ritter, ich mach ein Lied draus!', 'Hörst du das Summen im Wind?'],
+  ole: ['Ohne meinen Ring fühl ich mich nackt.', 'Früher hab ich Forellen mit der Hand gefangen!', 'Der Wald war mal freundlich, weißt du.'],
+  agnes: ['Komm zu mir, wenn du Heilung brauchst, Kind.', 'Die Kapelle steht allen offen.', 'Das Licht verlässt uns nicht.'],
+  brann: ['Holz für den Winter… wenn die Schatten mich lassen.', 'In den Wald? Nicht ohne meine Axt.', 'Pass auf, wo du hintrittst — Splitter!'],
 };
 
 // ─── One-time story beats (first zone entry / key events) ────────────────────
@@ -421,7 +430,13 @@ export type SideQuestKind =
   | 'gather_essence'
   | 'kill_dragon'
   | 'kill_any'
-  | 'talk_npc';
+  | 'talk_npc'
+  /** find something lying in the world (see `fetch`) — walk over it */
+  | 'fetch'
+  /** catch runaway hens in the village (they flee, but tire quickly) */
+  | 'catch_chickens'
+  /** collect song shards (counts shards found before the quest, too) */
+  | 'collect_shards';
 
 export type SideQuestRewardItem = 'potion' | 'shield_charge' | 'sword_upgrade' | 'heal_full';
 
@@ -435,6 +450,8 @@ export interface SideQuestDef {
   kind: SideQuestKind;
   /** For talk_npc quests: the NPC to deliver the message to. */
   targetNpc?: string;
+  /** For fetch quests: what lies where (tile coords), and the pickup text. */
+  fetch?: { zone: ZoneId; tx: number; ty: number; texture: string; found: string };
   rewardXp: number;
   rewardGold: number;
   rewardItem?: SideQuestRewardItem;
@@ -617,6 +634,134 @@ export const SIDE_QUESTS: SideQuestDef[] = [
       'Sieh nur. Der Zauber — er ist heller. Er hält jetzt. Monate, wenn es sein muss.',
       'Die Verletzten hier unten... du hast ihnen Zeit gekauft. Zeit ist das Kostbarste, was man einem Menschen geben kann.',
       'Geh jetzt. Beende es. Und Ritter — das Herz, das ich schlagen hörte? Es schlägt ruhiger, seit du hier bist. Nimm diesen Schildzauber. Er gehörte einem, der ihn nicht mehr braucht.',
+    ],
+  },
+
+  // ─── Schritt 1: das Dorf lebt ───────────────────────────────────────────────
+  {
+    id: 'hilde_bread',
+    giver: 'hilde',
+    title: 'Brot für die Wache',
+    desc: 'Bring Bram am Wachturm Hildes frisches Brot.',
+    goal: 1,
+    kind: 'talk_npc',
+    targetNpc: 'guard',
+    rewardXp: 10,
+    rewardGold: 12,
+    rewardItem: 'heal_full',
+    rewardLabel: '+10 XP, 12 Gold & volle Heilung',
+    offerLines: [
+      'Kael! Gut, dass du kommst. Bram steht seit gestern Abend Wache und hat nichts gegessen außer Kaffee und schlechter Laune.',
+      'Bring ihm dieses Brot, ja? Noch warm. Er steht oben im Nordosten, beim Wachturm.',
+      'Und sag ihm: Ein Wächter mit leerem Magen sieht Schatten, wo keine sind.',
+    ],
+    activeLines: [
+      'Das Brot wird kalt, Kael! Bram steht im Nordosten beim Wachturm.',
+    ],
+    targetLines: [
+      'Brot? Von Hilde? (Er beißt hinein, die Augen werden feucht.) Noch warm…',
+      'Sag ihr… das waren heute Nacht mindestens drei Schatten weniger. Wegen dem Brot. Wissenschaftlich erwiesen.',
+    ],
+    doneLines: [
+      'Er hat alles aufgegessen? Ha! Dann hält er bis morgen durch.',
+      'Hier, für den Botengang. Und iss selbst einen Kanten — Helden auf leeren Magen fallen nur um.',
+    ],
+  },
+  {
+    id: 'jorin_chickens',
+    giver: 'jorin',
+    title: 'Hühner-Chaos',
+    desc: 'Fange 5 entlaufene Hühner im Dorf.',
+    goal: 5,
+    kind: 'catch_chickens',
+    rewardXp: 14,
+    rewardGold: 18,
+    rewardItem: 'potion',
+    rewardLabel: '+14 XP, 18 Gold & Heiltrank',
+    offerLines: [
+      'Kael! Hilf mir! Die Schatten haben letzte Nacht am Stall gekratzt, und meine Hühner sind in alle Richtungen davon!',
+      'Fünf sind noch irgendwo zwischen den Häusern. Lauf sie einfach an — sie sind schneller erschrocken als schnell und bleiben bald außer Atem stehen.',
+      'Und tritt keins platt. Henriette legt die besten Eier im ganzen Tal.',
+    ],
+    activeLines: [
+      'Noch nicht alle! Ich höre sie gackern — irgendwo zwischen den Häusern.',
+    ],
+    doneLines: [
+      'Alle fünf! Auch Henriette? Henriette! (Er drückt ein Huhn an sich.) Du bist ein Held, Kael. Ein echter.',
+      'Nimm das hier. Und komm morgen zum Frühstück — es gibt Eier. Wie immer.',
+    ],
+  },
+  {
+    id: 'ella_cat',
+    giver: 'ella',
+    title: 'Wo ist Minka?',
+    desc: 'Finde Ellas Katze Minka im Wald.',
+    goal: 1,
+    kind: 'fetch',
+    fetch: { zone: 'forest', tx: 31, ty: 14, texture: 'animal-cat', found: 'Minka gefunden!' },
+    rewardXp: 14,
+    rewardGold: 10,
+    rewardItem: 'shield_charge',
+    rewardLabel: '+14 XP, 10 Gold & Schild-Ladung',
+    offerLines: [
+      '(Das Mädchen schnieft.) Minka ist weg. Meine Katze. Sie ist einem Schmetterling hinterher in den Wald gelaufen…',
+      'Mama sagt, im Wald sind jetzt Schatten. Aber Minka hat keine Angst vor Schatten. Nur vor Gurken.',
+      'Kannst du sie suchen? Sie ist orange und sehr beleidigt, wenn man sie trägt. Ich glaub, sie lief nach Nordosten.',
+    ],
+    activeLines: [
+      'Minka ist im Wald! Bestimmt im Nordosten, da wo die Schmetterlinge sind…',
+    ],
+    doneLines: [
+      'MINKA! (Die Katze faucht, dann schnurrt sie.) Du hast sie wirklich gefunden!',
+      'Ich hab nichts, nur das hier. (Sie gibt dir einen glänzenden Kiesel.) Der ist magisch. Glaub ich. Danke, Ritter.',
+    ],
+  },
+  {
+    id: 'liras_song',
+    giver: 'liras',
+    title: 'Die zweite Strophe',
+    desc: 'Finde 3 Liedfragmente für den Barden Liras.',
+    goal: 3,
+    kind: 'collect_shards',
+    rewardXp: 20,
+    rewardGold: 30,
+    rewardItem: 'potion',
+    rewardLabel: '+20 XP, 30 Gold & Heiltrank',
+    offerLines: [
+      'Ah, ein Ritter! Liras, Sammler alter Lieder. Und Aelindra hat das seltsamste Lied, das ich je gehört habe.',
+      'Jeder hier summt es — aber niemand kennt die zweite Strophe. Als hätte sie jemand… mitgenommen.',
+      'Man erzählt von Scherben des Liedes, verstreut in der Welt. Sie leuchten und singen eine einzelne Note. Bring mir Kunde von dreien, und ich zahle in Gold. Und in Reimen.',
+    ],
+    activeLines: [
+      'Drei Liedfragmente, Kael. Sie leuchten abseits der Wege — ein Blick auf die Karte hilft.',
+    ],
+    doneLines: [
+      'Drei Fragmente… und jedes erzählt von einem Jungen namens Arthos. (Er wird still.) Das ist kein Lied über einen Helden. Das ist ein Lied FÜR einen.',
+      'Hier, dein Lohn. Und wenn du die zweite Strophe je hörst — sing sie mir vor. Ich glaube, sie ist wichtig.',
+    ],
+  },
+  {
+    id: 'ole_ring',
+    giver: 'ole',
+    title: 'Oles Glücksring',
+    desc: 'Finde Oles Ring beim Lagerfeuer im Wald.',
+    goal: 1,
+    kind: 'fetch',
+    fetch: { zone: 'forest', tx: 18, ty: 29, texture: 'quest-ring', found: 'Oles Ring gefunden!' },
+    rewardXp: 16,
+    rewardGold: 25,
+    rewardLabel: '+16 XP & 25 Gold',
+    offerLines: [
+      'Junge, du siehst aus wie einer, der in den Wald geht. Ich war gestern dort, Pilze sammeln, beim Lagerfeuer im Süden des Waldes.',
+      'Und da hab ich ihn verloren. Meinen Ring. Meine Frau hat ihn mir geschenkt, vor vierzig Jahren. „Solang du ihn trägst, kommst du immer heim", hat sie gesagt.',
+      'Ich bin zu alt für Schatten. Du nicht. Findest du ihn?',
+    ],
+    activeLines: [
+      'Beim Lagerfeuer im Süden des Waldes, Kael. Ein kleiner goldener Ring. Er glitzert, wenn die Sonne draufscheint.',
+    ],
+    doneLines: [
+      'Mein Ring! (Er steckt ihn an, die Hand zittert.) Jetzt komm ich wieder immer heim. Und du hoffentlich auch.',
+      'Nimm das. Hab ich für schlechte Zeiten gespart. Das hier sind gute Zeiten.',
     ],
   },
 ];

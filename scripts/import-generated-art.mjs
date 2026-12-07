@@ -73,6 +73,8 @@ const DECOR_MAX_EDGE = {
   'decor-ruin-pillar': 240, 'decor-statue': 260, 'decor-gravestone': 140,
   'decor-crystals': 180, 'decor-brazier': 160, 'decor-bones': 160, 'decor-rubble': 240,
   'decor-void-crystal': 220, 'decor-signpost': 180,
+  // village animals (Critter.ts; procedural hop/peck/graze motion)
+  'animal-hen': 140, 'animal-cat': 140, 'animal-dog': 170, 'animal-sheep': 180,
 };
 
 async function fittedImage(key, file) {
@@ -133,7 +135,7 @@ for (const f of files) {
   } else if (key.startsWith('npc-')) {
     const t = await characterSheet(key, file);
     await portraitFrom(key, t);
-  } else if (key.startsWith('building-') || key.startsWith('decor-')) {
+  } else if (key.startsWith('building-') || key.startsWith('decor-') || key.startsWith('animal-')) {
     await fittedImage(key, file);
   } else if (key.startsWith('ground-')) {
     await (await seamlessSquare(file, 512)).webp({ quality: 85 }).toFile(path.join(OUT, `${key}.webp`));

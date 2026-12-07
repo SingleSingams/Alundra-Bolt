@@ -430,15 +430,22 @@ export function GameCanvas() {
           Spielstand geladen
         </div>
       )}
-      {questCompleteNotice && (
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-50 text-center">
-          <div className="bg-emerald-900/85 border-2 border-emerald-400/80 text-emerald-100 font-bold
-            px-5 py-2 rounded-xl shadow-2xl shadow-emerald-900/50">
-            <div className="text-xs tracking-widest uppercase text-emerald-400 mb-0.5">Aufgabe erfüllt!</div>
-            <div className="text-sm font-semibold">{questCompleteNotice}</div>
+      {questCompleteNotice && (() => {
+        // one notice channel for new / finished quests and finds — the header
+        // says which (it used to read "Aufgabe erfüllt!" even for new quests)
+        const isNew = questCompleteNotice.startsWith('Neue Aufgabe: ');
+        const isDone = questCompleteNotice.includes('erfüllt');
+        const header = isNew ? 'Neue Aufgabe' : isDone ? 'Aufgabe erfüllt!' : 'Gefunden';
+        const body = isNew ? questCompleteNotice.slice('Neue Aufgabe: '.length) : questCompleteNotice;
+        return (
+          <div className="absolute top-[18%] left-1/2 -translate-x-1/2 pointer-events-none z-50 text-center max-w-[70vw]">
+            <div className={`border text-emerald-50 px-3 py-1 rounded-lg shadow-xl ${isNew ? 'bg-sky-950/85 border-sky-400/70' : 'bg-emerald-900/85 border-emerald-400/70'}`}>
+              <div className={`text-[9px] font-bold tracking-widest uppercase ${isNew ? 'text-sky-300' : 'text-emerald-300'}`}>{header}</div>
+              <div className="text-xs font-semibold leading-snug">{body}</div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       {toastVisible && questToast && !paused && (
         <div
           className="absolute top-2 left-1/2 -translate-x-1/2 z-40 max-w-[46vw] rounded-full border border-amber-600/60 bg-stone-950/85 px-3 py-1 shadow-xl animate-in fade-in slide-in-from-top-2 duration-500 cursor-pointer flex items-center gap-1.5 min-w-0"

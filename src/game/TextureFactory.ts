@@ -264,6 +264,28 @@ export function createButterflyTexture(scene: Phaser.Scene): void {
   scene.textures.addCanvas('butterfly', canvas);
 }
 
+/** Ole's lucky ring (fetch quest): a small gold band with a red stone. */
+export function createQuestRingTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('quest-ring')) return;
+  const S = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  ctx.lineWidth = 5;
+  const g = ctx.createLinearGradient(0, 8, 0, 30);
+  g.addColorStop(0, '#fde68a');
+  g.addColorStop(0.5, '#f59e0b');
+  g.addColorStop(1, '#92400e');
+  ctx.strokeStyle = g;
+  ctx.beginPath(); ctx.ellipse(16, 20, 9, 7, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath(); ctx.arc(16, 11, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.beginPath(); ctx.arc(14.5, 9.5, 1.5, 0, Math.PI * 2); ctx.fill();
+  scene.textures.addCanvas('quest-ring', canvas);
+}
+
 /** Small gull-shaped bird silhouette for flocks crossing the sky. */
 export function createBirdTexture(scene: Phaser.Scene): void {
   if (scene.textures.exists('bird')) return;

@@ -300,7 +300,7 @@ function dressGrasslands(c: Ctx): void {
   at('decor-cart', 110, 262);
   // market + tavern clutter
   at('decor-crates', 262, 98);
-  at('decor-crates', -330, -110, { flip: true, scale: 0.9 });
+  at('decor-crates', -470, -85, { flip: true, scale: 0.9 });
   // west orchard fence by the blacksmith
   for (const fx of [-330, -268]) at('decor-fence', fx, 272);
   // street lanterns along the main roads, each with a warm glow
@@ -312,7 +312,15 @@ function dressGrasslands(c: Ctx): void {
   }
   butterflies(c, 10);
   // chimneys: tavern, Elara's apothecary, Torvin's forge
-  c.smoke.push({ x: cx - 152, y: cy - 206 }, { x: cx - 250, y: cy - 24 }, { x: cx - 200, y: cy + 150 });
+  c.smoke.push({ x: cx - 152, y: cy - 206 }, { x: cx - 250, y: cy - 24 }, { x: cx - 200, y: cy + 150 },
+    { x: cx - 324, y: cy - 196 }); // + Hilde's bakery oven
+  // Brann's woodpile by the west road
+  if (c.scene.textures.exists('decor-log')) {
+    for (const [lx, ly, sc] of [[-566, 140, 0.3], [-548, 156, 0.28], [-575, 160, 0.26]] as const) {
+      const log = c.scene.add.image(cx + lx, cy + ly, 'decor-log').setScale(sc).setOrigin(0.5, 0.8).setDepth(cy + ly);
+      c.decorGroup.add(log);
+    }
+  }
 }
 
 function dressForest(c: Ctx): void {

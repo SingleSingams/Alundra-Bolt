@@ -16,6 +16,7 @@ import {
   createSoftParticleTexture,
   createButterflyTexture,
   createBirdTexture,
+  createQuestRingTexture,
   createPathStampTexture,
   createOreNodeTexture,
 } from './TextureFactory';
@@ -97,6 +98,7 @@ import {
 } from './StoryScript';
 import { SaveSystem } from './SaveSystem';
 import { Boss } from './Boss';
+import { Critter } from './Critter';
 import { Projectile, HomingTarget } from './Projectile';
 import { SoundSystem } from './SoundSystem';
 import { HapticSystem } from './HapticSystem';
@@ -131,6 +133,13 @@ export class MainScene extends Phaser.Scene {
   private treeGroup!: Phaser.GameObjects.Group;
   private decorGroup!: Phaser.GameObjects.Group;
   private decorRuntime = new DecorRuntime(this);
+  /** Ambient animals of the current zone (village sheep, hens, dog, Minka). */
+  private critters: Critter[] = [];
+  /** Runaway hens of Jorin's quest — they flee, Kael catches them by touch. */
+  private questChickens: Critter[] = [];
+  /** Things lying in the world for fetch quests (Minka, Ole's ring). */
+  private questItems: Array<{ questId: string; img: Phaser.GameObjects.Image; glint: Phaser.GameObjects.Image | null }> = [];
+  private nextNoteAt = 0;
   private groundLayer!: Phaser.Tilemaps.TilemapLayer;
   /** Painted seamless ground texture per zone (replaces the tile look). */
   private groundPaint: Phaser.GameObjects.TileSprite | null = null;
@@ -225,6 +234,7 @@ export class MainScene extends Phaser.Scene {
     createSoftParticleTexture(this);
     createButterflyTexture(this);
     createBirdTexture(this);
+    createQuestRingTexture(this);
     createPathStampTexture(this);
     createOreNodeTexture(this);
     Item.ensureTextures(this);
@@ -506,6 +516,12 @@ export class MainScene extends Phaser.Scene {
     const protectedTiles = new Set<string>();
     for (const spawn of config.enemySpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const spawn of config.heartSpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
+    for (const q of SIDE_QUESTS) {
+      if (q.fetch?.zone !== zone) continue;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          protectedTiles.add(`${q.fetch.tx + dx},${q.fetch.ty + dy}`);
+    }
     for (const npc of config.npcs) {
       const tx = Math.floor(npc.x / TILE_SIZE);
       const ty = Math.floor(npc.y / TILE_SIZE);
@@ -559,6 +575,7 @@ export class MainScene extends Phaser.Scene {
         spawnSecretWall(this, this.secretWallGroup, secretId, config.secretWall);
     }
     this.spawnNPCs(config.npcs);
+    this.spawnZoneLife(zone);
 
     // Arthos' traces: unseen proximity story beats in this zone get a soft
     // glint so wandering players notice something is there.
@@ -620,6 +637,12 @@ export class MainScene extends Phaser.Scene {
 
   private clearZoneContent(): void {
     this.decorRuntime.clear();
+    for (const c of this.critters) c.destroy();
+    this.critters.length = 0;
+    for (const c of this.questChickens) c.destroy();
+    this.questChickens.length = 0;
+    for (const qi of this.questItems) { qi.img.destroy(); qi.glint?.destroy(); }
+    this.questItems.length = 0;
     if (this.boss) {
       this.boss.destroy();
       this.boss = null;
@@ -1582,6 +1605,7 @@ export class MainScene extends Phaser.Scene {
   private collectShard(id: string): void {
     if (!id || this.collectedShards.has(id)) return;
     this.collectedShards.add(id);
+    this.progressSideQuests('collect_shards');
     SoundSystem.playMirasSong('lullaby');
     this.addGold(GOLD_SHARD, false);
     HapticSystem.levelUp();
@@ -1716,6 +1740,14 @@ export class MainScene extends Phaser.Scene {
     this.pendingQuestDialog = null;
     let changed = false;
 
+    // Schwester Agnes blesses: a free full heal at the chapel.
+    if (npcId === 'agnes' && this.player.getHp() < this.player.getMaxHp()) {
+      this.player.setHp(this.player.getMaxHp());
+      SoundSystem.playHeal();
+      this.juice.spawnParticleBurst(this.player.x, this.player.y, 0xfef3c7, 14, 60, 600);
+      this.juice.showFloatingText(this.player.x, this.player.y - 26, 'Gesegnet: volle Gesundheit', '#fef3c7');
+    }
+
     for (const quest of SIDE_QUESTS) {
       const progress = this.sideQuests[quest.id];
 
@@ -1723,7 +1755,7 @@ export class MainScene extends Phaser.Scene {
       if (quest.kind === 'talk_npc' && quest.targetNpc === npcId
           && progress !== undefined && progress >= 0 && progress < quest.goal) {
         this.sideQuests[quest.id] = quest.goal;
-        if (quest.targetLines) this.pendingQuestDialog = { lines: quest.targetLines, important: true };
+        if (quest.targetLines) this.queueQuestDialog(quest.targetLines, true);
         this.completeSideQuest(quest.id);
         changed = true;
         continue;
@@ -1734,15 +1766,16 @@ export class MainScene extends Phaser.Scene {
       if (progress === undefined) {
         // First talk: activate and tell the quest's story.
         this.sideQuests[quest.id] = 0;
-        this.pendingQuestDialog = { lines: quest.offerLines, important: true };
+        this.queueQuestDialog(quest.offerLines, true);
         changed = true;
         this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `Neue Aufgabe: ${quest.title}`);
+        this.onSideQuestActivated(quest);
       } else if (progress >= 0 && progress < quest.goal) {
-        if (quest.activeLines) this.pendingQuestDialog = { lines: quest.activeLines, important: false };
+        if (quest.activeLines) this.queueQuestDialog(quest.activeLines, false);
       } else if (progress === -1) {
         // Completed but not yet thanked: the payoff dialog, once.
         this.sideQuests[quest.id] = -2;
-        this.pendingQuestDialog = { lines: quest.doneLines, important: true };
+        this.queueQuestDialog(quest.doneLines, true);
         changed = true;
       }
     }
@@ -1750,6 +1783,142 @@ export class MainScene extends Phaser.Scene {
     if (changed) {
       this.emitSideQuests();
       this.saveCurrentState();
+    }
+  }
+
+  /** Several quests can speak at once (e.g. delivering Hilde's bread to Bram
+   *  while Bram offers his own quest) — their lines are chained. */
+  private queueQuestDialog(lines: string[], important: boolean): void {
+    const prev = this.pendingQuestDialog;
+    if (!prev) { this.pendingQuestDialog = { lines, important }; return; }
+    if (!important && prev.important) return; // a reminder never displaces a one-time line
+    this.pendingQuestDialog = { lines: [...prev.lines, ...lines], important: prev.important || important };
+  }
+
+  /** Quest-kind specific setup right after a side quest is accepted. */
+  private onSideQuestActivated(quest: (typeof SIDE_QUESTS)[number]): void {
+    if (quest.kind === 'collect_shards') {
+      // shards found before talking to the bard count, too
+      const have = Math.min(this.collectedShards.size, quest.goal);
+      if (have > 0) {
+        this.sideQuests[quest.id] = have;
+        if (have >= quest.goal) this.completeSideQuest(quest.id);
+      }
+    } else if (quest.kind === 'fetch' && quest.fetch?.zone === this.currentZone) {
+      this.spawnQuestItem(quest);
+    } else if (quest.kind === 'catch_chickens' && this.currentZone === 'grasslands') {
+      this.spawnQuestChickens(quest);
+    }
+  }
+
+  // ─── Zone life: animals, runaway hens, quest items, the bard's music ──────
+
+  private static readonly HEN_SPOTS: Array<[number, number]> = [
+    [-150, -40], [250, -70], [-40, 205], [20, -235], [-380, 30], [300, 30],
+  ];
+
+  private spawnZoneLife(zone: ZoneId): void {
+    const add = (texture: string, x: number, y: number, cfg: Partial<ConstructorParameters<typeof Critter>[1]>) => {
+      if (!this.textures.exists(texture)) return;
+      this.critters.push(new Critter(this, { texture, width: 22, x, y, roam: 50, speed: 30, ...cfg }));
+    };
+    if (zone === 'grasslands') {
+      // sheep in the south-east pasture, hens at Jorin's coop, a dog with the kids
+      for (const [dx, dy] of [[0, 0], [-46, 22], [42, 34]]) {
+        add('animal-sheep', centerX + 205 + dx, centerY + 200 + dy, { width: 36, roam: 50, speed: 10, idleMotion: 'graze' });
+      }
+      for (const [dx, dy] of [[0, 0], [-24, 14], [20, 20]]) {
+        add('animal-hen', centerX - 392 + dx, centerY + 232 + dy, { width: 19, roam: 42, speed: 26, hop: 2.5, idleMotion: 'peck' });
+      }
+      add('animal-dog', centerX + 30, centerY + 110, { width: 30, roam: 80, speed: 46, hop: 2 });
+      // Minka is home again once Ella's quest is done
+      const ella = this.sideQuests['ella_cat'];
+      if (ella !== undefined && ella < 0) add('animal-cat', centerX - 70, centerY + 112, { width: 19, still: true });
+    }
+    for (const quest of SIDE_QUESTS) {
+      const p = this.sideQuests[quest.id];
+      if (p === undefined || p < 0 || p >= quest.goal) continue;
+      if (quest.kind === 'fetch' && quest.fetch?.zone === zone) this.spawnQuestItem(quest);
+      if (quest.kind === 'catch_chickens' && zone === 'grasslands') this.spawnQuestChickens(quest);
+    }
+  }
+
+  private spawnQuestItem(quest: (typeof SIDE_QUESTS)[number]): void {
+    const f = quest.fetch;
+    if (!f || !this.textures.exists(f.texture) || this.questItems.some(q => q.questId === quest.id)) return;
+    const x = f.tx * TILE_SIZE + TILE_SIZE / 2;
+    const y = f.ty * TILE_SIZE + TILE_SIZE / 2;
+    const img = this.add.image(x, y, f.texture).setOrigin(0.5, 0.92);
+    img.setScale((f.texture === 'animal-cat' ? 19 : 14) / img.width).setDepth(y);
+    let glint: Phaser.GameObjects.Image | null = null;
+    if (this.textures.exists('particle-soft')) {
+      glint = this.add.image(x, y - 8, 'particle-soft').setTint(0xfde68a)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 1);
+      this.tweens.add({ targets: glint, alpha: { from: 0.25, to: 0.9 }, scale: { from: 1, to: 1.8 }, yoyo: true, repeat: -1, duration: 800 });
+      glint.once(Phaser.GameObjects.Events.DESTROY, () => this.tweens.killTweensOf(glint!));
+    }
+    this.questItems.push({ questId: quest.id, img, glint });
+  }
+
+  private spawnQuestChickens(quest: (typeof SIDE_QUESTS)[number]): void {
+    if (this.questChickens.length || !this.textures.exists('animal-hen')) return;
+    const left = quest.goal - Math.max(0, this.sideQuests[quest.id] ?? 0);
+    MainScene.HEN_SPOTS.slice(0, left).forEach(([dx, dy]) => {
+      this.questChickens.push(new Critter(this, {
+        texture: 'animal-hen', width: 19, x: centerX + dx, y: centerY + dy,
+        roam: 70, speed: 34, hop: 3, idleMotion: 'peck', flee: true,
+      }));
+    });
+  }
+
+  private updateZoneLife(time: number, delta: number): void {
+    const px = this.player.x, py = this.player.y + 20; // feet
+    for (const c of this.critters) c.update(delta, px, py);
+
+    for (let i = this.questChickens.length - 1; i >= 0; i--) {
+      const hen = this.questChickens[i];
+      hen.update(delta, px, py);
+      if (Phaser.Math.Distance.Between(hen.x, hen.y, px, py) < 26) {
+        this.juice.spawnParticleBurst(hen.x, hen.y - 8, 0xfef3c7, 10, 50, 420);
+        SoundSystem.playPickup();
+        hen.destroy();
+        this.questChickens.splice(i, 1);
+        this.progressSideQuests('catch_chickens');
+        const p = this.sideQuests['jorin_chickens'];
+        this.juice.showFloatingText(px, py - 44, p !== undefined && p >= 0 ? `Huhn gefangen! (${p}/5)` : 'Alle Hühner gefangen!', '#fef3c7');
+      }
+    }
+
+    for (let i = this.questItems.length - 1; i >= 0; i--) {
+      const qi = this.questItems[i];
+      if (Phaser.Math.Distance.Between(qi.img.x, qi.img.y, px, py) > 30) continue;
+      const quest = SIDE_QUESTS.find(q => q.id === qi.questId);
+      qi.img.destroy();
+      qi.glint?.destroy();
+      this.questItems.splice(i, 1);
+      if (!quest) continue;
+      SoundSystem.playPickup();
+      this.juice.spawnParticleBurst(px, py - 10, 0xfde68a, 12, 60, 500);
+      this.juice.showFloatingText(px, py - 44, quest.fetch?.found ?? 'Gefunden!', '#fde68a');
+      this.sideQuests[quest.id] = quest.goal;
+      this.completeSideQuest(quest.id);
+      this.emitSideQuests();
+      this.saveCurrentState();
+    }
+
+    // the bard plays: little notes rise from his lute while he's on screen
+    if (time >= this.nextNoteAt) {
+      this.nextNoteAt = time + 1700;
+      const bard = this.npcs.find(n => n.npcId === 'liras' && n.active);
+      if (bard && this.cameras.main.worldView.contains(bard.x, bard.y)) {
+        const note = this.add.text(bard.x + 12, bard.y - 28, Math.random() < 0.5 ? '♪' : '♫', {
+          fontFamily: 'serif', fontSize: '13px', color: '#fde68a', resolution: 2,
+        }).setOrigin(0.5).setDepth(4300).setAlpha(0.95);
+        this.tweens.add({
+          targets: note, y: note.y - 30, x: note.x + 8 - Math.random() * 16, alpha: 0,
+          duration: 1700, ease: 'Sine.easeOut', onComplete: () => note.destroy(),
+        });
+      }
     }
   }
 
@@ -1906,6 +2075,8 @@ export class MainScene extends Phaser.Scene {
       this.player.markShot();
       SoundSystem.playProjectile();
     }
+
+    this.updateZoneLife(time, delta);
 
     if (this.vampireActive && this.vampireCooldown > 0) {
       this.vampireCooldown = Math.max(0, this.vampireCooldown - delta);

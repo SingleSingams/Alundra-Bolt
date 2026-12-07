@@ -100,6 +100,12 @@ export function placeVillage(
     ['building-blacksmith', -230,  185, 0.28,  88, 28, 34],
     ['building-windmill',      5,  250, 0.30,  68, 28, 40],
     ['building-watchtower',  235, -245, 0.30,  56, 28, 38],
+    // Schritt 1 — the village grows: bakery + manor (NW), chapel (NE),
+    // Jorin's farmhouse with coop and garden (SW)
+    ['building-bakery',     -300, -160, 0.30,  84, 26, 22],
+    ['building-manor',      -470, -205, 0.26,  92, 28, 34],
+    ['building-chapel',      430, -170, 0.30,  84, 30, 26],
+    ['building-cottage',    -440,  165, 0.34,  64, 24, 10],
   ];
 
   for (const [key, ox, oy, scale, bw, bh, bOffY] of layout) {
