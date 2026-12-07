@@ -73,6 +73,7 @@ import {
   TOTAL_SONG_SHARDS,
   ObjectiveInfo,
   DRESSING,
+  MINIMAP_CHUNK_SIZE,
 } from './constants';
 import { ResourceNode, ResourceKind } from './ResourceNode';
 import { Quality } from './Quality';
@@ -174,7 +175,9 @@ export class MainScene extends Phaser.Scene {
   private useItemKey!: Phaser.Input.Keyboard.Key;
   private killedEnemyIds = new Set<string>();
   private exploredChunks = new Set<string>();
-  private readonly CHUNK_SIZE = 4;
+  private readonly CHUNK_SIZE = MINIMAP_CHUNK_SIZE;
+  /** Last known main-quest target in this zone (for the minimap marker). */
+  private objectiveTarget: { x: number; y: number } | null = null;
   private ngPlus = 0;
   private combo = 0;
   private comboResetTimer = 0;
@@ -1296,7 +1299,10 @@ export class MainScene extends Phaser.Scene {
    *  world talks to the player instead of waiting to be talked to. */
   private updateBarks(time: number): void {
     if (time < this.nextBarkCheck) return;
-    this.nextBarkCheck = time + 500;
+    this.nextBarkCheck = time + 300;
+    for (const npc of this.npcs) {
+      if (npc.active) npc.setNameVisible(Phaser.Math.Distance.Between(npc.x, npc.y, this.player.x, this.player.y) < 170);
+    }
     if (time < this.barkGlobalReadyAt) return;
     let best: NPC | null = null;
     let bestDist = 230;
@@ -1335,6 +1341,7 @@ export class MainScene extends Phaser.Scene {
 
   /** Where the main quest wants you to go, as a screen-edge chevron target. */
   private computeObjective(): ObjectiveInfo | null {
+    this.objectiveTarget = null;
     let label: string;
     let targetZone: ZoneId;
     let target: { x: number; y: number } | null = null;
@@ -1373,6 +1380,7 @@ export class MainScene extends Phaser.Scene {
       else return null; // in the right zone, nothing concrete to point at
     }
 
+    this.objectiveTarget = target;
     const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, target.x, target.y);
     if (dist < 90) return null; // close enough — no arrow needed
     const angleDeg = Phaser.Math.RadToDeg(Math.atan2(target.y - this.player.y, target.x - this.player.x));
@@ -1392,6 +1400,7 @@ export class MainScene extends Phaser.Scene {
 
     const data: MinimapData = {
       player: { nx: this.player.x * sx, ny: this.player.y * sy },
+      objective: this.objectiveTarget ? { nx: this.objectiveTarget.x * sx, ny: this.objectiveTarget.y * sy } : null,
       enemies: this.enemies.filter(e => e.active && !e.isDying()).map(e => ({ nx: e.x * sx, ny: e.y * sy })),
       boss: (this.boss && this.boss.active && !this.boss.isDying())
         ? { nx: this.boss.x * sx, ny: this.boss.y * sy } : null,
@@ -1945,13 +1954,12 @@ export class MainScene extends Phaser.Scene {
       }
     }
 
-    // Minimap costs allocations + a full React re-render — only while open.
-    if (this.mapOpen) {
-      this.minimapThrottle += delta;
-      if (this.minimapThrottle >= 150) {
-        this.minimapThrottle = 0;
-        this.emitMinimapUpdate();
-      }
+    // The always-on minimap draws straight into a canvas (no React
+    // re-render), so 4 Hz is cheap; the enlarged map refreshes faster.
+    this.minimapThrottle += delta;
+    if (this.minimapThrottle >= (this.mapOpen ? 150 : 250)) {
+      this.minimapThrottle = 0;
+      this.emitMinimapUpdate();
     }
 
     // Debounced save flush (synchronous localStorage writes off the hot path)

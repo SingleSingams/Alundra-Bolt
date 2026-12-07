@@ -34,6 +34,7 @@ import { VictoryScreen } from './VictoryScreen';
 import { ShopScreen } from './ShopScreen';
 import { CraftingScreen } from './CraftingScreen';
 import { IntroScreen } from './IntroScreen';
+import { minimapStore } from './minimapStore';
 import { INTRO_PANELS } from '../game/StoryScript';
 
 export function GameCanvas() {
@@ -51,7 +52,6 @@ export function GameCanvas() {
   const [level, setLevel] = useState(1);
   const [nextLevelXp, setNextLevelXp] = useState<number | null>(XP_THRESHOLDS[0]);
   const [levelUpNotice, setLevelUpNotice] = useState<number | null>(null);
-  const [minimapData, setMinimapData] = useState<MinimapData | null>(null);
   const [shieldCharges, setShieldCharges] = useState(0);
   const [bossHp, setBossHp] = useState<{ hp: number; maxHp: number; phase: number } | null>(null);
   const [skillChoice, setSkillChoice] = useState<{ level: number; skills: LevelUpSkill[]; chosen: LevelUpSkill[] } | null>(null);
@@ -147,7 +147,9 @@ export function GameCanvas() {
   const handleLevelUpChoice = useCallback((data: LevelUpChoice) => {
     setSkillChoice({ level: levelRef.current, skills: data.skills, chosen: data.chosen ?? [] });
   }, []);
-  const handleMinimapUpdate = useCallback((data: MinimapData) => setMinimapData(data), []);
+  // 4 Hz minimap data goes to a tiny store the minimap canvases draw from —
+  // routing it through state would re-render this whole tree each time.
+  const handleMinimapUpdate = useCallback((data: MinimapData) => minimapStore.set(data), []);
   const handleLoadProgress = useCallback((v: number) => setLoadProgress(v), []);
   const handleLoadComplete = useCallback(() => setLoaded(true), []);
 
@@ -243,11 +245,12 @@ export function GameCanvas() {
     setGameStarted(true);
   }, []);
 
-  // The quest toast waits until no dialog/intro covers it, then stays 7 s.
+  // The quest toast waits until no dialog/intro covers it, then stays 4.5 s
+  // (one line — the where/why hint lives in the expandable quest card).
   const toastVisible = !!questToast && !dialog && !showIntro && loaded;
   useEffect(() => {
     if (!toastVisible) return;
-    const id = window.setTimeout(() => setQuestToast(null), 7000);
+    const id = window.setTimeout(() => setQuestToast(null), 4500);
     return () => window.clearTimeout(id);
   }, [toastVisible, questToast]);
 
@@ -372,7 +375,9 @@ export function GameCanvas() {
       {!gameStarted && (
         <MainMenuScreen onNewGame={handleNewGame} onContinue={handleContinue} />
       )}
-      <HUD
+      {/* HUD only once the game runs (it sits above the touch layer, so it
+          would otherwise cover the main menu and the loading screen) */}
+      {gameStarted && loaded && <HUD
         hp={hp}
         maxHp={maxHp}
         isJumping={isJumping}
@@ -382,7 +387,6 @@ export function GameCanvas() {
         xp={xp}
         level={level}
         nextLevelXp={nextLevelXp}
-        minimapData={minimapData}
         showHints={settings.showHints && !settings.showTouchControls}
         showTouchControls={settings.showTouchControls}
         shieldCharges={shieldCharges}
@@ -393,8 +397,7 @@ export function GameCanvas() {
         materials={materials}
         onUsePotion={handleUsePotion}
         onMapToggle={handleMapToggle}
-        onQuestTap={() => quest && setQuestToast(quest)}
-      />
+      />}
       {settings.showFps && gameStarted && <FpsCounter game={gameRef} />}
       {settings.showTouchControls && gameStarted && (
         <TouchControls
@@ -438,12 +441,11 @@ export function GameCanvas() {
       )}
       {toastVisible && questToast && !paused && (
         <div
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,460px)] rounded-xl border border-amber-600/60 bg-stone-950/90 px-4 py-2.5 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-500 cursor-pointer"
+          className="absolute top-2 left-1/2 -translate-x-1/2 z-40 max-w-[46vw] rounded-full border border-amber-600/60 bg-stone-950/85 px-3 py-1 shadow-xl animate-in fade-in slide-in-from-top-2 duration-500 cursor-pointer flex items-center gap-1.5 min-w-0"
           onClick={() => setQuestToast(null)}
         >
-          <div className="text-[9px] font-bold tracking-[0.25em] text-amber-400 uppercase">Neues Ziel · {questToast.act}</div>
-          <div className="mt-0.5 text-sm font-semibold text-amber-100">{questToast.label}</div>
-          <div className="mt-1 text-[11px] leading-snug text-stone-300">{questToast.hint}</div>
+          <span className="text-[8px] font-bold tracking-widest text-amber-400 uppercase shrink-0">Neues Ziel</span>
+          <span className="text-[11px] font-semibold text-amber-100 truncate">{questToast.label}</span>
         </div>
       )}
       {showIntro && gameStarted && <IntroScreen panels={INTRO_PANELS} onDone={() => setShowIntro(false)} />}

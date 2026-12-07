@@ -129,20 +129,30 @@ export class NPC extends Phaser.GameObjects.Container {
     // static NPC — nothing per-frame; depth set once in the constructor
   }
 
+  private nameShown = true;
+
+  /** Name tags only near Kael — a screen full of labels hides the world. */
+  setNameVisible(show: boolean): void {
+    if (show === this.nameShown) return;
+    this.nameShown = show;
+    this.scene.tweens.killTweensOf(this.nameTag);
+    this.scene.tweens.add({ targets: this.nameTag, alpha: show ? 1 : 0, duration: 220 });
+  }
+
   private bubble: Phaser.GameObjects.Text | null = null;
 
   /** Ambient speech bubble above the NPC (fades out after `ms`). Drawn on top
    *  of the world so trees/buildings in front never hide it. */
-  say(text: string, ms = 3600): void {
+  say(text: string, ms = 3200): void {
     const scene = this.scene;
     if (!this.bubble) {
       this.bubble = scene.add.text(this.x, this.y - 50, '', {
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-        fontSize: '10px',
+        fontSize: '9px',
         color: '#1c1917',
-        backgroundColor: 'rgba(254, 249, 231, 0.94)',
-        padding: { left: 6, right: 6, top: 3, bottom: 3 },
-        wordWrap: { width: 150 },
+        backgroundColor: 'rgba(254, 249, 231, 0.92)',
+        padding: { left: 5, right: 5, top: 2, bottom: 2 },
+        wordWrap: { width: 128 },
         align: 'center',
         resolution: 2,
       }).setOrigin(0.5, 1).setDepth(4400);

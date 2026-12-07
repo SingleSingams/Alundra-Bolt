@@ -372,8 +372,13 @@ export interface MinimapDot {
   ny: number;
 }
 
+/** Fog-of-war chunk size in tiles (minimap exploration grid). */
+export const MINIMAP_CHUNK_SIZE = 4;
+
 export interface MinimapData {
   player: MinimapDot;
+  /** Where the main quest wants you to go in this zone (if known). */
+  objective?: MinimapDot | null;
   enemies: MinimapDot[];
   boss: MinimapDot | null;
   chests: MinimapDot[];
