@@ -71,6 +71,8 @@ export class Enemy extends Phaser.GameObjects.Container {
   private attacking = false;
   /** sprite painted looking left: flip when moving right */
   private facesLeft = false;
+  /** ms the movement has pointed against the current facing (turn hysteresis) */
+  private turnHold = 0;
   private knockTimer = 0;
   private stunTimer = 0;
   private knockVX = 0;
@@ -376,7 +378,16 @@ export class Enemy extends Phaser.GameObjects.Container {
    */
   private updateWalkAnim(body: Phaser.Physics.Arcade.Body): void {
     if (!this.spriteKey || !(this.sprite instanceof Phaser.GameObjects.Sprite)) return;
-    if (Math.abs(body.velocity.x) > 2 && !this.attacking) this.sprite.setFlipX((body.velocity.x < 0) !== this.facesLeft);
+    if (Math.abs(body.velocity.x) > 2 && !this.attacking) {
+      // turn only once the new direction holds for a moment: an enemy pressing
+      // against Kael crosses his x every few frames and would flicker
+      const want = (body.velocity.x < 0) !== this.facesLeft;
+      if (want === this.sprite.flipX) this.turnHold = 0;
+      else if ((this.turnHold += this.scene.game.loop.delta) > 140) {
+        this.sprite.setFlipX(want);
+        this.turnHold = 0;
+      }
+    }
     if (this.hasWalkAnim) { this.updatePaintedAnim(body, this.sprite); return; }
     const speed = Math.hypot(body.velocity.x, body.velocity.y);
     const dt = this.scene.game.loop.delta;
