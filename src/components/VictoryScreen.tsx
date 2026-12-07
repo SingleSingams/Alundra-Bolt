@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { SaveSystem } from '../game/SaveSystem';
-import { EPILOGUE, EPILOGUE_TITLE, EPILOGUE_NG_PLUS_HINT, EPILOGUE_SHARD_BONUS } from '../game/StoryScript';
+import { EPILOGUE, EPILOGUE_TITLE, EPILOGUE_NG_PLUS_HINT, EPILOGUE_SHARD_BONUS, EPILOGUE_VOICE, SIDE_QUESTS } from '../game/StoryScript';
+import { VoicePlayer } from './voicePlayer';
 import { TOTAL_SONG_SHARDS } from '../game/constants';
 
 interface Props {
@@ -10,6 +12,20 @@ interface Props {
 }
 
 export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
+  // The narrator reads the epilogue, paragraph by paragraph.
+  useEffect(() => {
+    if (!isOpen) return;
+    let i = 0;
+    let stopped = false;
+    let timer = 0;
+    const next = () => {
+      if (stopped || i >= EPILOGUE_VOICE.length) return;
+      VoicePlayer.play(EPILOGUE_VOICE[i++], () => { timer = window.setTimeout(next, 700); });
+    };
+    timer = window.setTimeout(next, 900);
+    return () => { stopped = true; window.clearTimeout(timer); VoicePlayer.stop(); };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleNgPlus = () => {
@@ -31,7 +47,10 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
       questShieldFound: false,
       questBossKilled: false,
       materials: save?.materials ?? {},
-      sideQuests: {},
+      // quest hearts are stats, too: Brida's blessing stays earned
+      sideQuests: Object.fromEntries(SIDE_QUESTS
+        .filter(q => q.rewardItem === 'hp_up' && (save?.sideQuests?.[q.id] ?? 0) < 0)
+        .map(q => [q.id, -2])),
       seenStoryBeats: [],
       attackBonus: save?.attackBonus ?? 0,
       projectileDamage: save?.projectileDamage ?? 1,

@@ -37,6 +37,9 @@ import { IntroScreen } from './IntroScreen';
 import { minimapStore } from './minimapStore';
 import { INTRO_PANELS } from '../game/StoryScript';
 
+/** Stable empty dialog (DialogBox resets its page when `lines` changes identity). */
+const NO_LINES: string[] = [];
+
 export function GameCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
@@ -481,7 +484,7 @@ export function GameCanvas() {
         // lines start typing when the player can actually read them
         isOpen={dialog !== null && !showIntro}
         npcName={dialog?.npcName ?? ''}
-        lines={dialog?.lines ?? []}
+        lines={dialog?.lines ?? NO_LINES}
         voice={dialog?.voice}
         portrait={dialog?.portrait}
         portraitColumns={dialog?.portraitColumns}

@@ -38,9 +38,14 @@ export function DialogBox({ isOpen, npcName, lines, voice, portrait, portraitCol
   const typeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isTypingRef = useRef(false);
 
-  useEffect(() => {
-    if (isOpen) setPageIndex(0);
-  }, [isOpen, npcName]);
+  // A new dialog starts on page 1. Reset while rendering (not in an effect),
+  // so the previous dialog's page index never reaches the screen — or the
+  // voice player, which would otherwise blip the wrong clip for a moment.
+  const [shownFor, setShownFor] = useState({ isOpen, npcName, lines });
+  if (shownFor.isOpen !== isOpen || shownFor.npcName !== npcName || shownFor.lines !== lines) {
+    setShownFor({ isOpen, npcName, lines });
+    if (isOpen && pageIndex !== 0) setPageIndex(0);
+  }
 
   const currentLine = lines[pageIndex] ?? '';
 

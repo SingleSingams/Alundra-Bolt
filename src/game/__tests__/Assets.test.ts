@@ -52,10 +52,23 @@ describe('asset files', () => {
   });
 
   it('every voice clip referenced from the story exists', async () => {
-    const { INTRO_VOICE, INTRO_PANELS } = await import('../StoryScript');
-    for (const v of [...INTRO_VOICE, ...INTRO_PANELS.map(p => p.voice).filter(Boolean) as string[]]) {
-      expect(existsSync(path.join(ASSETS, v.replace(/^assets\//, ''))), v).toBe(true);
-    }
+    const S = await import('../StoryScript');
+    const beats = [S.BOSS_INTRO, S.ARTHOS_FAREWELL, S.SHIELD_REVELATION, S.ALL_SHARDS_BEAT, ...Object.values(S.ZONE_ENTRY_BEATS)];
+    const clips = [
+      ...S.INTRO_VOICE, ...S.INTRO_PANELS.map(p => p.voice).filter(Boolean) as string[],
+      ...beats.flatMap(b => b?.voice ?? []), ...S.EPILOGUE_VOICE, S.BOSS_PHASE3_VOICE,
+      ...S.SIDE_QUESTS.flatMap(q => q.doneVoice ?? []),
+    ].filter(Boolean);
+    expect(clips.length).toBeGreaterThan(40);
+    for (const v of clips) expect(existsSync(path.join(ASSETS, v.replace(/^assets\//, ''))), v).toBe(true);
+  });
+
+  it('voiced dialogs have exactly one clip per line', async () => {
+    const S = await import('../StoryScript');
+    const beats = [S.BOSS_INTRO, S.ARTHOS_FAREWELL, S.SHIELD_REVELATION, S.ALL_SHARDS_BEAT, ...Object.values(S.ZONE_ENTRY_BEATS)];
+    for (const b of beats) if (b?.voice) expect(b.voice.length, b.id).toBe(b.lines.length);
+    expect(S.EPILOGUE_VOICE.length).toBe(S.EPILOGUE.length);
+    for (const q of S.SIDE_QUESTS) if (q.doneVoice) expect(q.doneVoice.length, q.id).toBe(q.doneLines.length);
   });
 
   it('no stray PNGs remain in assets (all converted to webp)', () => {

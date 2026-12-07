@@ -32,6 +32,8 @@ export interface InteractionCallbacks {
   openCrafting(npc: NPC): void;
   /** Story-stage-dependent dialog override; null = use the NPC's base lines. */
   getNpcLines(npcId: string): string[] | null;
+  /** Voice clips for the lines getNpcLines just returned (quest dialogs). */
+  getNpcVoice?(): string[] | undefined;
   getPotions(): number;
   addPotions(delta: number): void;
   /** Adds gold (chest bonus etc.); the scene handles HUD + popup. */
@@ -210,6 +212,7 @@ export class InteractionManager {
     const payload: DialogPayload = {
       npcName: npc.npcName,
       lines: override ?? npc.lines,
+      voice: override ? this.cb.getNpcVoice?.() : undefined,
       portrait: npc.portrait,
       portraitColumns: npc.portraitColumns,
     };

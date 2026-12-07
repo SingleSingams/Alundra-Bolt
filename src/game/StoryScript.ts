@@ -1,5 +1,9 @@
 import { ZoneId } from './constants';
 
+/** Voice-over clips `assets/voice/<name>-1..n.mp3` (one per dialog line). */
+const clips = (name: string, n: number): string[] =>
+  Array.from({ length: n }, (_, i) => `assets/voice/${name}-${i + 1}.mp3`);
+
 /**
  * "Das Lied von Aelindra" — the complete story script.
  *
@@ -148,12 +152,15 @@ export interface StoryBeat {
   npcName: string;
   portrait?: string;
   lines: string[];
+  /** Voice-over clip per line (same index as `lines`). */
+  voice?: string[];
 }
 
 /** Kael's inner voice when entering a zone for the first time. */
 export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {
   lakeside: {
     id: 'enter_lakeside',
+    voice: clips('enter-lakeside', 2),
     npcName: 'Kael',
     lines: [
       'Silberufer. Das Wasser liegt so still, als würde es schlafen.',
@@ -162,6 +169,7 @@ export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {
   },
   forest: {
     id: 'enter_forest',
+    voice: clips('enter-forest', 3),
     npcName: 'Kael',
     lines: [
       'Der Wald riecht nach Regen und altem Harz... und nach etwas, das hier nicht hingehört.',
@@ -171,6 +179,7 @@ export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {
   },
   dungeon: {
     id: 'enter_dungeon',
+    voice: clips('enter-dungeon', 3),
     npcName: 'Kael',
     lines: [
       'Wer hat diese Steine geschlagen? Diese Bögen, diese Zeichen an den Wänden... das ist das Wappen von Aelindra.',
@@ -180,6 +189,7 @@ export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {
   },
   dungeon_interior: {
     id: 'enter_interior',
+    voice: clips('enter-interior', 3),
     npcName: 'Kael',
     lines: [
       'Die Dunkelheit hier ist anders. Sie drückt nicht. Sie... trauert.',
@@ -192,6 +202,7 @@ export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {
 /** Shown right after the shield fragment is found. */
 export const SHIELD_REVELATION: StoryBeat = {
   id: 'shield_revelation',
+  voice: clips('shield', 4),
   npcName: 'Kael',
   lines: [
     'Ein Schild. Alt, schwer, unzerbrochen — und die Gravur ist noch klar: A·R·T·H·O·S.',
@@ -380,6 +391,7 @@ export const SHARD_MEMORIES: Record<string, { npcName: string; lines: string[] }
 /** Shown once when all 6 shards are collected. */
 export const ALL_SHARDS_BEAT: StoryBeat = {
   id: 'all_shards',
+  voice: clips('all-shards', 3),
   npcName: 'Das Lied von Aelindra',
   lines: [
     '(Die sechs Scherben klingen zusammen — und zum ersten Mal hört Kael das ganze Lied, von Anfang bis Ende.)',
@@ -396,6 +408,7 @@ export const EPILOGUE_SHARD_BONUS =
 
 export const BOSS_INTRO: StoryBeat = {
   id: 'boss_intro',
+  voice: clips('boss-intro', 4),
   npcName: 'Der Leere-Tyrann',
   portrait: 'assets/portraits/void-tyrant.webp',
   lines: [
@@ -408,10 +421,12 @@ export const BOSS_INTRO: StoryBeat = {
 
 /** Emitted by Boss.ts at phase 3. */
 export const BOSS_PHASE3_LINE = 'Das Lied... es hört nicht auf... HÖR AUF ZU SINGEN...';
+export const BOSS_PHASE3_VOICE = 'assets/voice/boss-phase3.mp3';
 
 /** Shown after the boss falls, before the victory screen. */
 export const ARTHOS_FAREWELL: StoryBeat = {
   id: 'arthos_farewell',
+  voice: clips('arthos-farewell', 5),
   npcName: 'Arthos',
   portrait: 'assets/portraits/void-tyrant.webp',
   lines: [
@@ -426,6 +441,9 @@ export const ARTHOS_FAREWELL: StoryBeat = {
 // ─── Epilogue (victory screen) ───────────────────────────────────────────────
 
 export const EPILOGUE_TITLE = 'Das Lied verklingt';
+
+/** Narrated epilogue: one clip per paragraph (played in sequence on the victory screen). */
+export const EPILOGUE_VOICE: string[] = clips('epilogue', 4);
 
 export const EPILOGUE: string[] = [
   'Die Leere zerfiel zu Asche, und zum ersten Mal seit hundert Jahren war die Dunkelheit im Osten nur noch: Nacht.',
@@ -496,6 +514,8 @@ export interface SideQuestDef {
   activeLines?: string[];
   doneLines: string[];
   targetLines?: string[];
+  /** Voice-over for doneLines (one clip per line; '' = silent line). */
+  doneVoice?: string[];
 }
 
 export const SIDE_QUESTS: SideQuestDef[] = [
@@ -1118,5 +1138,6 @@ export const SIDE_QUESTS: SideQuestDef[] = [
       'Wenn du dort draußen jemanden triffst, der vergessen hat, wer er ist… sing es ihm vor. Versprich mir das.',
       'Und nimm das hier — den Segen einer alten Frau. Er macht dein Herz ein wenig stärker. Das wirst du brauchen.',
     ],
+    doneVoice: clips('brida-done', 5),
   },
 ];

@@ -87,6 +87,7 @@ import {
   STORY_NPC_LINES,
   BOSS_INTRO,
   ARTHOS_FAREWELL,
+  BOSS_PHASE3_VOICE,
   StoryBeat,
   SIDE_QUESTS,
   SideQuestKind,
@@ -283,9 +284,11 @@ export class MainScene extends Phaser.Scene {
           const story = STORY_NPC_LINES[npcId]?.[stage] ?? null;
           // One-time quest dialogs (offer/thanks/delivery) outrank the story
           // override; reminder lines yield to it.
+          this.lastNpcVoice = quest?.important ? quest.voice : undefined;
           if (quest?.important) return quest.lines;
           return story ?? quest?.lines ?? null;
         },
+        getNpcVoice: () => this.lastNpcVoice,
         getPotions: () => this.potions,
         addPotions: (delta) => this.addPotions(delta),
         addGold: (amount) => this.addGold(amount),
@@ -896,6 +899,7 @@ export class MainScene extends Phaser.Scene {
       this.game.events.emit(GAME_EVENTS.DIALOG_OPEN, {
         npcName: 'VOID TYRANT',
         lines: [data.line],
+        voice: [BOSS_PHASE3_VOICE],
       });
     });
   }
@@ -1042,6 +1046,7 @@ export class MainScene extends Phaser.Scene {
       npcName: beat.npcName,
       portrait: beat.portrait,
       lines: beat.lines,
+      voice: beat.voice,
     };
     this.player.setDialogActive(true);
     this.game.events.emit(GAME_EVENTS.DIALOG_OPEN, payload);
@@ -1749,7 +1754,9 @@ export class MainScene extends Phaser.Scene {
   // -1 = completed (reward given, thanks pending), -2 = thanked.
   // `important` marks one-time dialogs (offer/done/delivery) that outrank
   // story-stage overrides; reminder lines yield to them.
-  private pendingQuestDialog: { lines: string[]; important: boolean } | null = null;
+  private pendingQuestDialog: { lines: string[]; important: boolean; voice?: string[] } | null = null;
+  /** Voice clips of the quest dialog handed out by the last getNpcLines call. */
+  private lastNpcVoice: string[] | undefined;
 
   private onNpcTalked(npcId: string): void {
     // The song accompanies its keepers: Mira's confession and Lina singing.
@@ -1796,7 +1803,7 @@ export class MainScene extends Phaser.Scene {
       } else if (progress === -1) {
         // Completed but not yet thanked: the payoff dialog, once.
         this.sideQuests[quest.id] = -2;
-        this.queueQuestDialog(quest.doneLines, true);
+        this.queueQuestDialog(quest.doneLines, true, quest.doneVoice);
         changed = true;
       }
     }
@@ -1809,11 +1816,15 @@ export class MainScene extends Phaser.Scene {
 
   /** Several quests can speak at once (e.g. delivering Hilde's bread to Bram
    *  while Bram offers his own quest) — their lines are chained. */
-  private queueQuestDialog(lines: string[], important: boolean): void {
+  private queueQuestDialog(lines: string[], important: boolean, voice?: string[]): void {
     const prev = this.pendingQuestDialog;
-    if (!prev) { this.pendingQuestDialog = { lines, important }; return; }
+    if (!prev) { this.pendingQuestDialog = { lines, important, voice }; return; }
     if (!important && prev.important) return; // a reminder never displaces a one-time line
-    this.pendingQuestDialog = { lines: [...prev.lines, ...lines], important: prev.important || important };
+    // keep clips aligned with their lines ('' = unvoiced line)
+    const v = prev.voice || voice
+      ? [...(prev.voice ?? prev.lines.map(() => '')), ...(voice ?? lines.map(() => ''))]
+      : undefined;
+    this.pendingQuestDialog = { lines: [...prev.lines, ...lines], important: prev.important || important, voice: v };
   }
 
   /** Quest-kind specific setup right after a side quest is accepted. */
@@ -1979,7 +1990,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   /** Quest dialog for the NPC being talked to right now (set by onNpcTalked). */
-  private consumeQuestDialog(): { lines: string[]; important: boolean } | null {
+  private consumeQuestDialog(): { lines: string[]; important: boolean; voice?: string[] } | null {
     const pending = this.pendingQuestDialog;
     this.pendingQuestDialog = null;
     return pending;
