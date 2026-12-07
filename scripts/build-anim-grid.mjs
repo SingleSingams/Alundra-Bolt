@@ -2,9 +2,12 @@
 // four creatures per AI video (one per quadrant) — scripts/build-enemy-anims.mjs
 // cuts the quadrants apart again. '-' leaves a quadrant empty.
 // Usage: node scripts/build-anim-grid.mjs <out.png> <img|-> <img|-> <img|-> <img|->
+//        node scripts/build-anim-grid.mjs <out.png> <img>   (single creature, 1080x1080)
 import sharp from 'sharp';
 const [out, ...files] = process.argv.slice(2);
-const CELL = 540, BOX = 400, FOOT = CELL - 70;
+// one image: a single creature, large and centred (better motion than a grid)
+const SINGLE = files.length === 1;
+const CELL = SINGLE ? 1080 : 540, BOX = SINGLE ? 760 : 400, FOOT = CELL - (SINGLE ? 150 : 70);
 async function cut(file) {
   const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height;
@@ -23,8 +26,9 @@ for (const [i, f] of files.entries()) {
   if (f === '-') continue;
   const img = await sharp(await cut(f)).resize(BOX, BOX, { fit: 'inside' }).png().toBuffer();
   const m = await sharp(img).metadata();
-  const cx = (i % 2) * CELL + CELL / 2, cy = Math.floor(i / 2) * CELL;
+  const cx = SINGLE ? CELL / 2 : (i % 2) * CELL + CELL / 2, cy = SINGLE ? 0 : Math.floor(i / 2) * CELL;
   comps.push({ input: img, left: Math.round(cx - m.width / 2), top: Math.round(cy + FOOT - m.height) });
 }
-await sharp({ create: { width: 2 * CELL, height: 2 * CELL, channels: 3, background: '#ffffff' } }).composite(comps).png().toFile(out);
+const SIZE = SINGLE ? CELL : 2 * CELL;
+await sharp({ create: { width: SIZE, height: SIZE, channels: 3, background: '#ffffff' } }).composite(comps).png().toFile(out);
 console.log('wrote', out);
