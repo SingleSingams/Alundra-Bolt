@@ -132,10 +132,11 @@ function drawMinimap(ctx: CanvasRenderingContext2D, W: number, H: number, data: 
       ctx.fillRect(Math.floor(cx * cw), Math.floor(cy * ch), Math.ceil(cw), Math.ceil(ch));
     }
   if (data.walls && data.wallSize) {
-    // labyrinth: the corridors of the explored part, closed gates in amber
+    // labyrinth / forest paths: the walls of the explored part, closed gates in amber
     const n = data.wallSize, tw = W / n, th = H / n;
     const perChunk = n / CHUNKS_X;
-    ctx.fillStyle = 'rgba(20,17,24,0.92)';
+    // labyrinth stone or, in the path zones, deep forest
+    ctx.fillStyle = data.zone === 'forest' || data.zone === 'lakeside' ? 'rgba(14,34,18,0.9)' : 'rgba(20,17,24,0.92)';
     for (let ty = 0; ty < n; ty++)
       for (let tx = 0; tx < n; tx++) {
         if (!data.walls[ty * n + tx]) continue;

@@ -2,6 +2,7 @@ import { PatrolAxis, EnemyType } from './Enemy';
 import { NPCDefinition } from './NPC';
 import { ZoneId, InventoryItem, WORLD_WIDTH, WORLD_HEIGHT } from './constants';
 import type { MazeSpec, DungeonPuzzles } from './Dungeon';
+import type { ZonePathSpec } from './ZonePaths';
 
 export type EdgeDirection = 'east' | 'west';
 export type HazardType = 'thorns' | 'lava';
@@ -24,6 +25,8 @@ export interface ZoneConfig {
   clearings?: Array<{ tx: number; ty: number; r: number }>;
   /** Labyrinth layout (dungeons): replaces trees/rocks with maze walls. */
   maze?: MazeSpec;
+  /** outdoor zone shaped by fixed paths through dense forest (ZonePaths) */
+  paths?: ZonePathSpec;
   puzzles?: DungeonPuzzles;
 }
 
@@ -105,6 +108,12 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       { tx: 10, ty: 33, r: 4 }, // the old house
       { tx: 34, ty: 32, r: 3 }, // the mill
     ],
+    // a shore path from the village (east) round the south of the lake
+    paths: {
+      road: [[43, 22], [38, 22], [33, 21], [28, 19], [25, 22], [22, 26], [17, 28], [12, 29]],
+      roadWidth: 3.4, branchWidth: 2.6,
+      open: [{ tx: 21, ty: 18, r: 3 }],
+    },
   },
   grasslands: {
     numTrees: 16,       // fewer trees — buildings fill the space
@@ -440,6 +449,11 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
       { tx: 36, ty: 6, r: 2 },  // where Jasper got lost
       { tx: 8, ty: 20, r: 2 },  // Pim's resting spot by the road
     ],
+    // the old forest road winds from the village (west) to the dungeon (east)
+    paths: {
+      road: [[0, 22], [5, 22], [9, 20], [14, 19], [19, 21], [23, 24], [28, 25], [32, 23], [36, 21], [40, 22], [43, 22]],
+      roadWidth: 3.4, branchWidth: 2.6,
+    },
   },
   dungeon: {
     numTrees: 4,

@@ -131,6 +131,8 @@ import { dressZone, DecorRuntime } from './WorldDressing';
 import { InteractionManager } from './InteractionManager';
 import { DungeonRuntime, type DungeonLayout } from './DungeonRuntime';
 import { MusicPlayer } from './MusicPlayer';
+import { buildWalkMask, zonePathTargets, nearestWalkable, type WalkLayout } from './ZonePaths';
+import { placeForestMass, removeForestMass } from './ForestMass';
 
 const centerX = WORLD_WIDTH / 2;
 const centerY = WORLD_HEIGHT / 2;
@@ -168,6 +170,13 @@ export class MainScene extends Phaser.Scene {
   private puzzleSolids!: Phaser.Physics.Arcade.StaticGroup;
   private dungeon!: DungeonRuntime;
   private dungeonLayout: DungeonLayout | null = null;
+  /** path zones (forest, Silberufer): walkable mask and its inverse for the minimap */
+  private walkLayout: WalkLayout | null = null;
+  private pathSolid: Uint8Array | null = null;
+  /** hand-placed spots outside the configs that must lie on a path */
+  private static readonly ZONE_PATH_EXTRA: Partial<Record<ZoneId, Array<[number, number]>>> = {
+    forest: [[20, 28], [24, 28], [10, 13]], // the two campfires + the hunters' fire
+  };
   private hazardCooldown = 0;
 
   // Stats (replaced the old 3-slot inventory — upgrades can no longer fall out)
@@ -404,9 +413,14 @@ export class MainScene extends Phaser.Scene {
       && save.posX > TILE_SIZE && save.posX < WORLD_WIDTH - TILE_SIZE
       && save.posY > TILE_SIZE && save.posY < WORLD_HEIGHT - TILE_SIZE) {
       // labyrinth saves from before the walls existed: onto the nearest floor
-      const p = this.dungeonLayout
+      let p = this.dungeonLayout
         ? this.dungeon.snap(save.posX, save.posY + 12, this.dungeonLayout.lockedRooms)
         : { x: save.posX, y: save.posY + 12 };
+      if (this.walkLayout) {
+        // a save from before the forest paths existed: onto the nearest path
+        const [tx, ty] = nearestWalkable(this.walkLayout.mask, Math.floor(p.x / TILE_SIZE), Math.floor(p.y / TILE_SIZE));
+        if (tx !== Math.floor(p.x / TILE_SIZE) || ty !== Math.floor(p.y / TILE_SIZE)) p = { x: tx * TILE_SIZE + TILE_SIZE / 2, y: ty * TILE_SIZE + TILE_SIZE / 2 };
+      }
       this.player.setPosition(p.x, p.y - 12);
       (this.player.body as Phaser.Physics.Arcade.Body).reset(p.x, p.y - 12);
       this.player.setDepth(this.player.y + 1);
@@ -614,7 +628,16 @@ export class MainScene extends Phaser.Scene {
       return { tx: Math.floor(p.x / TILE_SIZE), ty: Math.floor(p.y / TILE_SIZE) };
     };
 
+    // Path zones: dense forest with a fixed road, clearings and side paths
+    const walk = !maze && config.paths
+      ? buildWalkMask(config.paths, config.clearings ?? [], zonePathTargets(zone, config,
+        { traces: ARTHOS_TRACES, quests: SIDE_QUESTS }, TILE_SIZE, MainScene.ZONE_PATH_EXTRA[zone] ?? []))
+      : null;
+    this.walkLayout = walk;
+    this.pathSolid = walk ? walk.mask.map(v => (v ? 0 : 1)) : null;
+
     const protectedTiles = new Set<string>(maze?.protectedTiles ?? []);
+    if (walk) for (let i = 0; i < walk.mask.length; i++) if (!walk.mask[i]) protectedTiles.add(`${i % MAP_WIDTH},${Math.floor(i / MAP_WIDTH)}`);
     for (const spawn of config.enemySpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const spawn of config.heartSpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const q of SIDE_QUESTS) {
@@ -646,7 +669,9 @@ export class MainScene extends Phaser.Scene {
       grasslands: [0xffffff, 0xf1f5e6, 0xe2ead6],
       forest: [0xd9e4cf, 0xc6d4ba, 0xe6eddc],
     };
-    if (!maze) {
+    if (walk) {
+      placeForestMass(this, this.treeGroup, this.decorGroup, this.obstacles, walk.mask, zone, treeTints[zone] ?? [0xffffff, 0xeef3e4, 0xdde8d2]);
+    } else if (!maze) {
       placeTrees(this, this.treeGroup, config.numTrees, rng, protectedTiles, treeTints[zone]);
       placeObstacles(this, this.obstacles, this.treeObstacles, config.obstacleDensity, protectedTiles, rng);
     }
@@ -661,7 +686,7 @@ export class MainScene extends Phaser.Scene {
         if (img.texture?.key === 'decor-rock') img.setTint(rt);
       }
     }
-    if (!maze) placeDecorations(this, this.decorGroup, this.currentZone, protectedTiles, rng);
+    if (!maze && !walk) placeDecorations(this, this.decorGroup, this.currentZone, protectedTiles, rng);
     if (this.currentZone === 'grasslands') placeVillage(this, this.obstacles, this.decorGroup);
     if (this.currentZone === 'forest') {
       placeCampfire(this, this.decorGroup, centerX - 50, centerY + 195, this.atmosphere);
@@ -671,6 +696,7 @@ export class MainScene extends Phaser.Scene {
     const dressed = dressZone({
       scene: this, decorGroup: this.decorGroup, obstacles: this.obstacles,
       zone, protectedTiles, rng, atmosphere: this.atmosphere, maze: !!maze,
+      walk: walk && config.paths ? { road: config.paths.road, branches: walk.branches } : undefined,
     });
     this.atmosphere.applyZone(zone);
     this.spawnResourceNodes(zone, protectedTiles);
@@ -791,6 +817,9 @@ export class MainScene extends Phaser.Scene {
     this.transitionZones.length = 0;
     this.treeGroup.clear(true, true);
     this.decorGroup.clear(true, true);
+    removeForestMass(this);
+    this.walkLayout = null;
+    this.pathSolid = null;
     this.obstacles.clear(true, true);
     this.treeObstacles.clear(true, true);
     this.hazardGroup.clear(true, true);
@@ -1799,6 +1828,7 @@ export class MainScene extends Phaser.Scene {
       exploredChunks: [...this.exploredChunks],
     };
     const maze = this.dungeon.layout;
+    if (!maze && this.pathSolid) { data.walls = this.pathSolid; data.wallSize = MAP_WIDTH; }
     if (maze) {
       const mk = this.dungeon.mapMarkers();
       data.walls = maze.solid;

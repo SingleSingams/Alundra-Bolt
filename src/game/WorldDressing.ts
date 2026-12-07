@@ -35,6 +35,8 @@ export interface DressingContext {
   atmosphere: AtmosphereSystem;
   /** labyrinth zone: walls/torches come from DungeonRuntime, only floor dressing here */
   maze?: boolean;
+  /** path zone (ZonePaths): the road + side paths in tiles; the forest mass frames the zone */
+  walk?: { road: Array<[number, number]>; branches: Array<Array<[number, number]>> };
 }
 
 interface SwayItem { img: Phaser.GameObjects.Image; amp: number; speed: number; phase: number }
@@ -325,17 +327,27 @@ function dressGrasslands(c: Ctx): void {
   }
 }
 
+/** Path zones: the dirt road and the trodden side tracks along the walk mask. */
+function drawWalkPaths(c: Ctx, tint: number): void {
+  const px = (p: [number, number]) => ({ x: p[0] * TILE_SIZE + TILE_SIZE / 2, y: p[1] * TILE_SIZE + TILE_SIZE / 2 });
+  drawPath(c.scene, c.decorGroup, c.walk!.road.map(px), 34, tint);
+  for (const b of c.walk!.branches) drawPath(c.scene, c.decorGroup, b.map(px), 20, tint);
+}
+
 function dressForest(c: Ctx): void {
   groundPatches(c, 24, 0x07140a, 0.34, 160, 360); // deep canopy shade
   groundPatches(c, 10, 0xfff0b0, 0.14, 120, 240);  // sun shafts
   // the old forest road along the corridor + a side track to the campfire
   const tint = 0x8d7a62;
-  drawPath(c.scene, c.decorGroup, [
+  if (c.walk) drawWalkPaths(c, tint);
+  else drawPath(c.scene, c.decorGroup, [
     { x: -20, y: CORRIDOR_Y + 4 }, { x: cx * 0.5, y: CORRIDOR_Y - 10 }, { x: cx, y: CORRIDOR_Y + 8 },
     { x: cx * 1.5, y: CORRIDOR_Y - 6 }, { x: WORLD_WIDTH + 20, y: CORRIDOR_Y + 4 },
   ], 30, tint);
-  drawPath(c.scene, c.decorGroup, [{ x: cx + 10, y: CORRIDOR_Y + 20 }, { x: cx + 15, y: cy + 180 }], 22, tint);
-  borderFrame(c, 'decor-tree', 64, 2, [0.58, 0.74], [0xd9e4cf, 0xc6d4ba, 0xb4c4a8]);
+  if (!c.walk) {
+    drawPath(c.scene, c.decorGroup, [{ x: cx + 10, y: CORRIDOR_Y + 20 }, { x: cx + 15, y: cy + 180 }], 22, tint);
+    borderFrame(c, 'decor-tree', 64, 2, [0.58, 0.74], [0xd9e4cf, 0xc6d4ba, 0xb4c4a8]);
+  }
 
   // Hand-placed places (their tiles are clearings in ZoneConfigs, so no
   // random tree/rock sits there; forced past the protected-tile check).
@@ -375,8 +387,10 @@ function dressForest(c: Ctx): void {
     for (const [gx, gy] of [[-50, 85], [0, 95], [50, 85]]) addProp(c, 'decor-gravestone', rx + gx, ry + gy);
     break;
   }
-  scatterProps(c, ['decor-ruin-pillar'], 2, { tint: 0xc9d1c0 });
-  scatterProps(c, ['decor-gravestone'], 4, { tint: 0xc9d1c0 });
+  if (!c.walk) {
+    scatterProps(c, ['decor-ruin-pillar'], 2, { tint: 0xc9d1c0 });
+    scatterProps(c, ['decor-gravestone'], 4, { tint: 0xc9d1c0 });
+  }
   fireflies(c, 18, 0xd9f99d);
 }
 
@@ -410,13 +424,17 @@ function dressLakeside(c: Ctx): void {
   groundPatches(c, 10, 0x1d3512, 0.2, 140, 280);
   // the road from the village (east) to the lake
   const tint = 0x9c8a6c;
-  drawPath(c.scene, c.decorGroup, [
-    { x: WORLD_WIDTH + 20, y: CORRIDOR_Y + 4 }, { x: cx * 1.4, y: CORRIDOR_Y - 8 }, { x: cx, y: CORRIDOR_Y + 6 },
-    { x: cx * 0.75, y: CORRIDOR_Y - 30 }, { x: 640, y: 560 },
-  ], 30, tint);
-  drawPath(c.scene, c.decorGroup, [{ x: cx * 0.8, y: CORRIDOR_Y + 10 }, { x: 430, y: 1060 }], 22, tint);   // to the old house
-  drawPath(c.scene, c.decorGroup, [{ x: cx * 1.25, y: CORRIDOR_Y + 10 }, { x: 1060, y: 1050 }], 22, tint); // to the mill
-  borderFrame(c, 'decor-tree', 72, 2, [0.56, 0.7], [0xffffff, 0xeef3e4, 0xdde8d2]);
+  if (c.walk) {
+    drawWalkPaths(c, tint);
+  } else {
+    drawPath(c.scene, c.decorGroup, [
+      { x: WORLD_WIDTH + 20, y: CORRIDOR_Y + 4 }, { x: cx * 1.4, y: CORRIDOR_Y - 8 }, { x: cx, y: CORRIDOR_Y + 6 },
+      { x: cx * 0.75, y: CORRIDOR_Y - 30 }, { x: 640, y: 560 },
+    ], 30, tint);
+    drawPath(c.scene, c.decorGroup, [{ x: cx * 0.8, y: CORRIDOR_Y + 10 }, { x: 430, y: 1060 }], 22, tint);   // to the old house
+    drawPath(c.scene, c.decorGroup, [{ x: cx * 1.25, y: CORRIDOR_Y + 10 }, { x: 1060, y: 1050 }], 22, tint); // to the mill
+    borderFrame(c, 'decor-tree', 72, 2, [0.56, 0.7], [0xffffff, 0xeef3e4, 0xdde8d2]);
+  }
 
   // The lake: a flat decal + an ellipse of blocking strips over the water.
   if (c.scene.textures.exists('decor-lake')) {

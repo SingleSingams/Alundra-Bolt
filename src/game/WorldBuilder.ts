@@ -37,7 +37,7 @@ export function placeTrees(
   }
 }
 
-function drawTree(
+export function drawTree(
   scene: Phaser.Scene,
   treeGroup: Phaser.GameObjects.Group,
   x: number,
@@ -45,16 +45,19 @@ function drawTree(
   scale = 0.62,
   flip = false,
   tint = 0xffffff,
+  withShadow = true,
 ): void {
   if (scene.textures.exists('decor-tree')) {
     // Painted oak: anchored at the trunk base so it towers over the hero.
-    const shadow = scene.add.image(x + 6, y + 8, 'shadow').setScale(2.1 * scale / 0.62, 0.95).setAlpha(0.75);
-    shadow.setDepth(0.1);
+    if (withShadow) {
+      const shadow = scene.add.image(x + 6, y + 8, 'shadow').setScale(2.1 * scale / 0.62, 0.95).setAlpha(0.75);
+      shadow.setDepth(0.1);
+      treeGroup.add(shadow);
+    }
     const tree = scene.add.image(x, y + 10, 'decor-tree').setScale(scale).setOrigin(0.5, 0.95);
     tree.setFlipX(flip);
     if (tint !== 0xffffff) tree.setTint(tint);
     tree.setDepth(y + 0.5);
-    treeGroup.add(shadow);
     treeGroup.add(tree);
     return;
   }
