@@ -1,4 +1,5 @@
 import { ZoneId, InventoryItem, LevelUpSkill, MaterialId, ZONES } from './constants';
+import { isItem, BAG_SIZE, type Item as LootItem, type ItemSlot } from './Loot';
 
 export interface SaveData {
   hp: number;
@@ -38,6 +39,9 @@ export interface SaveData {
    *  -2 = handed in). Older saves paid on completion: their -1 means
    *  "rewarded, thanks pending" and is migrated to -2. */
   questsV2: boolean;
+  /** Worn gear and the bag (Loot.ts items). */
+  equipment: Partial<Record<ItemSlot, LootItem>>;
+  bag: LootItem[];
 }
 
 /** The pre-stats save shape (kept only for migration). */
@@ -85,6 +89,8 @@ const defaults: SaveData = {
   gold: 0,
   collectedShards: [],
   questsV2: true,
+  equipment: {},
+  bag: [],
 };
 
 function parseSlot(slot: number): SaveData | null {
@@ -122,6 +128,9 @@ function parseSlot(slot: number): SaveData | null {
       gold: p.gold ?? defaults.gold,
       collectedShards: p.collectedShards ?? defaults.collectedShards,
       questsV2: true,
+      equipment: Object.fromEntries(Object.entries(p.equipment ?? {})
+        .filter(([slot, it]) => isItem(it) && (it as LootItem).slot === slot)) as Partial<Record<ItemSlot, LootItem>>,
+      bag: Array.isArray(p.bag) ? p.bag.filter(isItem).slice(0, BAG_SIZE) : [],
     };
   } catch {
     return null;

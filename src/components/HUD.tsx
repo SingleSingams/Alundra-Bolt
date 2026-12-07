@@ -12,7 +12,7 @@ import {
   MAP_HEIGHT,
   MINIMAP_CHUNK_SIZE,
 } from '../game/constants';
-import { Backpack, X as CloseIcon } from 'lucide-react';
+import { Backpack, Shield, X as CloseIcon } from 'lucide-react';
 import { minimapStore } from './minimapStore';
 import { useCombatState } from './combatStore';
 import { SkillIcon } from './SkillIcons';
@@ -270,9 +270,12 @@ interface HUDProps {
   onUsePotion?: () => void;
   /** Reports the enlarged map so the game refreshes it faster while open. */
   onMapToggle?: (open: boolean) => void;
+  /** opens the equipment screen; `newLoot` shows a dot on its button */
+  onOpenInventory?: () => void;
+  newLoot?: boolean;
 }
 
-export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle }: HUDProps) {
+export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle, onOpenInventory, newLoot }: HUDProps) {
   const fullHearts = Math.floor(hp / 2);
   const hasHalf = hp % 2 === 1;
   const totalSlots = Math.ceil(maxHp / 2);
@@ -418,8 +421,16 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
           )}
         </div>
 
-        {/* Right: bag button + always-on minimap (tap = large map) */}
+        {/* Right: gear + bag buttons + always-on minimap (tap = large map) */}
         <div className="flex items-start gap-2 pointer-events-auto">
+          <button
+            onClick={() => onOpenInventory?.()}
+            aria-label="Ausrüstung"
+            className="relative w-10 h-10 p-0 rounded-xl flex items-center justify-center shadow-lg border transition-all active:scale-90 bg-stone-900/70 backdrop-blur-sm border-stone-700/50 text-stone-300"
+          >
+            <Shield className="w-5 h-5 shrink-0" />
+            {newLoot && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-orange-400 border border-orange-200 animate-pulse" />}
+          </button>
           <button
             onClick={toggleBag}
             aria-label="Rucksack"
@@ -561,11 +572,12 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
 function FuryBar() {
   const state = useCombatState();
   const fury = state?.fury ?? 0;
+  const max = state?.furyMax ?? FURY_MAX;
   return (
     <div className="flex items-center gap-1 mt-0.5" title="Wut">
       <span className="text-[8px] font-bold text-orange-400 leading-none w-[18px]">Wut</span>
       <div className="w-[76px] h-1.5 rounded-full bg-stone-700/70 overflow-hidden">
-        <div className="h-full rounded-full bg-gradient-to-r from-red-600 to-orange-400 transition-[width] duration-150" style={{ width: `${(fury / FURY_MAX) * 100}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-red-600 to-orange-400 transition-[width] duration-150" style={{ width: `${(fury / max) * 100}%` }} />
       </div>
     </div>
   );

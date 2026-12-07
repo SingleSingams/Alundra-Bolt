@@ -99,6 +99,8 @@ export class Player extends Phaser.GameObjects.Container {
   private shieldCharges = 0;
 
   private speedMult = 1.0;
+  /** Gear armor: share of each hit absorbed (0..0.6), rounded by chance. */
+  private damageReduction = 0;
 
   private dashPressedThisFrame = false;
 
@@ -571,6 +573,7 @@ export class Player extends Phaser.GameObjects.Container {
     this.skillPressedThisFrame = null;
     return s;
   }
+  setDamageReduction(r: number): void { this.damageReduction = Math.max(0, Math.min(0.6, r)); }
   /** Gear's attack speed (1 = base). */
   setAttackSpeedMult(m: number): void { this.attackSpeedMult = Math.max(0.5, m); }
   /** Facing as a world angle (rad). */
@@ -775,6 +778,18 @@ export class Player extends Phaser.GameObjects.Container {
       this.scene.game.events.emit(GAME_EVENTS.SHIELD_CHANGE, this.shieldCharges);
       this.invincibleTimer = 700;
       return;
+    }
+    if (this.damageReduction > 0) {
+      const reduced = amount * (1 - this.damageReduction);
+      amount = Math.floor(reduced) + (Math.random() < reduced % 1 ? 1 : 0);
+      if (amount <= 0) {
+        // the armor took it all: a short grace and a metallic glint
+        this.invincibleTimer = 450;
+        this.sprite.setTint(0xe0f2fe);
+        this.scene.time.delayedCall(90, () => this.sprite.clearTint());
+        this.scene.game.events.emit(GAME_EVENTS.PLAYER_DAMAGED, { x: this.x, y: this.y, amount: 0 });
+        return;
+      }
     }
     this.hp = Math.max(0, this.hp - amount);
     this.invincibleTimer = 1500;

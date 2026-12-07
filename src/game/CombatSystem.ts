@@ -10,6 +10,7 @@ import { Boss } from './Boss';
 import { JuiceHelper } from './JuiceHelper';
 import { SoundSystem } from './SoundSystem';
 import { HapticSystem } from './HapticSystem';
+import type { AspectId } from './Loot';
 
 /** What the combat system needs from the scene. */
 export interface CombatHost {
@@ -59,20 +60,41 @@ export class CombatSystem {
   private orbs: LifeOrb[] = [];
   private stateAcc = 0;
   private lastStateKey = '';
+  /** legendary aspects of the worn gear */
+  private aspects = new Set<AspectId>();
+  /** Glutspur: burning ground behind a charge */
+  private fireTrail: Array<{ x: number; y: number; img: Phaser.GameObjects.Image; until: number; tick: number }> = [];
+  private lastTrailX = 0;
+  private lastTrailY = 0;
 
   constructor(private host: CombatHost) {}
 
   getFury(): number { return this.fury; }
+  setAspects(a: Set<AspectId>): void { this.aspects = new Set(a); this.fury = Math.min(this.fury, this.furyMax()); }
+  private furyMax(): number { return FURY_MAX + (this.aspects.has('bloodrage') ? 50 : 0); }
+  private skillCost(base: number): number { return Math.round(base * (this.aspects.has('bloodrage') ? 0.8 : 1)); }
+
+  /** Dornenpanzer: being hit strikes back at everything around Kael. */
+  onPlayerHurt(): void {
+    if (!this.aspects.has('thorns')) return;
+    const { player, scene } = this.host;
+    const ring = scene.add.circle(player.x, player.y + 4, 70, 0xa3e635, 0.1).setStrokeStyle(3, 0xa3e635, 0.9).setScale(0.2).setDepth(player.depth + 2);
+    scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 300, onComplete: () => ring.destroy() });
+    this.areaHit(player.x, player.y, 70, 1.0, 1.4, 300, this.pulseId++);
+  }
 
   // ─── hits ────────────────────────────────────────────────────────────────
 
   private roll(base: number): { amount: number; crit: boolean } {
+    // Lied von Aelindra: stronger while unhurt
+    const { player } = this.host;
+    if (this.aspects.has('song') && player.getHp() >= player.getMaxHp()) base *= 1.3;
     const crit = Math.random() < CRIT_CHANCE_BASE + this.host.bonusCrit();
     return { amount: Math.max(1, Math.round(base * (crit ? CRIT_MULT : 1))), crit };
   }
 
   private gainFury(n: number): void {
-    this.fury = Math.min(FURY_MAX, this.fury + n * this.host.furyMult());
+    this.fury = Math.min(this.furyMax(), this.fury + n * this.host.furyMult());
     this.sinceHit = 0;
   }
 
@@ -90,6 +112,18 @@ export class CombatSystem {
     this.gainFury(finisher ? FURY_PER_FINISHER : FURY_PER_HIT);
     this.feedback(enemy.x, enemy.y, amount, crit, finisher);
     this.host.onHit();
+    if (finisher) this.shockwave(swing);
+  }
+
+  private lastShockSwing = -1;
+  /** Echo des Ersten Ritters: the finisher's shockwave (once per swing). */
+  private shockwave(swing: number): void {
+    if (!this.aspects.has('shockwave') || this.lastShockSwing === swing) return;
+    this.lastShockSwing = swing;
+    const { player, scene } = this.host;
+    const ring = scene.add.circle(player.x, player.y + 6, 76, 0xfb923c, 0.12).setStrokeStyle(4, 0xfb923c, 0.95).setScale(0.15, 0.1).setDepth(player.depth + 2);
+    scene.tweens.add({ targets: ring, scaleX: 1, scaleY: 0.62, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    this.areaHit(player.x, player.y, 76, 0.9, 1.2, 300, this.pulseId++);
   }
 
   meleeHitBoss(boss: Boss): void {
@@ -153,11 +187,12 @@ export class CombatSystem {
     const { player, juice } = this.host;
     if (!skill || !player.canUseSkill()) return;
     if (this.cooldowns[skill.id] > 0) return;
-    if (this.fury < skill.cost) {
+    const cost = this.skillCost(skill.cost);
+    if (this.fury < cost) {
       juice.showFloatingText(player.x, player.y - 40, 'Zu wenig Wut', '#fca5a5');
       return;
     }
-    this.fury -= skill.cost;
+    this.fury -= cost;
     this.cooldowns[skill.id] = skill.cooldownMs;
     if (skill.id === 'whirlwind') this.startWhirlwind();
     else if (skill.id === 'charge') this.startCharge();
@@ -192,7 +227,19 @@ export class CombatSystem {
     }
     if (this.whirlTick <= 0) {
       this.whirlTick = SKILL_TUNING.whirlwind.tick;
-      this.areaHit(player.x, player.y, SKILL_TUNING.whirlwind.radius, SKILL_TUNING.whirlwind.dmg, 0.6, 250, this.pulseId++);
+      const vortex = this.aspects.has('vortex');
+      const r = SKILL_TUNING.whirlwind.radius + (vortex ? 26 : 0);
+      if (vortex) {
+        // Auge des Sturms: pull everything nearby into the blades
+        for (const e of this.host.enemies()) {
+          if (!e.active || e.isDying()) continue;
+          const d = Phaser.Math.Distance.Between(player.x, player.y, e.x, e.y);
+          if (d > r + 50 || d < 24) continue;
+          e.setPosition(e.x + (player.x - e.x) * 0.22, e.y + (player.y - e.y) * 0.22);
+          (e.body as Phaser.Physics.Arcade.Body).reset(e.x, e.y);
+        }
+      }
+      this.areaHit(player.x, player.y, r, SKILL_TUNING.whirlwind.dmg, vortex ? 0.1 : 0.6, 250, this.pulseId++);
     }
     if (this.whirlTimer <= 0) {
       for (const b of this.whirlBlades) b.destroy();
@@ -212,6 +259,7 @@ export class CombatSystem {
       if (d < best) { best = d; angle = Math.atan2(e.y - player.y, e.x - player.x); }
     }
     this.chargeHitId = this.pulseId++;
+    this.lastTrailX = player.x; this.lastTrailY = player.y;
     player.startCharge(angle, t.ms, t.speed);
     SoundSystem.playCharge();
     juice.spawnParticleBurst(player.x, player.y, 0xfef3c7, 8, 40, 300);
@@ -223,6 +271,30 @@ export class CombatSystem {
     const t = SKILL_TUNING.charge;
     juice.spawnParticleBurst(player.x, player.y + 6, 0xd6d3d1, 2, 14, 260);
     this.areaHit(player.x, player.y, t.radius, t.dmg, 1.8, t.stun, this.chargeHitId);
+    // Glutspur: drop burning ground every ~34 px of the dash
+    if (this.aspects.has('firetrail') && Phaser.Math.Distance.Between(player.x, player.y, this.lastTrailX, this.lastTrailY) > 34) {
+      this.lastTrailX = player.x; this.lastTrailY = player.y;
+      const scene = this.host.scene;
+      if (scene.textures.exists('particle-soft')) {
+        const img = scene.add.image(player.x, player.y + 8, 'particle-soft').setTint(0xf97316)
+          .setBlendMode(Phaser.BlendModes.ADD).setScale(1.6, 0.9).setDepth(player.y);
+        scene.tweens.add({ targets: img, alpha: 0.5, duration: 240, yoyo: true, repeat: -1 });
+        this.fireTrail.push({ x: player.x, y: player.y, img, until: scene.time.now + 3000, tick: 0 });
+      }
+    }
+  }
+
+  private updateFireTrail(time: number, delta: number): void {
+    for (let i = this.fireTrail.length - 1; i >= 0; i--) {
+      const f = this.fireTrail[i];
+      if (time > f.until) {
+        this.host.scene.tweens.killTweensOf(f.img); f.img.destroy();
+        this.fireTrail.splice(i, 1);
+        continue;
+      }
+      f.tick -= delta;
+      if (f.tick <= 0) { f.tick = 400; this.areaHit(f.x, f.y, 28, 0.6, 0.1, 120, this.pulseId++); }
+    }
   }
 
   private slam(): void {
@@ -296,6 +368,7 @@ export class CombatSystem {
     if (press !== null) this.trySkill(press);
     this.updateWhirlwind(delta);
     this.updateCharge();
+    this.updateFireTrail(time, delta);
     this.updateOrbs(time, delta);
     this.stateAcc += delta;
     if (this.stateAcc >= 100) { this.stateAcc = 0; this.pushState(false); }
@@ -305,11 +378,12 @@ export class CombatSystem {
   private pushState(force: boolean): void {
     const state: CombatState = {
       fury: Math.round(this.fury),
+      furyMax: this.furyMax(),
       skills: COMBAT_SKILLS.map(s => ({
         id: s.id,
         cdLeft: Math.ceil(this.cooldowns[s.id] / 100) * 100,
         cdTotal: s.cooldownMs,
-        affordable: this.fury >= s.cost,
+        affordable: this.fury >= this.skillCost(s.cost),
       })),
     };
     const key = JSON.stringify(state);
@@ -325,5 +399,7 @@ export class CombatSystem {
     for (const b of this.whirlBlades) b.destroy();
     this.whirlBlades = [];
     this.whirlTimer = 0;
+    for (const f of this.fireTrail) { this.host.scene.tweens.killTweensOf(f.img); f.img.destroy(); }
+    this.fireTrail = [];
   }
 }

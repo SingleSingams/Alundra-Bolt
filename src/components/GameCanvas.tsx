@@ -37,6 +37,8 @@ import { CraftingScreen } from './CraftingScreen';
 import { IntroScreen } from './IntroScreen';
 import { minimapStore } from './minimapStore';
 import { combatStore } from './combatStore';
+import { InventoryScreen, type InventoryData } from './InventoryScreen';
+import type { ItemSlot } from '../game/Loot';
 import { INTRO_PANELS } from '../game/StoryScript';
 
 /** Stable empty dialog (DialogBox resets its page when `lines` changes identity). */
@@ -156,6 +158,28 @@ export function GameCanvas() {
   // routing it through state would re-render this whole tree each time.
   const handleMinimapUpdate = useCallback((data: MinimapData) => minimapStore.set(data), []);
   const handleCombatState = useCallback((data: CombatState) => combatStore.set(data), []);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const inventoryOpenRef = useRef(false);
+  const modalRef = useRef(false);
+  inventoryOpenRef.current = inventoryOpen;
+  const [inventoryData, setInventoryData] = useState<InventoryData | null>(null);
+  const [newLoot, setNewLoot] = useState(false);
+  const handleInventoryUpdate = useCallback((data: InventoryData) => setInventoryData(data), []);
+  const handleLootNew = useCallback(() => { if (!inventoryOpenRef.current) setNewLoot(true); }, []);
+  const openInventory = useCallback(() => {
+    if (modalRef.current) return; // never on top of a dialog/shop/crafting
+    VirtualInput.reset();
+    setInventoryOpen(true);
+    setNewLoot(false);
+    gameRef.current?.events.emit(GAME_EVENTS.INVENTORY_REQUEST);
+  }, []);
+  const closeInventory = useCallback(() => {
+    setInventoryOpen(false);
+    gameRef.current?.events.emit(GAME_EVENTS.INVENTORY_CLOSE);
+  }, []);
+  const equipItem = useCallback((id: string) => gameRef.current?.events.emit(GAME_EVENTS.INVENTORY_EQUIP, id), []);
+  const unequipItem = useCallback((slot: ItemSlot) => gameRef.current?.events.emit(GAME_EVENTS.INVENTORY_UNEQUIP, slot), []);
+  const salvageItem = useCallback((id: string) => gameRef.current?.events.emit(GAME_EVENTS.INVENTORY_SALVAGE, id), []);
   const handleLoadProgress = useCallback((v: number) => setLoadProgress(v), []);
   const handleLoadComplete = useCallback(() => setLoaded(true), []);
 
@@ -293,6 +317,8 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.LEVEL_UP, handleLevelUp);
     game.events.on(GAME_EVENTS.MINIMAP_UPDATE, handleMinimapUpdate);
     game.events.on(GAME_EVENTS.COMBAT_STATE, handleCombatState);
+    game.events.on(GAME_EVENTS.INVENTORY_UPDATE, handleInventoryUpdate);
+    game.events.on(GAME_EVENTS.LOOT_NEW, handleLootNew);
     game.events.on(GAME_EVENTS.LOADING_PROGRESS, handleLoadProgress);
     game.events.on(GAME_EVENTS.LOADING_COMPLETE, handleLoadComplete);
     game.events.on(GAME_EVENTS.SHIELD_CHANGE, handleShieldChange);
@@ -324,6 +350,8 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.LEVEL_UP, handleLevelUp);
       game.events.off(GAME_EVENTS.MINIMAP_UPDATE, handleMinimapUpdate);
       game.events.off(GAME_EVENTS.COMBAT_STATE, handleCombatState);
+      game.events.off(GAME_EVENTS.INVENTORY_UPDATE, handleInventoryUpdate);
+      game.events.off(GAME_EVENTS.LOOT_NEW, handleLootNew);
       game.events.off(GAME_EVENTS.LOADING_PROGRESS, handleLoadProgress);
       game.events.off(GAME_EVENTS.LOADING_COMPLETE, handleLoadComplete);
       game.events.off(GAME_EVENTS.SHIELD_CHANGE, handleShieldChange);
@@ -350,12 +378,18 @@ export function GameCanvas() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameStarted]);
 
+  // any modal UI open? (the equipment screen must not open on top of one)
+  modalRef.current = dialog !== null || shop !== null || crafting !== null || skillChoice !== null || paused || gameOver || victory !== null;
+
   // ESC / P key → pause toggle; F key → fullscreen (skip during game over)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // the equipment screen closes itself on Escape / I
+      if (inventoryOpenRef.current) return;
       if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && !gameOver) {
         setPaused(p => !p);
       }
+      if ((e.key === 'i' || e.key === 'I') && !gameOver && !modalRef.current) openInventory();
       if (e.key === 'f' || e.key === 'F') {
         if (!document.fullscreenElement) {
           document.documentElement.requestFullscreen().catch(() => {});
@@ -388,6 +422,8 @@ export function GameCanvas() {
       {/* HUD only once the game runs (it sits above the touch layer, so it
           would otherwise cover the main menu and the loading screen) */}
       {gameStarted && loaded && <HUD
+        onOpenInventory={openInventory}
+        newLoot={newLoot}
         hp={hp}
         maxHp={maxHp}
         isJumping={isJumping}
@@ -413,7 +449,7 @@ export function GameCanvas() {
         <TouchControls
           hidden={
             dialog !== null || shop !== null || crafting !== null ||
-            skillChoice !== null || paused || gameOver || victory !== null
+            skillChoice !== null || paused || gameOver || victory !== null || inventoryOpen
           }
           interactKind={interactKind}
           potionCount={potions}
@@ -504,6 +540,14 @@ export function GameCanvas() {
         gold={shop?.gold ?? 0}
         onBuy={handleShopBuy}
         onClose={handleShopClose}
+      />
+      <InventoryScreen
+        isOpen={inventoryOpen}
+        data={inventoryData}
+        onEquip={equipItem}
+        onUnequip={unequipItem}
+        onSalvage={salvageItem}
+        onClose={closeInventory}
       />
       <CraftingScreen
         isOpen={crafting !== null}

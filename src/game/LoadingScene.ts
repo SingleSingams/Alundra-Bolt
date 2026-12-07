@@ -85,6 +85,8 @@ export class LoadingScene extends Phaser.Scene {
       ...ANIMAL_KEYS,
       // Silberufer: the lake decal and Brida's three mementos
       'decor-lake', 'quest-toy-sword', 'quest-ribbon', 'quest-music-box',
+      // gear icons (ground loot + equipment screen)
+      'item-weapon', 'item-helm', 'item-chest', 'item-gloves', 'item-boots', 'item-amulet',
     ];
     for (const key of decors) {
       this.load.image(key, `assets/${key}.webp`);

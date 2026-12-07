@@ -24,6 +24,10 @@ import { AtmosphereSystem } from './AtmosphereSystem';
 import { JuiceHelper } from './JuiceHelper';
 import { CombatSystem } from './CombatSystem';
 import {
+  generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE,
+  type Item as LootItem, type ItemSlot, type GearStats, type Rarity,
+} from './Loot';
+import {
   TILE_SIZE,
   MAP_WIDTH,
   MAP_HEIGHT,
@@ -212,6 +216,12 @@ export class MainScene extends Phaser.Scene {
   private dashUnlocked = false;
   private juice!: JuiceHelper;
   private combat!: CombatSystem;
+  // ── loot & gear ──
+  private equipment: Partial<Record<ItemSlot, LootItem>> = {};
+  private bag: LootItem[] = [];
+  private gear: GearStats = gearStats({});
+  private groundLoot: Array<{ item: LootItem; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; beam?: Phaser.GameObjects.Image; bagFullAt: number }> = [];
+  private inventoryOpen = false;
   private atmosphere!: AtmosphereSystem;
   private seenStoryBeats = new Set<string>();
   private pendingVictory: { ngPlus: number; level: number; xp: number } | null = null;
@@ -283,8 +293,8 @@ export class MainScene extends Phaser.Scene {
       enemies: () => this.enemies,
       boss: () => this.boss,
       baseDamage: () => this.currentAttackDamage,
-      bonusCrit: () => 0,
-      furyMult: () => 1,
+      bonusCrit: () => this.gear.stats.crit / 100,
+      furyMult: () => 1 + this.gear.stats.fury / 100,
       killCallback: (enemy) => { const eid = enemy.name, etype = enemy.enemyType, rank = enemy.rank; return (ex, ey) => this.onEnemyDeath(ex, ey, eid, etype, rank); },
       bossKillCallback: () => (bx, by) => this.onBossDeath(bx, by),
       onHit: () => {
@@ -350,6 +360,9 @@ export class MainScene extends Phaser.Scene {
       this.bossDefeated = save.bossDefeated;
       this.collectedShards = new Set(save.collectedShards);
       this.currentProjectileDamage = save.projectileDamage;
+      this.equipment = save.equipment;
+      this.bag = save.bag;
+      this.gear = gearStats(this.equipment);
       this.applySkillEffects();
       this.player.setHp(save.hp);
       this.player.setShieldCharges(save.shieldCharges);
@@ -428,6 +441,11 @@ export class MainScene extends Phaser.Scene {
       this.interactionMgr.closeDialog();
     }, this);
     this.game.events.on(GAME_EVENTS.CRAFT, this.handleCraft, this);
+    this.game.events.on(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
+    this.game.events.on(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
+    this.game.events.on(GAME_EVENTS.INVENTORY_EQUIP, this.equipItem, this);
+    this.game.events.on(GAME_EVENTS.INVENTORY_UNEQUIP, this.unequipItem, this);
+    this.game.events.on(GAME_EVENTS.INVENTORY_SALVAGE, this.salvageItem, this);
     this.game.events.on(GAME_EVENTS.CRAFT_CLOSE, () => {
       this.resumeWorld();
       this.interactionMgr.closeDialog();
@@ -456,6 +474,11 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.SHOP_BUY, this.handleShopBuy, this);
       this.game.events.off(GAME_EVENTS.SHOP_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.CRAFT, this.handleCraft, this);
+      this.game.events.off(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
+      this.game.events.off(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
+      this.game.events.off(GAME_EVENTS.INVENTORY_EQUIP, this.equipItem, this);
+      this.game.events.off(GAME_EVENTS.INVENTORY_UNEQUIP, this.unequipItem, this);
+      this.game.events.off(GAME_EVENTS.INVENTORY_SALVAGE, this.salvageItem, this);
       this.game.events.off(GAME_EVENTS.CRAFT_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.MAP_OPEN, this.onMapOpen, this);
       this.game.events.off(GAME_EVENTS.MAP_CLOSE, this.onMapClose, this);
@@ -678,6 +701,8 @@ export class MainScene extends Phaser.Scene {
   private clearZoneContent(): void {
     this.decorRuntime.clear();
     this.combat?.clearZone();
+    for (const g of this.groundLoot) this.destroyGroundLoot(g);
+    this.groundLoot = [];
     for (const c of this.critters) c.destroy();
     this.critters.length = 0;
     for (const qc of this.questCritters) qc.critter.destroy();
@@ -846,7 +871,11 @@ export class MainScene extends Phaser.Scene {
 
   private onTreasureChestOpened(chest: Item): void {
     (chest.getData('glint') as Phaser.GameObjects.Image | undefined)?.destroy();
-    if (!chest.name.startsWith('chest:')) return;
+    const treasure = chest.name.startsWith('chest:');
+    if (Math.random() < (treasure ? 0.8 : 0.35)) {
+      this.dropLoot(chest.x, chest.y + 18, treasure ? { minRarity: 'magic', boost: 1 } : {});
+    }
+    if (!treasure) return;
     this.openedSecrets.add(chest.name);
     this.addGold(10 + Math.floor(Math.random() * 11)); // treasure bonus on top of the loot
     this.saveCurrentState();
@@ -979,6 +1008,10 @@ export class MainScene extends Phaser.Scene {
     this.spawnWorldItem(x - 24, y, 'heart_pickup');
     this.spawnWorldItem(x + 24, y, 'heart_pickup');
     this.spawnWorldItem(x, y - 24, 'heart_pickup');
+    // the tyrant's hoard: a legendary and two rare items
+    this.dropLoot(x - 30, y + 26, { rarity: 'legendary' });
+    this.dropLoot(x + 30, y + 26, { minRarity: 'rare', boost: 2 });
+    this.dropLoot(x, y + 44, { minRarity: 'rare', boost: 2 });
     // Arthos' farewell: the emotional payoff. Victory fires once it's closed.
     this.pendingVictory = { ngPlus: this.ngPlus, level: this.level, xp: this.xp };
     this.time.delayedCall(1600, () => {
@@ -1222,6 +1255,11 @@ export class MainScene extends Phaser.Scene {
   private onEnemyDeath(x: number, y: number, enemyId: string, enemyType?: string, rank: Enemy['rank'] = 'normal'): void {
     const elite = rank === 'elite';
     this.combat.onKill(x, y, elite);
+    // loot: elites and dragons always drop, the rest sometimes
+    const boss = enemyType === 'dragon' || enemyType === 'dragon-red' || enemyType === 'guardian';
+    if (boss) this.dropLoot(x, y, { minRarity: 'rare', boost: 2 });
+    else if (elite) this.dropLoot(x, y, { minRarity: 'magic', boost: 1 });
+    else if (Math.random() < (rank === 'minion' ? 0.03 : 0.07)) this.dropLoot(x, y, {});
     if (enemyId) this.killedEnemyIds.add(enemyId);
     // Mutate the array IN PLACE: the physics overlaps registered in
     // setupPersistentColliders hold a reference to this exact array.
@@ -1265,7 +1303,134 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
+  // ─── Loot & gear ──────────────────────────────────────────────────────────
+
+  /** Rolls an item for this zone and drops it on the ground (beam + name). */
+  private dropLoot(x: number, y: number, opts: { rarity?: Rarity; minRarity?: Rarity; boost?: number }): void {
+    const tier = ZONE_TIER[this.currentZone] + Math.min(1, this.ngPlus);
+    const item = generateItem(tier, Math.random, opts);
+    const color = RARITY_HEX[item.rarity];
+    const glow = this.add.image(x, y, 'particle-soft').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(1.4, 0.7).setAlpha(0.7).setDepth(y - 1);
+    const img = this.add.image(x, y, `item-${item.slot}`).setOrigin(0.5, 0.85);
+    img.setScale(26 / img.width).setDepth(y);
+    let beam: Phaser.GameObjects.Image | undefined;
+    if (item.rarity === 'rare' || item.rarity === 'legendary') {
+      // Diablo's loot beam: a tall soft pillar of the rarity colour
+      beam = this.add.image(x, y - 40, 'particle-soft').setTint(color).setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(0.55, 4.2).setAlpha(0.65).setDepth(y + 2);
+      this.tweens.add({ targets: beam, alpha: 0.3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    const label = this.add.text(x, y - 26, item.name, {
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontSize: '9px', color: RARITY_COLOR[item.rarity],
+      backgroundColor: 'rgba(12,10,9,0.78)', padding: { left: 3, right: 3, top: 1, bottom: 1 }, resolution: 2,
+    }).setOrigin(0.5, 1).setDepth(4200);
+    // pop out of the corpse
+    img.y -= 14;
+    this.tweens.add({ targets: img, y, duration: 280, ease: 'Bounce.easeOut' });
+    if (item.rarity === 'legendary') { SoundSystem.playLevelUp(); this.cameras.main.flash(120, 251, 146, 60, false); }
+    this.groundLoot.push({ item, img, glow, label, beam, bagFullAt: 0 });
+  }
+
+  private destroyGroundLoot(g: (typeof this.groundLoot)[number]): void {
+    if (g.beam) { this.tweens.killTweensOf(g.beam); g.beam.destroy(); }
+    this.tweens.killTweensOf(g.img);
+    g.img.destroy(); g.glow.destroy(); g.label.destroy();
+  }
+
+  /** Walk over an item to pick it up (auto-loot, phone friendly). */
+  private updateGroundLoot(time: number): void {
+    const px = this.player.x, py = this.player.y;
+    for (let i = this.groundLoot.length - 1; i >= 0; i--) {
+      const g = this.groundLoot[i];
+      if (Math.abs(g.img.x - px) > 26 || Math.abs(g.glow.y - py) > 26) continue;
+      if (this.bag.length >= BAG_SIZE) {
+        if (time - g.bagFullAt > 3000) {
+          g.bagFullAt = time;
+          this.juice.showFloatingText(px, py - 40, 'Tasche voll! (Ausrüstung → Zerlegen)', '#fca5a5');
+        }
+        continue;
+      }
+      this.bag.push(g.item);
+      this.juice.showFloatingText(px, py - 40, g.item.name, RARITY_COLOR[g.item.rarity]);
+      SoundSystem.playPickup();
+      this.destroyGroundLoot(g);
+      this.groundLoot.splice(i, 1);
+      this.game.events.emit(GAME_EVENTS.LOOT_NEW, g.item.rarity);
+      this.saveCurrentState();
+    }
+  }
+
+  private refreshGear(): void {
+    this.gear = gearStats(this.equipment);
+    this.recalculateAttackDamage();
+    this.applySkillEffects();
+  }
+
+  private emitInventory(): void {
+    this.game.events.emit(GAME_EVENTS.INVENTORY_UPDATE, {
+      equipped: { ...this.equipment },
+      bag: [...this.bag],
+      summary: { ...this.gear.stats },
+      aspects: [...this.gear.aspects],
+    });
+  }
+
+  private onInventoryRequest(): void {
+    this.inventoryOpen = true;
+    this.pauseWorld();
+    this.emitInventory();
+  }
+
+  private onInventoryClose(): void {
+    if (!this.inventoryOpen) return;
+    this.inventoryOpen = false;
+    this.resumeWorld();
+  }
+
+  private equipItem(id: string): void {
+    const idx = this.bag.findIndex(i => i.id === id);
+    if (idx < 0) return;
+    const item = this.bag.splice(idx, 1)[0];
+    const old = this.equipment[item.slot];
+    if (old) this.bag.splice(idx, 0, old);
+    this.equipment[item.slot] = item;
+    SoundSystem.playShieldBlock();
+    this.refreshGear();
+    this.emitInventory();
+    this.saveCurrentState();
+  }
+
+  private unequipItem(slot: ItemSlot): void {
+    const item = this.equipment[slot];
+    if (!item || this.bag.length >= BAG_SIZE) return;
+    delete this.equipment[slot];
+    this.bag.push(item);
+    this.refreshGear();
+    this.emitInventory();
+    this.saveCurrentState();
+  }
+
+  private salvageItem(id: string): void {
+    let item: LootItem | undefined;
+    const idx = this.bag.findIndex(i => i.id === id);
+    if (idx >= 0) item = this.bag.splice(idx, 1)[0];
+    else {
+      const slot = (Object.keys(this.equipment) as ItemSlot[]).find(s => this.equipment[s]?.id === id);
+      if (slot) { item = this.equipment[slot]; delete this.equipment[slot]; this.refreshGear(); }
+    }
+    if (!item) return;
+    for (const [mat, n] of Object.entries(salvageYield(item)) as Array<[MaterialId, number]>) this.addMaterial(mat, n);
+    SoundSystem.playChestOpen();
+    this.emitInventory();
+    this.saveCurrentState();
+  }
+
   private onPlayerDamaged(pos: { x: number; y: number; amount?: number }): void {
+    this.combat.onPlayerHurt();
+    if (pos.amount === 0) {
+      this.juice.showFloatingText(pos.x, pos.y - 26, 'Abgewehrt', '#bae6fd');
+      return;
+    }
     SoundSystem.playPlayerDamage();
     HapticSystem.hit();
     this.resetCombo();
@@ -1555,6 +1720,8 @@ export class MainScene extends Phaser.Scene {
       bossDefeated: this.bossDefeated,
       gold: this.gold,
       collectedShards: [...this.collectedShards],
+      equipment: { ...this.equipment },
+      bag: [...this.bag],
     });
   }
 
@@ -1717,7 +1884,7 @@ export class MainScene extends Phaser.Scene {
 
   private recalculateAttackDamage(): void {
     const attackUps = this.chosenSkills.filter(s => s === 'attack_up').length;
-    this.currentAttackDamage = ATTACK_DAMAGE + this.attackBonus + attackUps * 2;
+    this.currentAttackDamage = ATTACK_DAMAGE + this.attackBonus + attackUps * 2 + this.gear.stats.damage;
   }
 
   /**
@@ -1730,8 +1897,11 @@ export class MainScene extends Phaser.Scene {
     this.recalculateAttackDamage();
     // + one heart per finished side quest that rewards one (Brida's blessing)
     const questHearts = SIDE_QUESTS.filter(q => q.rewardItem === 'hp_up' && this.sideQuests[q.id] === -2).length;
-    this.player.setMaxHp(Math.min(MAX_HP_CAP, MAX_HP + 2 * count('hp_up') + 2 * questHearts));
-    this.player.setSpeedMult(Math.pow(1.15, count('speed_up')));
+    this.player.setMaxHp(Math.min(MAX_HP_CAP, MAX_HP + 2 * count('hp_up') + 2 * questHearts + this.gear.stats.life));
+    this.player.setSpeedMult(Math.pow(1.15, count('speed_up')) * (1 + this.gear.stats.moveSpeed / 100));
+    this.player.setAttackSpeedMult(1 + this.gear.stats.atkSpeed / 100);
+    this.player.setDamageReduction(this.gear.stats.armor / 100);
+    this.combat?.setAspects(this.gear.aspects);
     this.doubleShot = count('double_shot') > 0;
     this.vampireActive = count('vampire') > 0;
     const dash = count('dash') > 0;
@@ -2200,6 +2370,7 @@ export class MainScene extends Phaser.Scene {
     this.player.update(delta);
     this.player.setDepth(this.player.y + 1);
     this.combat.update(time, delta);
+    this.updateGroundLoot(time);
 
     const view = this.cameras.main.worldView;
     for (const enemy of this.enemies) {

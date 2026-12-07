@@ -238,8 +238,8 @@ export function TouchControls({
         style={{
           pointerEvents: 'none',
           top: 'max(0.5rem, env(safe-area-inset-top))',
-          // left of the HUD's bag button + minimap (138px wide cluster)
-          right: 'calc(max(0.5rem, env(safe-area-inset-right)) + 146px)',
+          // left of the HUD's gear + bag buttons + minimap (186px wide cluster)
+          right: 'calc(max(0.5rem, env(safe-area-inset-right)) + 194px)',
         }}
       >
         <ActionBtn pe={childPE} size={40} borderColor="rgba(168,162,158,0.5)" onDown={() => onPause?.()}>

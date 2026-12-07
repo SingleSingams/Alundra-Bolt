@@ -30,6 +30,8 @@ const FULL_SAVE = {
   gold: 25,
   collectedShards: ['shard_1'] as string[],
   questsV2: true,
+  equipment: {} as import('../SaveSystem').SaveData['equipment'],
+  bag: [] as import('../SaveSystem').SaveData['bag'],
 };
 
 describe('SaveSystem', () => {
@@ -158,5 +160,33 @@ describe('quest turn-in migration (questsV2)', () => {
     localStorage.setItem('verdant-chronicles-save-0', JSON.stringify({ level: 3, questsV2: true, sideQuests: { elara_herbs: -1 } }));
     SaveSystem.setSlot(0);
     expect(SaveSystem.load()?.sideQuests).toEqual({ elara_herbs: -1 });
+  });
+});
+
+describe('gear in the save', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('equipment and bag survive a save/load round trip', () => {
+    const sword = { id: 'w1', slot: 'weapon' as const, rarity: 'rare' as const, name: 'Stahlklinge der Eile', tier: 3, stats: { damage: 2, atkSpeed: 8 } };
+    const boots = { id: 'b1', slot: 'boots' as const, rarity: 'common' as const, name: 'Lederstiefel', tier: 1, stats: { moveSpeed: 3 } };
+    SaveSystem.setSlot(0);
+    SaveSystem.save({ ...FULL_SAVE, equipment: { weapon: sword }, bag: [boots] });
+    const loaded = SaveSystem.load();
+    expect(loaded?.equipment.weapon?.name).toBe('Stahlklinge der Eile');
+    expect(loaded?.bag).toHaveLength(1);
+  });
+
+  it('broken or misplaced items are dropped, old saves get empty gear', () => {
+    localStorage.setItem('verdant-chronicles-save-0', JSON.stringify({
+      level: 2,
+      equipment: { weapon: { id: 'x', slot: 'boots', rarity: 'common', name: 'x', tier: 1, stats: {} }, helm: { nonsense: true } },
+      bag: [{ id: 'y' }, { id: 'z', slot: 'amulet', rarity: 'magic', name: 'Holzamulett', tier: 1, stats: { crit: 2 } }],
+    }));
+    SaveSystem.setSlot(0);
+    const loaded = SaveSystem.load();
+    expect(loaded?.equipment).toEqual({});
+    expect(loaded?.bag.map(i => i.id)).toEqual(['z']);
+    localStorage.setItem('verdant-chronicles-save-0', JSON.stringify({ level: 2 }));
+    expect(SaveSystem.load()?.bag).toEqual([]);
   });
 });

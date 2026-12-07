@@ -109,6 +109,8 @@ export const COMBAT_SKILLS: CombatSkill[] = [
 /** Fury + skill cooldowns for the HUD/touch buttons (pushed ~10x/s). */
 export interface CombatState {
   fury: number;
+  /** 100, 150 with the Blutrausch aspect */
+  furyMax: number;
   skills: Array<{ id: CombatSkillId; cdLeft: number; cdTotal: number; affordable: boolean }>;
 }
 export const BOW_COOLDOWN = 900;
@@ -258,7 +260,8 @@ export const HERO_ATTACK_FRAME_W = 512;
 export const HERO_ATTACK_FRAME_H = 384;
 
 /** Hard cap for max HP (hp_up skill): 6 hearts. */
-export const MAX_HP_CAP = 12;
+/** 6 hearts from skills/quests, up to 10 with "Leben" on gear. */
+export const MAX_HP_CAP = 20;
 
 /**
  * Tiles inside this band around the horizontal centre line never get a
@@ -299,6 +302,14 @@ export const GAME_EVENTS = {
   VICTORY: 'victory',
   COMBO_CHANGE: 'combo-change',
   COMBAT_STATE: 'combat-state',
+  INVENTORY_REQUEST: 'inventory-request',
+  INVENTORY_UPDATE: 'inventory-update',
+  INVENTORY_EQUIP: 'inventory-equip',
+  INVENTORY_UNEQUIP: 'inventory-unequip',
+  INVENTORY_SALVAGE: 'inventory-salvage',
+  INVENTORY_CLOSE: 'inventory-close',
+  /** a new item went into the bag (HUD dot) */
+  LOOT_NEW: 'loot-new',
   QUEST_UPDATE: 'quest-update',
   QUEST_COMPLETE: 'quest-complete',
   SIDE_QUESTS_UPDATE: 'side-quests-update',
