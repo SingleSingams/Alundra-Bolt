@@ -10,8 +10,10 @@
 // Usage:
 //   node scripts/build-enemy-anims.mjs <workdir> walk   <video.mp4> <q0|-> <q1|-> <q2|-> <q3|->
 //   node scripts/build-enemy-anims.mjs <workdir> attack <video.mp4> <q0|-> <q1|-> <q2|-> <q3|->
+//   node scripts/build-enemy-anims.mjs <workdir> walk   <video.mp4> <key>     (one creature, whole frame)
 //   node scripts/build-enemy-anims.mjs <workdir> sheet  <key> [<key> ...]
 // q0..q3 = enemy keys for top-left, top-right, bottom-left, bottom-right.
+// A single key means a one-creature video (build-anim-grid.mjs SINGLE mode).
 import sharp from 'sharp';
 import path from 'path';
 import { execFileSync } from 'child_process';
@@ -34,10 +36,18 @@ async function spriteBox(key) {
   return { x0, y0, x1, y1, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
-function extractQuadrants(video, dir) {
+function extractQuadrants(video, dir, single) {
   const probe = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', video]).toString().trim();
   const [W, H] = probe.split(',').map(Number);
   const out = [];
+  if (single) {
+    const qd = path.join(dir, 'full');
+    if (!existsSync(qd)) {
+      mkdirSync(qd, { recursive: true });
+      execFileSync('ffmpeg', ['-v', 'error', '-i', video, '-vf', 'scale=-2:640', path.join(qd, 'f%03d.png')]);
+    }
+    return [readdirSync(qd).filter(f => f.endsWith('.png')).sort().map(f => path.join(qd, f))];
+  }
   for (let q = 0; q < 4; q++) {
     const qd = path.join(dir, `q${q}`);
     if (!existsSync(qd)) {
@@ -88,7 +98,7 @@ async function normalise(frames, picks, key, anchor) {
 
 async function processVideo(mode, video, keys) {
   const vdir = path.join(WORK, path.basename(video, '.mp4'));
-  const quads = extractQuadrants(video, vdir);
+  const quads = extractQuadrants(video, vdir, keys.length === 1);
   for (const [q, key] of keys.entries()) {
     if (!key || key === '-') continue;
     const frames = [];

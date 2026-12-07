@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { NPC_SPRITE_KEYS, DRESSING, DRESSING_KEYS, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H, HERO_ATTACK_VIEWS, HERO_ATTACK_FRAMES, HERO_ATTACK_FRAME_W, HERO_ATTACK_FRAME_H } from '../constants';
+import { NPC_SPRITE_KEYS, DRESSING, DRESSING_KEYS, ENEMY_WALK_FRAMES, ENEMY_ATTACK_FRAMES, HERO_VIEWS, HERO_WALK_FRAMES, HERO_WALK_FRAME_W, HERO_WALK_FRAME_H, HERO_ATTACK_VIEWS, HERO_ATTACK_FRAMES, HERO_ATTACK_FRAME_W, HERO_ATTACK_FRAME_H } from '../constants';
 
 const ASSETS = path.resolve(__dirname, '../../../public/assets');
 
@@ -139,13 +139,24 @@ describe('painted character sheets', () => {
 
   it('single-pose character sheets are one 256px frame (motion is procedural)', async () => {
     const sharp = (await import('sharp')).default;
-    for (const key of [...NPC_SPRITE_KEYS, 'boss-tyrant', 'enemy-goblin', 'enemy-ranger', 'enemy-orc', 'enemy-rat', 'enemy-dark-dragon', 'enemy-red-dragon']) {
+    for (const key of [...NPC_SPRITE_KEYS, 'boss-tyrant']) {
       const m = await sharp(path.join(ASSETS, `${key}.webp`)).metadata();
       expect([m.width, m.height], key).toEqual([256, 256]);
     }
     // hero: 2x2 grid of 512x256 pose frames (idle, stride a, stride b, slash)
     const hero = await sharp(path.join(ASSETS, 'knight.webp')).metadata();
     expect([hero.width, hero.height]).toEqual([1024, 512]);
+  });
+
+  it('enemy sheets: one row of 256px frames — idle, optional walk cycle, optional strike', async () => {
+    const sharp = (await import('sharp')).default;
+    const allowed = [1, 1 + ENEMY_WALK_FRAMES, 1 + ENEMY_WALK_FRAMES + ENEMY_ATTACK_FRAMES].map(n => n * 256);
+    for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-wolf', 'enemy-crab', 'enemy-guardian', 'enemy-dark-dragon', 'enemy-red-dragon']) {
+      const m = await sharp(path.join(ASSETS, `${key}.webp`)).metadata();
+      expect(m.height, key).toBe(256);
+      expect(allowed, `${key} is ${m.width}px wide`).toContain(m.width);
+      expect(m.width, key).toBeLessThanOrEqual(4096);
+    }
   });
 
   it('hero walk sheet: one row per view, walk frames + idle column', async () => {
