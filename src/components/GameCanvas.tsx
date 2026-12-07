@@ -219,11 +219,13 @@ export function GameCanvas() {
     []
   );
 
+  // read through a ref: emitting from inside a state updater lets the game's
+  // synchronous replies set other components' state mid-render (React warns)
+  const craftingRef = useRef(crafting);
+  craftingRef.current = crafting;
   const handleCraft = useCallback((recipeId: string) => {
-    setCrafting(prev => {
-      if (prev) gameRef.current?.events.emit(GAME_EVENTS.CRAFT, { recipeId, npcName: prev.npcName });
-      return prev;
-    });
+    const cur = craftingRef.current;
+    if (cur) gameRef.current?.events.emit(GAME_EVENTS.CRAFT, { recipeId, npcName: cur.npcName });
   }, []);
 
   const handleCraftClose = useCallback(() => {

@@ -16,7 +16,11 @@ const RANGER_SHOOT_INTERVAL = 2000;
 
 type EnemyState = 'PATROL' | 'CHASE';
 export type PatrolAxis = 'x' | 'y';
-export type EnemyType = 'basic' | 'ranger' | 'shielder' | 'speedrunner' | 'dragon' | 'dragon-red';
+export type EnemyType = 'basic' | 'ranger' | 'shielder' | 'speedrunner' | 'dragon' | 'dragon-red'
+  /** shadow wolf: fast pack hunter of the forest */
+  | 'wolf'
+  /** the corrupted forest guardian (quest mini-boss) */
+  | 'guardian';
 
 const ENEMY_SPRITE_SCALE = 0.145; // 256px frame → ~37px visual
 
@@ -34,6 +38,8 @@ export class Enemy extends Phaser.GameObjects.Container {
   private alertVisible = false;
   private hp: number;
   private maxHp: number;
+  /** name + HP bar above the forest guardian (quest mini-boss) */
+  private hpBar?: Phaser.GameObjects.Graphics;
   private contactDamage: number;
   private hitInvulnTimer = 0;
   private spriteKey: string | null = null;
@@ -66,8 +72,14 @@ export class Enemy extends Phaser.GameObjects.Container {
       this.maxHp = Math.round((type === 'dragon-red' ? 8 : 6) * hpMult);
       this.hp = this.maxHp;
       this.contactDamage = Math.round((type === 'dragon-red' ? 4 : 3) * damageMult);
+    } else if (type === 'guardian') {
+      this.maxHp = Math.round(18 * hpMult);
+      this.hp = this.maxHp;
+      this.contactDamage = Math.round(3 * damageMult);
     }
     this.chaseSpeed = type === 'speedrunner' ? ENEMY_SPEED * 2.1
+      : type === 'wolf' ? ENEMY_SPEED * 1.75
+      : type === 'guardian' ? ENEMY_SPEED * 0.55
       : type === 'dragon' || type === 'dragon-red' ? ENEMY_SPEED * 0.7
       : ENEMY_SPEED;
 
@@ -80,6 +92,8 @@ export class Enemy extends Phaser.GameObjects.Container {
       : type === 'ranger' ? 'enemy-ranger'
       : type === 'dragon' ? 'enemy-dark-dragon'
       : type === 'dragon-red' ? 'enemy-red-dragon'
+      : type === 'wolf' ? 'enemy-wolf'
+      : type === 'guardian' ? 'enemy-guardian'
       : null;
 
     const fallbackKey = type === 'ranger' ? 'enemy-ranger'
@@ -92,6 +106,8 @@ export class Enemy extends Phaser.GameObjects.Container {
 
     if (realSpriteKey && scene.textures.exists(realSpriteKey)) {
       const spriteScale = (type === 'dragon' || type === 'dragon-red') ? ENEMY_SPRITE_SCALE * 1.45
+        : type === 'guardian' ? ENEMY_SPRITE_SCALE * 3.9
+        : type === 'wolf' ? ENEMY_SPRITE_SCALE * 1.4
         : type === 'speedrunner' ? ENEMY_SPRITE_SCALE * 1.05
         : ENEMY_SPRITE_SCALE * 1.1;
       const spr = scene.add.sprite(0, 0, realSpriteKey, 0).setScale(spriteScale);
@@ -119,8 +135,24 @@ export class Enemy extends Phaser.GameObjects.Container {
     scene.physics.add.existing(this);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(18, 14);
-    body.setOffset(-9, 2);
+    if (type === 'guardian') {
+      // a big, slow tree spirit: a wider body and a bigger shadow
+      body.setSize(46, 24);
+      body.setOffset(-23, -2);
+      this.shadow.setScale(2.4, 0.9);
+      // the painted figure is wide and low: its head is ~60% of the frame above the feet
+      const top = 12 - this.sprite.displayHeight * 0.6 - 2;
+      this.hpBar = scene.add.graphics();
+      const label = scene.add.text(0, top - 12, 'Verderbter Hüter', {
+        fontFamily: 'Georgia, serif', fontSize: '11px', color: '#e9d5ff', stroke: '#1c1917', strokeThickness: 3,
+      }).setOrigin(0.5, 1).setResolution(2);
+      this.add([this.hpBar, label]);
+      this.hpBar.setData('top', top);
+      this.drawHpBar();
+    } else {
+      body.setSize(18, 14);
+      body.setOffset(-9, 2);
+    }
     body.setCollideWorldBounds(true);
   }
 
@@ -450,6 +482,13 @@ export class Enemy extends Phaser.GameObjects.Container {
     }
     this.hp = Math.max(0, this.hp - amount);
     this.hitInvulnTimer = ENEMY_HIT_INVULN_MS;
+    if (this.enemyType === 'guardian') {
+      // a rooted tree spirit: barely pushed back, never stunned
+      this.knockVX *= 0.25;
+      this.knockVY *= 0.25;
+      this.stunTimer = 0;
+      this.drawHpBar();
+    }
 
     // White hit flash — Phaser 4 uses setTint + setTintMode(FILL) instead of setTintFill
     this.sprite.setTint(0xffffff);
@@ -468,6 +507,16 @@ export class Enemy extends Phaser.GameObjects.Container {
       this.die(onDeath);
     }
     return true;
+  }
+
+  private drawHpBar(): void {
+    const g = this.hpBar;
+    if (!g) return;
+    const top = g.getData('top') as number;
+    const w = 56;
+    g.clear();
+    g.fillStyle(0x1c1917, 0.85).fillRoundedRect(-w / 2 - 2, top - 2, w + 4, 8, 3);
+    g.fillStyle(0xa855f7, 1).fillRoundedRect(-w / 2, top, Math.max(0, w * (this.hp / this.maxHp)), 4, 2);
   }
 
   private die(onDeath: (x: number, y: number) => void): void {

@@ -81,13 +81,15 @@ describe('asset files', () => {
 describe('painted character sheets', () => {
   it('every NPC in the zones uses its own sprite and an existing portrait', async () => {
     const { ZONE_CONFIGS } = await import('../ZoneConfigs');
-    const used = new Set<string>();
+    // sprite → the one character it belongs to (a character may appear in
+    // two zones, e.g. Jasper moves home after his quest)
+    const used = new Map<string, string>();
     for (const cfg of Object.values(ZONE_CONFIGS)) {
       for (const npc of cfg.npcs) {
         expect(npc.spriteKey, `${npc.id} has a sprite`).toBeDefined();
         expect(NPC_SPRITE_KEYS as readonly string[]).toContain(npc.spriteKey!);
-        expect(used.has(npc.spriteKey!), `${npc.spriteKey} reused by ${npc.id}`).toBe(false);
-        used.add(npc.spriteKey!);
+        expect(used.get(npc.spriteKey!) ?? npc.id, `${npc.spriteKey} reused by ${npc.id}`).toBe(npc.id);
+        used.set(npc.spriteKey!, npc.id);
         expect(existsSync(path.join(ASSETS, npc.portrait!.replace(/^assets\//, ''))), `${npc.id} portrait`).toBe(true);
       }
     }

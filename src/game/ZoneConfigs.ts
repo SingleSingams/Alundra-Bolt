@@ -17,6 +17,9 @@ export interface ZoneConfig {
   secretWall?: { tx: number; ty: number; reward: InventoryItem };
   /** Collectible song shards (Liedfragmente) in this zone. */
   shards?: Array<{ id: string; tx: number; ty: number }>;
+  /** Hand-placed places (camps, shrines, glades): no random trees/rocks
+   *  within `r` tiles, so their props and quest spots stay reachable. */
+  clearings?: Array<{ tx: number; ty: number; r: number }>;
 }
 
 const cx = WORLD_WIDTH / 2;
@@ -198,6 +201,20 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
           'Wenn du Holz brauchst — im Wald liegt genug. Nur die Schatten stören beim Sammeln.',
         ],
       },
+      {
+        // back home after "Wo steckt Jasper?"
+        id: 'jasper',
+        name: 'Jasper, Holzfällerlehrling',
+        spriteKey: 'npc-jasper',
+        portrait: 'assets/portraits/jasper.webp',
+        x: cx - 470,
+        y: cy + 150,
+        afterQuestDone: 'brann_jasper',
+        lines: [
+          'Meister Brann hat mir Suppe gemacht! Er sagt, das erzählt er keinem. Also erzähl ich es allen.',
+          'Ich übe jetzt jeden Tag Holzhacken. Und Heimfinden. Vor allem Heimfinden.',
+        ],
+      },
     ],
     transitions: { east: 'forest' },
     secretWall: { tx: 6, ty: 28, reward: 'sword_upgrade' },
@@ -207,20 +224,21 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
     numTrees: 105,
     obstacleDensity: 0.03,
     enemySpawns: [
-      { tx: 10, ty: 15, axis: 'x' },
       { tx: 32, ty: 16, axis: 'y' },
       { tx: 16, ty: 32, axis: 'x' },
-      { tx: 31, ty: 31, axis: 'y' },
-      { tx: 22, ty: 10, axis: 'x', type: 'ranger' },
+      { tx: 22, ty: 14, axis: 'x', type: 'ranger' },
       { tx: 13, ty: 23, axis: 'y', type: 'ranger' },
-      { tx: 7, ty: 12, axis: 'x' },
       { tx: 37, ty: 15, axis: 'y', type: 'ranger' },
-      { tx: 10, ty: 32, axis: 'x' },
-      { tx: 34, ty: 28, axis: 'y' },
       { tx: 19, ty: 18, axis: 'x', type: 'speedrunner' },
       { tx: 26, ty: 34, axis: 'x' },
       { tx: 18, ty: 26, axis: 'y' },
-      { tx: 29, ty: 9, axis: 'x' },
+      { tx: 29, ty: 12, axis: 'x' },
+      // Rowan's shadow wolves: fast, hunt in the deep forest
+      { tx: 6, ty: 18, axis: 'y', type: 'wolf' },
+      { tx: 10, ty: 31, axis: 'x', type: 'wolf' },
+      { tx: 31, ty: 27, axis: 'y', type: 'wolf' },
+      { tx: 38, ty: 26, axis: 'x', type: 'wolf' },
+      { tx: 15, ty: 38, axis: 'x', type: 'wolf' },
     ],
     heartSpawns: [
       { tx: 22, ty: 22 },
@@ -279,10 +297,69 @@ export const ZONE_CONFIGS: Record<ZoneId, ZoneConfig> = {
           'Nenn mich Feigling — ich nenne mich auch so. Aber ich habe gesehen, wie es das Schild eines Toten aufhob und es GEWIEGT hat, Ritter. Wie ein Kind. Geh da nicht rein.',
         ],
       },
+      {
+        id: 'rowan',
+        name: 'Jägerin Rowan',
+        spriteKey: 'npc-rowan',
+        portrait: 'assets/portraits/rowan.webp',
+        x: 372,
+        y: 404,
+        lines: [
+          'Leise. Du trampelst wie ein Ochse in Rüstung. Ah — du BIST ein Ochse in Rüstung.',
+          'Das hier ist das Jägerlager. Früher waren wir zu fünft. Jetzt bin ich es, mein Bogen und eine Menge leerer Zelte.',
+          'Die Wölfe sind nicht mehr dieselben. Ihre Augen leuchten violett. Wie das Licht hinter den Toren im Osten.',
+        ],
+      },
+      {
+        id: 'morla',
+        name: 'Kräuterhexe Morla',
+        spriteKey: 'npc-morla',
+        portrait: 'assets/portraits/morla.webp',
+        x: 1004,
+        y: 1036,
+        lines: [
+          'Hihi! Ein Ritter! An meinem Schrein! Weißt du, wem dieser Schrein gehört? Dem Singvogel. Siehst du ihn? Eingemeißelt. Hübsch, nicht?',
+          'Die Leute im Dorf nennen mich Hexe. Elara nennt mich „Kollegin". Elara ist ein gutes Kind.',
+          'Hier draußen hört man das Lied noch. Ganz leise. Unter den Wurzeln.',
+        ],
+      },
+      {
+        id: 'pim',
+        name: 'Pim der Händler',
+        spriteKey: 'npc-pim',
+        portrait: 'assets/portraits/pim.webp',
+        x: 268,
+        y: 640,
+        isShop: true,
+        lines: [
+          'Pim, fahrender Händler, zu Diensten! Tränke, Schilde, Kleinkram — alles, was ein Held so braucht!',
+        ],
+      },
+      {
+        id: 'jasper',
+        name: 'Jasper, Holzfällerlehrling',
+        spriteKey: 'npc-jasper',
+        portrait: 'assets/portraits/jasper.webp',
+        x: 1164,
+        y: 216,
+        untilQuestDone: 'brann_jasper',
+        lines: [
+          'Ich hab mich nicht verlaufen! Ich... erkunde. Sehr gründlich. Seit gestern.',
+          'Meister Brann sagt, ein guter Holzfäller kennt jeden Baum. Die Bäume hier sehen alle gleich aus. Ich glaube, sie tun das mit Absicht.',
+        ],
+      },
     ],
     transitions: { west: 'grasslands', east: 'dungeon' },
     secretWall: { tx: 38, ty: 16, reward: 'potion' },
     shards: [{ id: 'shard_2', tx: 7, ty: 7 }, { id: 'shard_3', tx: 37, ty: 34 }],
+    clearings: [
+      { tx: 11, ty: 11, r: 4 }, // hunters' camp (Rowan)
+      { tx: 32, ty: 31, r: 3 }, // Morla's shrine
+      { tx: 21, ty: 9, r: 3 },  // fairy ring (Lina's wisps)
+      { tx: 9, ty: 35, r: 3 },  // the guardian's glade
+      { tx: 36, ty: 6, r: 2 },  // where Jasper got lost
+      { tx: 8, ty: 20, r: 2 },  // Pim's resting spot by the road
+    ],
   },
   dungeon: {
     numTrees: 4,

@@ -216,13 +216,15 @@ describe('village quests (Schritt 1)', () => {
     for (const q of fetches) {
       expect(q.fetch, q.id).toBeDefined();
       expect(ZONE_CONFIGS[q.fetch!.zone]).toBeDefined();
-      expect(q.fetch!.tx).toBeGreaterThan(2);
-      expect(q.fetch!.tx).toBeLessThan(MAP_WIDTH - 2);
-      expect(q.fetch!.ty).toBeGreaterThan(2);
-      expect(q.fetch!.ty).toBeLessThan(MAP_HEIGHT - 2);
-      // off the main road, so finding it is a little detour
-      expect(isInCorridor(q.fetch!.ty)).toBe(false);
-      expect(q.goal).toBe(1);
+      expect(q.fetch!.spots.length, q.id).toBe(q.goal);
+      for (const sp of q.fetch!.spots) {
+        expect(sp.tx).toBeGreaterThan(2);
+        expect(sp.tx).toBeLessThan(MAP_WIDTH - 2);
+        expect(sp.ty).toBeGreaterThan(2);
+        expect(sp.ty).toBeLessThan(MAP_HEIGHT - 2);
+        // off the main road, so finding it is a little detour
+        expect(isInCorridor(sp.ty), `${q.id} ${sp.tx},${sp.ty}`).toBe(false);
+      }
     }
   });
 
@@ -230,8 +232,11 @@ describe('village quests (Schritt 1)', () => {
     const { SIDE_QUESTS } = await import('../StoryScript');
     const { TOTAL_SONG_SHARDS } = await import('../constants');
     for (const q of SIDE_QUESTS.filter(x => x.kind === 'collect_shards')) expect(q.goal).toBeLessThanOrEqual(TOTAL_SONG_SHARDS);
-    // MainScene.HEN_SPOTS has 6 spots
-    for (const q of SIDE_QUESTS.filter(x => x.kind === 'catch_chickens')) expect(q.goal).toBeLessThanOrEqual(6);
+    for (const q of SIDE_QUESTS.filter(x => x.kind === 'catch')) {
+      expect(q.catch, q.id).toBeDefined();
+      expect(q.catch!.spots.length, q.id).toBe(q.goal);
+    }
+    for (const q of SIDE_QUESTS.filter(x => x.kind === 'kill_guardian')) expect(q.guardian, q.id).toBeDefined();
   });
 
   it('every new villager has a quest or something to say', async () => {
@@ -241,5 +246,59 @@ describe('village quests (Schritt 1)', () => {
     }
     const givers = new Set(SIDE_QUESTS.map(q => q.giver));
     for (const id of ['hilde', 'jorin', 'ella', 'liras', 'ole']) expect(givers.has(id), id).toBe(true);
+  });
+});
+
+describe('forest quests (Schritt 2)', () => {
+  it('every forest newcomer has a quest, a sprite and barks', async () => {
+    const { SIDE_QUESTS, NPC_BARKS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const { NPC_SPRITE_KEYS } = await import('../constants');
+    const forestNpcs = ZONE_CONFIGS.forest.npcs;
+    for (const id of ['rowan', 'morla', 'pim', 'jasper']) {
+      const npc = forestNpcs.find(n => n.id === id);
+      expect(npc, id).toBeDefined();
+      expect((NPC_SPRITE_KEYS as readonly string[]).includes(npc!.spriteKey!), id).toBe(true);
+      expect(NPC_BARKS[id]?.length, id).toBeGreaterThan(0);
+    }
+    const givers = new Set(SIDE_QUESTS.map(q => q.giver));
+    for (const id of ['rowan', 'morla', 'pim', 'brann', 'lina', 'theron']) expect(givers.has(id), id).toBe(true);
+  });
+
+  it('one quest per giver', async () => {
+    const { SIDE_QUESTS } = await import('../StoryScript');
+    const givers = SIDE_QUESTS.map(q => q.giver);
+    expect(new Set(givers).size).toBe(givers.length);
+  });
+
+  it('the forest has enough wolves, and the guardian waits in a clearing', async () => {
+    const { SIDE_QUESTS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const forest = ZONE_CONFIGS.forest;
+    const wolves = forest.enemySpawns.filter(e => e.type === 'wolf').length;
+    for (const q of SIDE_QUESTS.filter(x => x.kind === 'kill_wolf')) expect(wolves).toBeGreaterThanOrEqual(q.goal);
+    for (const q of SIDE_QUESTS.filter(x => x.kind === 'kill_guardian')) {
+      const g = q.guardian!;
+      const inClearing = (ZONE_CONFIGS[g.zone].clearings ?? []).some(c => Math.max(Math.abs(c.tx - g.tx), Math.abs(c.ty - g.ty)) <= c.r - 1);
+      expect(inClearing, q.id).toBe(true);
+    }
+  });
+
+  it('quest spots do not sit on top of each other or on NPCs', async () => {
+    const { SIDE_QUESTS } = await import('../StoryScript');
+    const { ZONE_CONFIGS } = await import('../ZoneConfigs');
+    const { TILE_SIZE } = await import('../constants');
+    const seen = new Map<string, string>();
+    for (const q of SIDE_QUESTS) {
+      for (const sp of q.fetch?.spots ?? []) {
+        const k = `${q.fetch!.zone}:${sp.tx},${sp.ty}`;
+        expect(seen.get(k), `${q.id} collides with ${seen.get(k)}`).toBeUndefined();
+        seen.set(k, q.id);
+        for (const npc of ZONE_CONFIGS[q.fetch!.zone].npcs) {
+          const d = Math.hypot(npc.x - (sp.tx + 0.5) * TILE_SIZE, npc.y - (sp.ty + 0.5) * TILE_SIZE);
+          expect(d, `${q.id} near ${npc.id}`).toBeGreaterThan(64);
+        }
+      }
+    }
   });
 });

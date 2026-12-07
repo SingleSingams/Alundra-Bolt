@@ -335,6 +335,28 @@ function dressForest(c: Ctx): void {
   drawPath(c.scene, c.decorGroup, [{ x: cx + 10, y: CORRIDOR_Y + 20 }, { x: cx + 15, y: cy + 180 }], 22, tint);
   borderFrame(c, 'decor-tree', 64, 2, [0.58, 0.74], [0xd9e4cf, 0xc6d4ba, 0xb4c4a8]);
 
+  // Hand-placed places (their tiles are clearings in ZoneConfigs, so no
+  // random tree/rock sits there; forced past the protected-tile check).
+  const forestTint = 0xe4ebdc;
+  // hunters' camp (Rowan), north-west: two tents, a raised stand, the fire
+  addProp(c, 'decor-tent', 296, 356, { force: true, tint: forestTint });
+  addProp(c, 'decor-tent', 238, 424, { force: true, flip: true, scale: 0.88, tint: forestTint });
+  addProp(c, 'decor-hunting-stand', 452, 352, { force: true, tint: forestTint });
+  addProp(c, 'decor-crates', 420, 446, { force: true, scale: 0.8, tint: forestTint });
+  // Morla's songbird shrine, south-east
+  const shrine = addProp(c, 'decor-forest-shrine', 1062, 994, { force: true });
+  if (shrine) c.atmosphere.addLightHalo(1062, 978, 40, 0xffc46b, 0.4);
+  // the fairy ring in the north (flat on the ground; Lina's wisps live here)
+  if (c.scene.textures.exists('decor-fairy-ring')) {
+    const ring = c.scene.add.image(684, 300, 'decor-fairy-ring').setOrigin(0.5, 0.5);
+    ring.setScale(DRESSING['decor-fairy-ring'].width / ring.width).setDepth(0.15);
+    c.decorGroup.add(ring);
+    c.atmosphere.addLightHalo(684, 300, 70, 0x67e8f9, 0.35);
+  }
+  // the guardian's glade: an old ring of stones
+  for (const [gx, gy] of [[-70, -40], [70, -44], [-82, 40], [84, 36]] as const)
+    addProp(c, 'decor-ruin-pillar', 304 + gx, 1136 + gy, { force: true, scale: 0.7, tint: 0xb6bfae, flip: gx > 0 });
+
   coverClusters(c, ['decor-fern', 'decor-fern', 'decor-grass-tuft'], 44, [2, 4], 44, { swayAmp: 2, tint: 0xd5e0cc });
   coverClusters(c, ['decor-tall-grass'], 14, [1, 2], 30, { swayAmp: 2, tint: 0xb9c6ae });
   coverClusters(c, ['decor-mushrooms'], 22, [1, 3], 26);

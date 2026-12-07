@@ -50,6 +50,7 @@ export class LoadingScene extends Phaser.Scene {
     const enemySprites = [
       'enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger',
       'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant',
+      'enemy-wolf', 'enemy-guardian',
     ];
     for (const key of enemySprites) {
       this.load.spritesheet(key, `assets/${key}.webp`, {
@@ -144,7 +145,7 @@ export class LoadingScene extends Phaser.Scene {
     }
     single('knight-hurt', 'knight');
     single('knight-death', 'knight');
-    for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant']) {
+    for (const key of ['enemy-goblin', 'enemy-orc', 'enemy-rat', 'enemy-ranger', 'enemy-dark-dragon', 'enemy-red-dragon', 'boss-tyrant', 'enemy-wolf', 'enemy-guardian']) {
       single(`${key}-idle`, key);
       single(`${key}-walk`, key);
     }

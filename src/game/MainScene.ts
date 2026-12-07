@@ -136,8 +136,8 @@ export class MainScene extends Phaser.Scene {
   private decorRuntime = new DecorRuntime(this);
   /** Ambient animals of the current zone (village sheep, hens, dog, Minka). */
   private critters: Critter[] = [];
-  /** Runaway hens of Jorin's quest — they flee, Kael catches them by touch. */
-  private questChickens: Critter[] = [];
+  /** Fleeing creatures of catch quests (Jorin's hens, Lina's wisps). */
+  private questCritters: Array<{ questId: string; critter: Critter }> = [];
   /** Things lying in the world for fetch quests (Minka, Ole's ring). */
   private questItems: Array<{ questId: string; img: Phaser.GameObjects.Image; glint: Phaser.GameObjects.Image | null }> = [];
   private nextNoteAt = 0;
@@ -519,10 +519,11 @@ export class MainScene extends Phaser.Scene {
     for (const spawn of config.enemySpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const spawn of config.heartSpawns) protectedTiles.add(`${spawn.tx},${spawn.ty}`);
     for (const q of SIDE_QUESTS) {
-      if (q.fetch?.zone !== zone) continue;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++)
-          protectedTiles.add(`${q.fetch.tx + dx},${q.fetch.ty + dy}`);
+      const tiles = [...(q.fetch?.zone === zone ? q.fetch.spots : []), ...(q.guardian?.zone === zone ? [q.guardian] : [])];
+      for (const t of tiles)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++)
+            protectedTiles.add(`${t.tx + dx},${t.ty + dy}`);
     }
     for (const npc of config.npcs) {
       const tx = Math.floor(npc.x / TILE_SIZE);
@@ -531,6 +532,10 @@ export class MainScene extends Phaser.Scene {
         for (let dx = -1; dx <= 1; dx++)
           protectedTiles.add(`${tx + dx},${ty + dy}`);
     }
+    for (const c of config.clearings ?? [])
+      for (let dy = -c.r; dy <= c.r; dy++)
+        for (let dx = -c.r; dx <= c.r; dx++)
+          protectedTiles.add(`${c.tx + dx},${c.ty + dy}`);
     // Keep the secret wall approachable from every side.
     if (config.secretWall) {
       for (let dy = -2; dy <= 2; dy++)
@@ -560,6 +565,7 @@ export class MainScene extends Phaser.Scene {
     if (this.currentZone === 'forest') {
       placeCampfire(this, this.decorGroup, centerX - 50, centerY + 195, this.atmosphere);
       placeCampfire(this, this.decorGroup, centerX + 80, centerY + 195, this.atmosphere);
+      placeCampfire(this, this.decorGroup, 340, 430, this.atmosphere); // hunters' camp
     }
     const dressed = dressZone({
       scene: this, decorGroup: this.decorGroup, obstacles: this.obstacles,
@@ -641,8 +647,8 @@ export class MainScene extends Phaser.Scene {
     this.decorRuntime.clear();
     for (const c of this.critters) c.destroy();
     this.critters.length = 0;
-    for (const c of this.questChickens) c.destroy();
-    this.questChickens.length = 0;
+    for (const qc of this.questCritters) qc.critter.destroy();
+    this.questCritters.length = 0;
     for (const qi of this.questItems) { qi.img.destroy(); qi.glint?.destroy(); }
     this.questItems.length = 0;
     if (this.boss) {
@@ -804,7 +810,10 @@ export class MainScene extends Phaser.Scene {
   // ─── NPCs ─────────────────────────────────────────────────────────────────
 
   private spawnNPCs(defs: NPCDefinition[]): void {
+    const finished = (id: string) => { const p = this.sideQuests[id]; return p !== undefined && p < 0; };
     for (const def of defs) {
+      if (def.untilQuestDone && finished(def.untilQuestDone)) continue;
+      if (def.afterQuestDone && !finished(def.afterQuestDone)) continue;
       const npc = new NPC(this, def);
       this.npcs.push(npc);
       this.zoneColliders.push(
@@ -1177,6 +1186,12 @@ export class MainScene extends Phaser.Scene {
     }
     if (enemyType === 'dragon' || enemyType === 'dragon-red') {
       this.progressSideQuests('kill_dragon');
+    }
+    if (enemyType === 'wolf') this.progressSideQuests('kill_wolf');
+    if (enemyType === 'guardian') {
+      this.progressSideQuests('kill_guardian');
+      this.cameras.main.shake(400, 0.01);
+      this.juice.showFloatingText(x, y - 40, 'Der Hüter ist erlöst', '#bbf7d0');
     }
     this.progressSideQuests('kill_any');
     this.gainXpWithCombo(XP_BY_ENEMY_TYPE[enemyType ?? ''] ?? XP_PER_ENEMY);
@@ -1807,17 +1822,26 @@ export class MainScene extends Phaser.Scene {
         if (have >= quest.goal) this.completeSideQuest(quest.id);
       }
     } else if (quest.kind === 'fetch' && quest.fetch?.zone === this.currentZone) {
-      this.spawnQuestItem(quest);
-    } else if (quest.kind === 'catch_chickens' && this.currentZone === 'grasslands') {
-      this.spawnQuestChickens(quest);
+      this.spawnQuestItems(quest);
+    } else if (quest.kind === 'catch' && quest.catch?.zone === this.currentZone) {
+      this.spawnQuestCritters(quest);
+    } else if (quest.kind === 'kill_guardian' && quest.guardian?.zone === this.currentZone) {
+      this.spawnGuardian(quest);
     }
   }
 
-  // ─── Zone life: animals, runaway hens, quest items, the bard's music ──────
+  /** One step of progress for one specific quest (fetch pickups, catches). */
+  private advanceSideQuest(questId: string): void {
+    const quest = SIDE_QUESTS.find(q => q.id === questId);
+    const p = this.sideQuests[questId];
+    if (!quest || p === undefined || p < 0) return;
+    this.sideQuests[questId] = p + 1;
+    if (p + 1 >= quest.goal) this.completeSideQuest(questId);
+    this.emitSideQuests();
+    this.saveCurrentState();
+  }
 
-  private static readonly HEN_SPOTS: Array<[number, number]> = [
-    [-150, -40], [250, -70], [-40, 205], [20, -235], [-380, 30], [300, 30],
-  ];
+  // ─── Zone life: animals, runaway hens, quest items, the bard's music ──────
 
   private spawnZoneLife(zone: ZoneId): void {
     const add = (texture: string, x: number, y: number, cfg: Partial<ConstructorParameters<typeof Critter>[1]>) => {
@@ -1840,36 +1864,51 @@ export class MainScene extends Phaser.Scene {
     for (const quest of SIDE_QUESTS) {
       const p = this.sideQuests[quest.id];
       if (p === undefined || p < 0 || p >= quest.goal) continue;
-      if (quest.kind === 'fetch' && quest.fetch?.zone === zone) this.spawnQuestItem(quest);
-      if (quest.kind === 'catch_chickens' && zone === 'grasslands') this.spawnQuestChickens(quest);
+      if (quest.kind === 'fetch' && quest.fetch?.zone === zone) this.spawnQuestItems(quest);
+      if (quest.kind === 'catch' && quest.catch?.zone === zone) this.spawnQuestCritters(quest);
+      if (quest.kind === 'kill_guardian' && quest.guardian?.zone === zone) this.spawnGuardian(quest);
     }
   }
 
-  private spawnQuestItem(quest: (typeof SIDE_QUESTS)[number]): void {
+  /** The corrupted forest guardian appears while its quest is active. */
+  private spawnGuardian(quest: (typeof SIDE_QUESTS)[number]): void {
+    const g = quest.guardian;
+    if (!g || this.enemies.some(e => e.enemyType === 'guardian' && e.active)) return;
+    this.spawnEnemies([{ tx: g.tx, ty: g.ty, axis: 'x', type: 'guardian' }]);
+  }
+
+  private spawnQuestItems(quest: (typeof SIDE_QUESTS)[number]): void {
     const f = quest.fetch;
     if (!f || !this.textures.exists(f.texture) || this.questItems.some(q => q.questId === quest.id)) return;
-    const x = f.tx * TILE_SIZE + TILE_SIZE / 2;
-    const y = f.ty * TILE_SIZE + TILE_SIZE / 2;
-    const img = this.add.image(x, y, f.texture).setOrigin(0.5, 0.92);
-    img.setScale((f.texture === 'animal-cat' ? 19 : 14) / img.width).setDepth(y);
-    let glint: Phaser.GameObjects.Image | null = null;
-    if (this.textures.exists('particle-soft')) {
-      glint = this.add.image(x, y - 8, 'particle-soft').setTint(0xfde68a)
-        .setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 1);
-      this.tweens.add({ targets: glint, alpha: { from: 0.25, to: 0.9 }, scale: { from: 1, to: 1.8 }, yoyo: true, repeat: -1, duration: 800 });
-      glint.once(Phaser.GameObjects.Events.DESTROY, () => this.tweens.killTweensOf(glint!));
+    // the first `progress` spots count as already found
+    const done = Math.max(0, this.sideQuests[quest.id] ?? 0);
+    for (const spot of f.spots.slice(done)) {
+      const x = spot.tx * TILE_SIZE + TILE_SIZE / 2;
+      const y = spot.ty * TILE_SIZE + TILE_SIZE / 2;
+      const img = this.add.image(x, y, f.texture).setOrigin(0.5, 0.92);
+      img.setScale(f.width / img.width).setDepth(y);
+      if (f.tint !== undefined) img.setTint(f.tint);
+      let glint: Phaser.GameObjects.Image | null = null;
+      if (this.textures.exists('particle-soft')) {
+        glint = this.add.image(x, y - 8, 'particle-soft').setTint(f.tint ?? 0xfde68a)
+          .setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 1);
+        this.tweens.add({ targets: glint, alpha: { from: 0.25, to: 0.9 }, scale: { from: 1, to: 1.8 }, yoyo: true, repeat: -1, duration: 800 });
+        glint.once(Phaser.GameObjects.Events.DESTROY, () => this.tweens.killTweensOf(glint!));
+      }
+      this.questItems.push({ questId: quest.id, img, glint });
     }
-    this.questItems.push({ questId: quest.id, img, glint });
   }
 
-  private spawnQuestChickens(quest: (typeof SIDE_QUESTS)[number]): void {
-    if (this.questChickens.length || !this.textures.exists('animal-hen')) return;
+  private spawnQuestCritters(quest: (typeof SIDE_QUESTS)[number]): void {
+    const c = quest.catch;
+    if (!c || !this.textures.exists(c.texture) || this.questCritters.some(q => q.questId === quest.id)) return;
     const left = quest.goal - Math.max(0, this.sideQuests[quest.id] ?? 0);
-    MainScene.HEN_SPOTS.slice(0, left).forEach(([dx, dy]) => {
-      this.questChickens.push(new Critter(this, {
-        texture: 'animal-hen', width: 19, x: centerX + dx, y: centerY + dy,
-        roam: 70, speed: 34, hop: 3, idleMotion: 'peck', flee: true,
-      }));
+    c.spots.slice(0, left).forEach(([dx, dy]) => {
+      this.questCritters.push({ questId: quest.id, critter: new Critter(this, {
+        texture: c.texture, width: c.width, x: centerX + dx, y: centerY + dy,
+        roam: 70, speed: 34, hop: c.glow ? 0 : 3, idleMotion: c.glow ? 'none' : 'peck', flee: true,
+        tint: c.tint, glow: c.glow,
+      }) });
     });
   }
 
@@ -1877,17 +1916,19 @@ export class MainScene extends Phaser.Scene {
     const px = this.player.x, py = this.player.y + 20; // feet
     for (const c of this.critters) c.update(delta, px, py);
 
-    for (let i = this.questChickens.length - 1; i >= 0; i--) {
-      const hen = this.questChickens[i];
-      hen.update(delta, px, py);
-      if (Phaser.Math.Distance.Between(hen.x, hen.y, px, py) < 26) {
-        this.juice.spawnParticleBurst(hen.x, hen.y - 8, 0xfef3c7, 10, 50, 420);
+    for (let i = this.questCritters.length - 1; i >= 0; i--) {
+      const { questId, critter } = this.questCritters[i];
+      critter.update(delta, px, py);
+      if (Phaser.Math.Distance.Between(critter.x, critter.y, px, py) < 26) {
+        const quest = SIDE_QUESTS.find(q => q.id === questId);
+        this.juice.spawnParticleBurst(critter.x, critter.y - 8, quest?.catch?.tint ?? 0xfef3c7, 10, 50, 420);
         SoundSystem.playPickup();
-        hen.destroy();
-        this.questChickens.splice(i, 1);
-        this.progressSideQuests('catch_chickens');
-        const p = this.sideQuests['jorin_chickens'];
-        this.juice.showFloatingText(px, py - 44, p !== undefined && p >= 0 ? `Huhn gefangen! (${p}/5)` : 'Alle Hühner gefangen!', '#fef3c7');
+        critter.destroy();
+        this.questCritters.splice(i, 1);
+        this.advanceSideQuest(questId);
+        const p = this.sideQuests[questId];
+        const label = quest?.catch?.found ?? 'Gefangen!';
+        this.juice.showFloatingText(px, py - 44, p !== undefined && p >= 0 ? `${label} (${p}/${quest?.goal})` : `${label} Alle!`, '#fef3c7');
       }
     }
 
@@ -1901,11 +1942,10 @@ export class MainScene extends Phaser.Scene {
       if (!quest) continue;
       SoundSystem.playPickup();
       this.juice.spawnParticleBurst(px, py - 10, 0xfde68a, 12, 60, 500);
-      this.juice.showFloatingText(px, py - 44, quest.fetch?.found ?? 'Gefunden!', '#fde68a');
-      this.sideQuests[quest.id] = quest.goal;
-      this.completeSideQuest(quest.id);
-      this.emitSideQuests();
-      this.saveCurrentState();
+      const before = this.sideQuests[quest.id] ?? 0;
+      const label = quest.fetch?.found ?? 'Gefunden!';
+      this.juice.showFloatingText(px, py - 44, quest.goal > 1 ? `${label} (${before + 1}/${quest.goal})` : label, '#fde68a');
+      this.advanceSideQuest(quest.id);
     }
 
     // the bard plays: little notes rise from his lute while he's on screen

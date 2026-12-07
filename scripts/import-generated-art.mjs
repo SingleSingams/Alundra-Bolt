@@ -73,6 +73,8 @@ const DECOR_MAX_EDGE = {
   'decor-void-crystal': 220, 'decor-signpost': 180,
   // village animals (Critter.ts; procedural hop/peck/graze motion)
   'animal-hen': 140, 'animal-cat': 140, 'animal-dog': 170, 'animal-sheep': 180,
+  // forest camp (Schritt 2)
+  'decor-tent': 260, 'decor-hunting-stand': 220, 'decor-fairy-ring': 300, 'decor-forest-shrine': 180,
 };
 
 async function fittedImage(key, file) {

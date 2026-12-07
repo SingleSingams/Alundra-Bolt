@@ -64,10 +64,14 @@ export const XP_BY_ENEMY_TYPE: Record<string, number> = {
   speedrunner:  6,
   dragon:       15,
   'dragon-red': 20,
+  wolf:         6,
+  guardian:     40,
 };
-export const MAX_LEVEL = 6;
-// Cumulative XP thresholds to reach levels 2–6
-export const XP_THRESHOLDS = [10, 30, 60, 100, 150] as const;
+// More quests and two more zones' worth of content (the "1 hour" plan):
+// the curve continues past level 6 instead of capping early.
+export const MAX_LEVEL = 10;
+// Cumulative XP thresholds to reach levels 2–10
+export const XP_THRESHOLDS = [10, 30, 60, 100, 150, 210, 280, 360, 450] as const;
 
 export const ENEMY_MAX_HP = 4;
 export const ENEMY_HIT_INVULN_MS = 240;
@@ -95,6 +99,8 @@ export const NPC_SPRITE_KEYS = [
   'npc-knight', 'npc-yara',
   // village (Schritt 1)
   'npc-hilde', 'npc-jorin', 'npc-tim', 'npc-ella', 'npc-liras', 'npc-ole', 'npc-agnes', 'npc-brann',
+  // forest (Schritt 2)
+  'npc-rowan', 'npc-morla', 'npc-pim', 'npc-jasper',
 ] as const;
 
 /** Painted village animals (single images; motion is procedural, Critter.ts). */
@@ -128,6 +134,11 @@ export const DRESSING: Record<string, DressingSpec> = {
   'decor-brazier':      { width: 26, block: [18, 10] },
   'decor-void-crystal': { width: 56, block: [40, 16] },
   'decor-signpost':     { width: 42 },
+  // Schritt 2 — the hunters' camp and the old forest
+  'decor-tent':          { width: 74, block: [58, 22] },
+  'decor-hunting-stand': { width: 58, block: [42, 18] },
+  'decor-fairy-ring':    { width: 116 },
+  'decor-forest-shrine': { width: 46, block: [34, 14] },
 };
 export const DRESSING_KEYS = Object.keys(DRESSING);
 
@@ -332,6 +343,8 @@ export const GOLD_BY_ENEMY_TYPE: Record<string, number> = {
   shielder: 5,     // orc
   dragon: 8,
   'dragon-red': 8,
+  wolf: 3,
+  guardian: 40,
 };
 export const GOLD_DROP_VARIANCE = 0.25;
 export const GOLD_BOSS = 50;

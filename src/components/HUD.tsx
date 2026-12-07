@@ -275,14 +275,16 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
   const activeSide = (sideQuests ?? []).filter(q => !q.done);
   const xpPct = nextLevelXp ? Math.min(xp / nextLevelXp, 1) : 1;
 
+  // side effects (onMapToggle → game event) stay outside the state updaters
   const toggleBag = useCallback(() => {
     setBagOpen(v => !v);
-    setMapOpen(prev => { if (prev) onMapToggle?.(false); return false; });
-  }, [onMapToggle]);
+    if (mapOpen) { setMapOpen(false); onMapToggle?.(false); }
+  }, [mapOpen, onMapToggle]);
   const toggleMap = useCallback(() => {
-    setMapOpen(v => { onMapToggle?.(!v); return !v; });
+    setMapOpen(!mapOpen);
+    onMapToggle?.(!mapOpen);
     setBagOpen(false);
-  }, [onMapToggle]);
+  }, [mapOpen, onMapToggle]);
 
   useEffect(() => {
     const prev = prevHpRef.current;

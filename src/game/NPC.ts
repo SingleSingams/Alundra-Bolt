@@ -18,6 +18,10 @@ export interface NPCDefinition {
   isShop?: boolean;
   /** If set, interacting opens the crafting screen for this station. */
   station?: CraftStation;
+  /** Only here until this side quest is finished (e.g. a lost apprentice). */
+  untilQuestDone?: string;
+  /** Only here once this side quest is finished (he made it home). */
+  afterQuestDone?: string;
 }
 
 export class NPC extends Phaser.GameObjects.Container {

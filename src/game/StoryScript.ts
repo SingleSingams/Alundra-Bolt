@@ -131,6 +131,10 @@ export const NPC_BARKS: Record<string, string[]> = {
   ole: ['Ohne meinen Ring fühl ich mich nackt.', 'Früher hab ich Forellen mit der Hand gefangen!', 'Der Wald war mal freundlich, weißt du.'],
   agnes: ['Komm zu mir, wenn du Heilung brauchst, Kind.', 'Die Kapelle steht allen offen.', 'Das Licht verlässt uns nicht.'],
   brann: ['Holz für den Winter… wenn die Schatten mich lassen.', 'In den Wald? Nicht ohne meine Axt.', 'Pass auf, wo du hintrittst — Splitter!'],
+  rowan: ['Psst — Spuren. Frisch.', 'Ein Pfeil, ein Wolf. So rechne ich.', 'Bleib vom tiefen Wald weg. Oder komm mit Bogen.'],
+  morla: ['Hihi! Pilze, Pilze, Pilze…', 'Riechst du das? Das Lied, unter den Wurzeln.', 'Der Singvogel wacht. Immer noch.'],
+  pim: ['Tränke! Schilde! Kuriositäten!', 'Pim hat alles — fast alles!', 'Frisch aus dem Rucksack!'],
+  jasper: ['Hallo? Ist da wer? … Bitte sei kein Wolf.', 'Welcher Baum war nochmal links?'],
 };
 
 // ─── One-time story beats (first zone entry / key events) ────────────────────
@@ -440,12 +444,16 @@ export type SideQuestKind =
   | 'kill_dragon'
   | 'kill_any'
   | 'talk_npc'
-  /** find something lying in the world (see `fetch`) — walk over it */
+  /** find things lying in the world (see `fetch`) — walk over each */
   | 'fetch'
-  /** catch runaway hens in the village (they flee, but tire quickly) */
-  | 'catch_chickens'
+  /** catch fleeing creatures (see `catch`): they run, but tire quickly */
+  | 'catch'
   /** collect song shards (counts shards found before the quest, too) */
-  | 'collect_shards';
+  | 'collect_shards'
+  /** shadow wolves (forest) */
+  | 'kill_wolf'
+  /** the corrupted forest guardian — appears while the quest is active */
+  | 'kill_guardian';
 
 export type SideQuestRewardItem = 'potion' | 'shield_charge' | 'sword_upgrade' | 'heal_full';
 
@@ -459,8 +467,12 @@ export interface SideQuestDef {
   kind: SideQuestKind;
   /** For talk_npc quests: the NPC to deliver the message to. */
   targetNpc?: string;
-  /** For fetch quests: what lies where (tile coords), and the pickup text. */
-  fetch?: { zone: ZoneId; tx: number; ty: number; texture: string; found: string };
+  /** For fetch quests: what lies where (one tile per item; goal = count). */
+  fetch?: { zone: ZoneId; spots: Array<{ tx: number; ty: number }>; texture: string; width: number; tint?: number; found: string };
+  /** For catch quests: the creatures and where they start (px offsets from the zone centre). */
+  catch?: { zone: ZoneId; texture: string; width: number; tint?: number; glow?: boolean; spots: Array<[number, number]>; found: string };
+  /** For kill_guardian: where the mini-boss waits while the quest is active. */
+  guardian?: { zone: ZoneId; tx: number; ty: number };
   rewardXp: number;
   rewardGold: number;
   rewardItem?: SideQuestRewardItem;
@@ -682,7 +694,11 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     title: 'Hühner-Chaos',
     desc: 'Fange 5 entlaufene Hühner im Dorf.',
     goal: 5,
-    kind: 'catch_chickens',
+    kind: 'catch',
+    catch: {
+      zone: 'grasslands', texture: 'animal-hen', width: 19, found: 'Huhn gefangen!',
+      spots: [[-150, -40], [250, -70], [-40, 205], [20, -235], [-380, 30]],
+    },
     rewardXp: 14,
     rewardGold: 18,
     rewardItem: 'potion',
@@ -707,7 +723,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     desc: 'Finde Ellas Katze Minka im Wald.',
     goal: 1,
     kind: 'fetch',
-    fetch: { zone: 'forest', tx: 31, ty: 14, texture: 'animal-cat', found: 'Minka gefunden!' },
+    fetch: { zone: 'forest', spots: [{ tx: 31, ty: 14 }], texture: 'animal-cat', width: 19, found: 'Minka gefunden!' },
     rewardXp: 14,
     rewardGold: 10,
     rewardItem: 'shield_charge',
@@ -756,7 +772,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     desc: 'Finde Oles Ring beim Lagerfeuer im Wald.',
     goal: 1,
     kind: 'fetch',
-    fetch: { zone: 'forest', tx: 18, ty: 29, texture: 'quest-ring', found: 'Oles Ring gefunden!' },
+    fetch: { zone: 'forest', spots: [{ tx: 18, ty: 29 }], texture: 'quest-ring', width: 14, found: 'Oles Ring gefunden!' },
     rewardXp: 16,
     rewardGold: 25,
     rewardLabel: '+16 XP & 25 Gold',
@@ -771,6 +787,177 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     doneLines: [
       'Mein Ring! (Er steckt ihn an, die Hand zittert.) Jetzt komm ich wieder immer heim. Und du hoffentlich auch.',
       'Nimm das. Hab ich für schlechte Zeiten gespart. Das hier sind gute Zeiten.',
+    ],
+  },
+  // ── Schritt 2: Wald & Wege ────────────────────────────────────────────────
+  {
+    id: 'rowan_wolves',
+    giver: 'rowan',
+    title: 'Die Schattenwölfe',
+    desc: 'Erlege 4 Schattenwölfe im tiefen Wald.',
+    goal: 4,
+    kind: 'kill_wolf',
+    rewardXp: 28,
+    rewardGold: 30,
+    rewardItem: 'potion',
+    rewardLabel: '+28 XP, 30 Gold & Heiltrank',
+    offerLines: [
+      'Du willst helfen? Dann hör zu. Die Wölfe in diesem Wald waren nie zahm. Aber sie waren Wölfe. Jetzt sind sie Schatten mit Zähnen.',
+      'Sie haben meine Leute aus dem Lager vertrieben. Einer nach dem anderen ist ins Dorf zurück. Ich bin geblieben. Irgendwer muss.',
+      'Erlege vier von ihnen. Sie sind schnell — weich aus, wenn sie springen, und schlag zu, wenn sie landen.',
+    ],
+    activeLines: [
+      'Vier Wölfe, Ritter. Sie jagen im tiefen Wald, abseits des Weges. Du hörst sie, bevor du sie siehst.',
+    ],
+    doneLines: [
+      '(Sie lässt den Bogen sinken.) Vier. Ich habe mitgezählt. Die Nacht wird heute stiller.',
+      'Weißt du, was seltsam war? Als sie fielen, war da kein Blut. Nur Rauch. Und für einen Moment… graues Fell. Ganz normales Fell.',
+      'Die Leere nimmt sich, was lebt, und macht Schatten daraus. Nimm den Trank. Und komm wieder, wenn du eine Jagdpartnerin brauchst.',
+    ],
+  },
+  {
+    id: 'morla_mushrooms',
+    giver: 'morla',
+    title: 'Leuchtpilze',
+    desc: 'Finde 3 blau schimmernde Leuchtpilze für Morla.',
+    goal: 3,
+    kind: 'fetch',
+    fetch: {
+      zone: 'forest', texture: 'decor-mushrooms', width: 20, tint: 0x7dd3fc, found: 'Leuchtpilz gefunden!',
+      spots: [{ tx: 6, ty: 28 }, { tx: 24, ty: 38 }, { tx: 39, ty: 27 }],
+    },
+    rewardXp: 20,
+    rewardGold: 20,
+    rewardItem: 'heal_full',
+    rewardLabel: '+20 XP, 20 Gold & Pilzsuppe (volle Heilung)',
+    offerLines: [
+      'Ritter! Du hast gute Augen, ja? Junge Augen. Meine sehen nur noch Pilze, die schon in der Suppe sind.',
+      'Ich brauche Leuchtpilze. Sie wachsen nur, wo das Lied noch unter der Erde summt. Drei Stück. Sie schimmern blau — du kannst sie nicht verfehlen. Außer du verfehlst sie.',
+      'Einer wächst im Westen, einer tief im Süden, einer ganz im Osten. Der Wald versteckt sie gern. Der Wald ist ein Schelm.',
+    ],
+    activeLines: [
+      'Drei Leuchtpilze, blau schimmernd: Westen, tiefer Süden, ganz im Osten. Hihi — nicht essen!',
+    ],
+    doneLines: [
+      'Oh, oh, OH! Sieh sie dir an! Die leuchten ja noch! Dann ist das Lied noch nicht verloren.',
+      'Weißt du, warum sie leuchten? Weil Aelindras Lied in ihren Wurzeln schläft. Wo das Lied stirbt, werden sie grau. Sie sind… Zeugen.',
+      'Hier, iss das. Pilzsuppe. Nein, nicht DIESE Pilze. Andere. Bessere. Meistens.',
+    ],
+  },
+  {
+    id: 'pim_wares',
+    giver: 'pim',
+    title: 'Pims verlorene Ware',
+    desc: 'Finde Pims 3 Kisten, die er auf der Flucht im Wald verloren hat.',
+    goal: 3,
+    kind: 'fetch',
+    fetch: {
+      zone: 'forest', texture: 'decor-crates', width: 24, found: 'Pims Kiste gefunden!',
+      spots: [{ tx: 17, ty: 6 }, { tx: 29, ty: 37 }, { tx: 34, ty: 19 }],
+    },
+    rewardXp: 18,
+    rewardGold: 40,
+    rewardLabel: '+18 XP & 40 Gold',
+    offerLines: [
+      'Ah, ein Kunde! Oder… ein Retter? Heute bin ich nicht wählerisch.',
+      'Die Wölfe haben mich angesprungen, kurz hinter dem Dorf. Ich bin gerannt — Pim ist schnell, wenn er muss! Mein Rucksack nicht so sehr. Drei Kisten sind runtergefallen.',
+      'Eine im Norden, eine im Süden, eine im Osten, glaube ich. Ich glaube viel, wenn ich renne. Bring sie mir zurück, und ich zahle in echtem Gold!',
+    ],
+    activeLines: [
+      'Drei Kisten, Kael: Norden, Süden, Osten. Mit „PIM" draufgemalt. In schöner Schrift!',
+    ],
+    doneLines: [
+      'Meine Kisten! Mein Porzellan! Mein… (Er öffnet eine.) Das Porzellan ist hin. Aber die Kiste ist heil! Das zählt!',
+      'Ein Händler vergisst nie, wer ihm hilft. Pim vergisst eigentlich viel, aber DAS nicht.',
+      'Hier — Gold. Echtes. Ich hab reingebissen.',
+    ],
+  },
+  {
+    id: 'brann_jasper',
+    giver: 'brann',
+    title: 'Wo steckt Jasper?',
+    desc: 'Finde Branns Lehrling Jasper im Nordosten des Waldes.',
+    goal: 1,
+    kind: 'talk_npc',
+    targetNpc: 'jasper',
+    rewardXp: 20,
+    rewardGold: 20,
+    rewardItem: 'shield_charge',
+    rewardLabel: '+20 XP, 20 Gold & Schild-Ladung',
+    offerLines: [
+      'Kael, du gehst doch in den Wald? Mein Lehrling, Jasper. Fünfzehn Jahre, zwei linke Hände, ein gutes Herz.',
+      'Ich hab ihn gestern Holz holen geschickt. Nur bis zum Waldrand. Er ist nicht zurückgekommen.',
+      'Er läuft immer nach Nordosten, wenn er Angst hat — keine Ahnung, warum. Find ihn und sag ihm, er soll heimkommen. Sag ihm… ich bin nicht böse.',
+    ],
+    activeLines: [
+      'Jasper, Kael. Im Nordosten des Waldes. Blonder Schopf, viel zu großes Hemd.',
+    ],
+    targetLines: [
+      'M-Meister Brann schickt dich? Er ist bestimmt wütend. Ich hab die Axt fallen lassen. Zweimal.',
+      '…Er ist NICHT böse? Er hat „nicht böse" gesagt? (Er strahlt.) Dann geh ich heim! Sofort! Nach… welche Richtung war heim nochmal?',
+      'Westen. Immer der Straße nach. Danke, Ritter!',
+    ],
+    doneLines: [
+      'Er ist wieder da. Kam heim, als die Sonne unterging, mit Moos im Haar und einem Grinsen im Gesicht.',
+      '(Brann räuspert sich.) Ich hab ihm Suppe gemacht. Erzähl das keinem.',
+      'Hier, eine Schildladung. Hat mir mein alter Meister geschenkt. Gute Leute verdienen gutes Eisen.',
+    ],
+  },
+  {
+    id: 'lina_wisps',
+    giver: 'lina',
+    title: 'Lichter für Lina',
+    desc: 'Fange 3 Irrlichter beim Feenring im Norden des Waldes.',
+    goal: 3,
+    kind: 'catch',
+    catch: {
+      zone: 'forest', texture: 'particle-soft', width: 24, tint: 0x67e8f9, glow: true, found: 'Irrlicht gefangen!',
+      // around the fairy ring at (684, 300) = centre + (-20, -404)
+      spots: [[-90, -400], [60, -430], [-10, -335]],
+    },
+    rewardXp: 18,
+    rewardGold: 15,
+    rewardItem: 'potion',
+    rewardLabel: '+18 XP, 15 Gold & Heiltrank',
+    offerLines: [
+      'Pssst. Siehst du die Lichter oben beim Pilzkreis? Die tanzen nachts. Und tagsüber auch, wenn keiner hinsieht.',
+      'Ich will sie fangen, aber die sind schneller als ich. Und ich bin SEHR schnell. Fast so schnell wie ein Huhn.',
+      'Fängst du mir drei? Sie werden müde, wenn man sie jagt. Dann musst du nur noch hingehen. Ganz sanft!',
+    ],
+    activeLines: [
+      'Beim Pilzkreis im Norden! Lauf ihnen nach, bis sie müde werden. Ganz sanft, ja?',
+    ],
+    doneLines: [
+      '(Sie hält die drei Lichter in den Händen. Sie summen. Lina summt mit.) Hörst du das? Die kennen das Lied!',
+      'Die alte Mira sagt, Irrlichter sind Erinnerungen, die nicht schlafen können. Vielleicht erinnern die sich an jemanden.',
+      '(Sie lässt sie frei. Sie tanzen um deinen Kopf und verblassen.) Die waren nur zu Besuch. Hier — das hab ich gefunden. Brauchst du bestimmt mehr als ich.',
+    ],
+  },
+  {
+    id: 'theron_guardian',
+    giver: 'theron',
+    title: 'Der verderbte Hüter',
+    desc: 'Erlöse den Waldhüter auf der Lichtung im Südwesten.',
+    goal: 1,
+    kind: 'kill_guardian',
+    guardian: { zone: 'forest', tx: 9, ty: 35 },
+    rewardXp: 45,
+    rewardGold: 50,
+    rewardItem: 'sword_upgrade',
+    rewardLabel: '+45 XP, 50 Gold & Schwert-Verbesserung',
+    offerLines: [
+      'Ritter. Setz dich. Nein? Auch gut. Ich erzähle dir trotzdem eine Geschichte.',
+      'Dieser Wald hatte einen Hüter. Kein Mensch — ein Baumwesen, älter als das Dorf. Er bewachte den Schrein, an dem Arthos vor hundert Jahren gebetet hat, bevor er nach Osten zog.',
+      'Seit die Leere stärker wird, ist der Hüter… krank. Seine Rinde reißt, und darunter leuchtet es violett. Er steht auf der Lichtung im Südwesten und lässt niemanden mehr durch.',
+      'Erlöse ihn, Kael. Das ist keine Jagd. Das ist ein Abschied.',
+    ],
+    activeLines: [
+      'Die Lichtung im Südwesten, zwischen den alten Steinen. Er ist groß und langsam — aber wenn er trifft, trifft er hart. Weich aus!',
+    ],
+    doneLines: [
+      'Ich hab es gespürt. Der ganze Wald hat ausgeatmet.',
+      'Weißt du, was das Schlimmste an der Leere ist? Sie macht nichts Neues. Sie nimmt das, was beschützt, und dreht es um. Wie einen Handschuh.',
+      '(Er sieht nach Osten.) Behalte das im Kopf, wenn du da reingehst. Und nimm das — Arthos\' alter Schleifstein. Mein Großvater hat ihn aufgehoben. Jetzt gehört er dir.',
     ],
   },
 ];

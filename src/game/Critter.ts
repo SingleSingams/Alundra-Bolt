@@ -25,6 +25,9 @@ export interface CritterConfig {
   flee?: boolean;
   /** stays put (a sitting cat) */
   still?: boolean;
+  tint?: number;
+  /** additive glow + gentle pulse (will-o'-wisps) */
+  glow?: boolean;
 }
 
 export class Critter {
@@ -53,6 +56,11 @@ export class Critter {
     this.shadow = scene.add.image(cfg.x, cfg.y, 'shadow-actor')
       .setDisplaySize(cfg.width * 0.8, Math.max(5, cfg.width * 0.24)).setAlpha(0.7).setDepth(0.12);
     this.img = scene.add.image(cfg.x, cfg.y, cfg.texture).setOrigin(0.5, 0.94).setScale(this.baseScale);
+    if (cfg.tint !== undefined) this.img.setTint(cfg.tint);
+    if (cfg.glow) {
+      this.img.setBlendMode(Phaser.BlendModes.ADD);
+      this.shadow.setAlpha(0.25);
+    }
     this.img.setFlipX(Math.random() < 0.5);
     this.img.setDepth(cfg.y);
   }
@@ -118,6 +126,11 @@ export class Critter {
       else if (cfg.idleMotion === 'graze') squash = 1 - Math.max(0, Math.sin(this.t * 4)) * 0.05;
     } else {
       squash = 1 + Math.sin(this.t * 2.2) * 0.015; // breathing
+    }
+    if (cfg.glow) {
+      // wisps float and pulse instead of hopping
+      lift = 10 + Math.sin(this.t * 3) * 4;
+      this.img.setAlpha(0.65 + Math.sin(this.t * 5) * 0.3);
     }
     this.img.setAngle(angle);
     this.img.setScale(this.baseScale, this.baseScale * squash);
