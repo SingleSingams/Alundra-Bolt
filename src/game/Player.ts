@@ -80,6 +80,8 @@ export class Player extends Phaser.GameObjects.Container {
   private dodgeDirY = 1;
   private dodgeCooldown = 0;
   private dodgeSkilled = false;
+  /** Windläufer aspect: shorter dodge cooldown */
+  private dodgeCooldownMult = 1;
   private knockTimer = 0;
   private knockVX = 0;
   private knockVY = 0;
@@ -612,7 +614,7 @@ export class Player extends Phaser.GameObjects.Container {
   /** Dodge roll: a short directional burst with full i-frames and a spin. */
   private startDodge(): void {
     this.isJumping = true;
-    this.dodgeCooldown = this.dodgeSkilled ? DODGE_COOLDOWN_SKILLED : DODGE_COOLDOWN;
+    this.dodgeCooldown = (this.dodgeSkilled ? DODGE_COOLDOWN_SKILLED : DODGE_COOLDOWN) * this.dodgeCooldownMult;
     this.invincibleTimer = Math.max(this.invincibleTimer, DODGE_DURATION);
     this.scene.game.events.emit(GAME_EVENTS.PLAYER_JUMP);
 
@@ -656,6 +658,11 @@ export class Player extends Phaser.GameObjects.Container {
       this.scene.game.events.emit(GAME_EVENTS.PLAYER_LAND);
       this.spawnLandDust();
     });
+  }
+
+  /** Gear can speed up the roll's recovery (1 = normal). */
+  setDodgeCooldownMult(mult: number): void {
+    this.dodgeCooldownMult = Math.max(0.3, Math.min(1, mult));
   }
 
   /** Marks the dodge as upgraded by the 'dash' skill. */

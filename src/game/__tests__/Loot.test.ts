@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   generateItem, gearStats, rollRarity, salvageYield, itemScore, isItem, formatStat,
+  upgradeItem, rerollItem, forgeCost, displayName, FORGE_MAX_TIER,
   ITEM_SLOTS, ASPECTS, GEAR_CAPS, ZONE_TIER, type Item, type Rarity,
 } from '../Loot';
 import { ZONE_ORDER } from '../constants';
@@ -99,5 +100,57 @@ describe('salvage & display', () => {
   it('rejects malformed save entries', () => {
     expect(isItem({ id: 'x', slot: 'hat' })).toBe(false);
     expect(isItem(null)).toBe(false);
+  });
+});
+
+describe('Torvin\'s forge', () => {
+  const sword = (rarity: Rarity, tier = 2, extra: Partial<Item['stats']> = {}): Item => ({
+    id: 'f', slot: 'weapon', rarity, name: 'x', tier, stats: { damage: 2, ...extra },
+  });
+
+  it('refining lifts the tier and every stat, and counts the forging', () => {
+    const before = sword('rare', 2, { crit: 4, fury: 10 });
+    const after = upgradeItem(before);
+    expect(after.tier).toBe(3);
+    expect(after.forged).toBe(1);
+    for (const k of Object.keys(before.stats) as Array<keyof Item['stats']>) {
+      expect(after.stats[k]!).toBeGreaterThan(before.stats[k]!);
+    }
+    expect(displayName(upgradeItem(after))).toMatch(/\+2$/);
+  });
+
+  it('refining stops at the top tier and costs nothing there', () => {
+    const top = sword('magic', FORGE_MAX_TIER);
+    expect(upgradeItem(top)).toBe(top);
+    expect(forgeCost(top, 'upgrade')).toBeNull();
+  });
+
+  it('re-rolling keeps the slot stat and rerolls the extras', () => {
+    let x = 0.2;
+    const rng = () => (x = (x * 7.31 + 0.137) % 1);
+    const before = sword('rare', 3, { crit: 1, fury: 1 });
+    const after = rerollItem(before, rng);
+    expect(after.stats.damage).toBe(before.stats.damage);
+    const extras = Object.keys(after.stats).filter(k => k !== 'damage');
+    expect(extras.length).toBeGreaterThanOrEqual(1);
+    expect(after.tier).toBe(before.tier);
+    // commons have nothing to re-roll
+    expect(forgeCost(sword('common'), 'reroll')).toBeNull();
+  });
+
+  it('better and deeper gear costs more to work', () => {
+    const c = (r: Rarity, t: number) => forgeCost(sword(r, t), 'upgrade')!.gold;
+    expect(c('magic', 2)).toBeGreaterThan(c('common', 2));
+    expect(c('legendary', 2)).toBeGreaterThan(c('rare', 2));
+    expect(c('rare', 4)).toBeGreaterThan(c('rare', 2));
+    expect(forgeCost(sword('legendary', 3), 'upgrade')!.mats.essence).toBeGreaterThan(0);
+  });
+
+  it('every aspect has a description and fits two slots', () => {
+    for (const a of Object.values(ASPECTS)) {
+      expect(a.desc.length).toBeGreaterThan(10);
+      expect(a.slots.length).toBe(2);
+    }
+    expect(Object.keys(ASPECTS).length).toBeGreaterThanOrEqual(11);
   });
 });

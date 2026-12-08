@@ -29,6 +29,7 @@ import { Difficulty, isDifficulty, type DifficultyId } from './Difficulty';
 import {
   generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE,
   type Item as LootItem, type ItemSlot, type GearStats, type Rarity,
+  forgeCost, upgradeItem, rerollItem, displayName, type ForgeAction,
 } from './Loot';
 import {
   TILE_SIZE,
@@ -505,6 +506,7 @@ export class MainScene extends Phaser.Scene {
       this.interactionMgr.closeDialog();
     }, this);
     this.game.events.on(GAME_EVENTS.CRAFT, this.handleCraft, this);
+    this.game.events.on(GAME_EVENTS.FORGE_ITEM, this.handleForge, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_EQUIP, this.equipItem, this);
@@ -549,6 +551,7 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.SHOP_BUY, this.handleShopBuy, this);
       this.game.events.off(GAME_EVENTS.SHOP_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.CRAFT, this.handleCraft, this);
+      this.game.events.off(GAME_EVENTS.FORGE_ITEM, this.handleForge, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_EQUIP, this.equipItem, this);
@@ -2198,11 +2201,40 @@ export class MainScene extends Phaser.Scene {
   }
 
   private openCrafting(npcName: string, station: 'forge' | 'alchemy'): void {
+    // the forge also works on the worn gear: send it along
+    if (station === 'forge') this.emitInventory();
+    this.emitMaterialsChange();
     this.game.events.emit(GAME_EVENTS.CRAFT_OPEN, {
       npcName,
       station,
       materials: { ...this.materials },
     });
+  }
+
+  /** Torvin refines (tier +1) or re-rolls an equipped item for gold + materials. */
+  private handleForge(data: { slot: ItemSlot; action: ForgeAction }): void {
+    const item = this.equipment[data.slot];
+    if (!item) return;
+    const cost = forgeCost(item, data.action);
+    if (!cost || this.gold < cost.gold) return;
+    for (const [mat, n] of Object.entries(cost.mats) as Array<[MaterialId, number]>) {
+      if ((this.materials[mat] ?? 0) < n) return;
+    }
+    for (const [mat, n] of Object.entries(cost.mats) as Array<[MaterialId, number]>) {
+      this.materials[mat] = (this.materials[mat] ?? 0) - n;
+    }
+    this.addGold(-cost.gold, false);
+    const forged = data.action === 'upgrade' ? upgradeItem(item) : rerollItem(item);
+    this.equipment[data.slot] = forged;
+    this.refreshGear();
+    this.emitInventory();
+    this.emitMaterialsChange();
+    SoundSystem.playAttack(true);
+    SoundSystem.playCoin();
+    this.juice.spawnParticleBurst(this.player.x, this.player.y - 10, 0xfb923c, 12, 45, 450);
+    this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
+      `Schmiede: ${data.action === 'upgrade' ? 'Veredelt' : 'Neu geschmiedet'} — ${displayName(forged)}`);
+    this.saveCurrentState();
   }
 
   private handleCraft(data: { recipeId: string; npcName: string }): void {

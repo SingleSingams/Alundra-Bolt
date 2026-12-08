@@ -31,6 +31,7 @@ import { PauseMenu } from './PauseMenu';
 import { TouchControls } from './TouchControls';
 import { LoadingScreen } from './LoadingScreen';
 import { SkillChoiceScreen } from './SkillChoiceScreen';
+import type { ForgeAction } from '../game/Loot';
 import type { DifficultyId } from '../game/Difficulty';
 import { MainMenuScreen } from './MainMenuScreen';
 import { VictoryScreen } from './VictoryScreen';
@@ -275,6 +276,10 @@ export function GameCanvas() {
     if (cur) gameRef.current?.events.emit(GAME_EVENTS.CRAFT, { recipeId, npcName: cur.npcName });
   }, []);
 
+  const handleForge = useCallback((slot: ItemSlot, action: ForgeAction) => {
+    gameRef.current?.events.emit(GAME_EVENTS.FORGE_ITEM, { slot, action });
+  }, []);
+
   const handleCraftClose = useCallback(() => {
     setCrafting(null);
     gameRef.current?.events.emit(GAME_EVENTS.CRAFT_CLOSE);
@@ -504,17 +509,19 @@ export function GameCanvas() {
         const isNew = questCompleteNotice.startsWith('Neue Aufgabe: ') || !!unlock;
         const isPuzzle = questCompleteNotice.startsWith('Rätsel: ') || questCompleteNotice.startsWith('Tipp: ');
         const isTip = questCompleteNotice.startsWith('Tipp: ');
+        const isForge = questCompleteNotice.startsWith('Schmiede: ');
         const isDone = questCompleteNotice.includes('erfüllt') || questCompleteNotice.startsWith('Erfüllt: ');
         const isTurnIn = questCompleteNotice.includes(' abgegeben!');
-        const header = unlock ? unlock[1] : isNew ? 'Neue Aufgabe' : isTip ? 'Tipp' : isPuzzle ? 'Verlies'
+        const header = unlock ? unlock[1] : isNew ? 'Neue Aufgabe' : isTip ? 'Tipp' : isForge ? 'Schmiede' : isPuzzle ? 'Verlies'
           : isDone ? 'Aufgabe erfüllt!' : isTurnIn ? 'Belohnung' : 'Gefunden';
         const body = unlock ? questCompleteNotice.slice(unlock[0].length)
           : isNew ? questCompleteNotice.slice('Neue Aufgabe: '.length)
           : isTip ? questCompleteNotice.slice('Tipp: '.length)
+          : isForge ? questCompleteNotice.slice('Schmiede: '.length)
           : questCompleteNotice.startsWith('Erfüllt: ') ? questCompleteNotice.slice('Erfüllt: '.length)
           : isPuzzle ? questCompleteNotice.slice('Rätsel: '.length) : questCompleteNotice;
-        const box = isNew ? 'bg-sky-950/85 border-sky-400/70' : isPuzzle ? 'bg-stone-950/85 border-amber-500/70' : 'bg-emerald-900/85 border-emerald-400/70';
-        const head = isNew ? 'text-sky-300' : isPuzzle ? 'text-amber-300' : 'text-emerald-300';
+        const box = isNew ? 'bg-sky-950/85 border-sky-400/70' : isPuzzle || isForge ? 'bg-stone-950/85 border-amber-500/70' : 'bg-emerald-900/85 border-emerald-400/70';
+        const head = isNew ? 'text-sky-300' : isPuzzle || isForge ? 'text-amber-300' : 'text-emerald-300';
         return (
           <div className="absolute top-[18%] left-1/2 -translate-x-1/2 pointer-events-none z-50 text-center max-w-[70vw]">
             <div className={`border text-emerald-50 px-3 py-1 rounded-lg shadow-xl ${box}`}>
@@ -585,8 +592,11 @@ export function GameCanvas() {
         isOpen={crafting !== null}
         npcName={crafting?.npcName ?? ''}
         station={crafting?.station ?? null}
-        materials={crafting?.materials ?? {}}
+        materials={materials}
         onCraft={handleCraft}
+        equipped={inventoryData?.equipped ?? {}}
+        gold={gold}
+        onForge={handleForge}
         onClose={handleCraftClose}
       />
       {gameStarted && !loaded && <LoadingScreen progress={loadProgress} />}

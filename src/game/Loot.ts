@@ -9,7 +9,8 @@ import type { ZoneId, MaterialId } from './constants';
 export type ItemSlot = 'weapon' | 'helm' | 'chest' | 'gloves' | 'boots' | 'amulet';
 export type Rarity = 'common' | 'magic' | 'rare' | 'legendary';
 export type StatId = 'damage' | 'armor' | 'life' | 'atkSpeed' | 'crit' | 'moveSpeed' | 'fury';
-export type AspectId = 'shockwave' | 'firetrail' | 'vortex' | 'bloodrage' | 'thorns' | 'song';
+export type AspectId = 'shockwave' | 'firetrail' | 'vortex' | 'bloodrage' | 'thorns' | 'song'
+  | 'chainlight' | 'ward' | 'counter' | 'swiftroll' | 'executioner';
 
 export interface Item {
   id: string;
@@ -20,6 +21,8 @@ export interface Item {
   tier: number;
   stats: Partial<Record<StatId, number>>;
   aspect?: AspectId;
+  /** times Torvin has refined it (shown as "+N") */
+  forged?: number;
 }
 
 export const ITEM_SLOTS: ItemSlot[] = ['weapon', 'helm', 'chest', 'gloves', 'boots', 'amulet'];
@@ -53,11 +56,11 @@ const STAT_BASE: Record<StatId, [number, number]> = {
   damage: [1, 1], armor: [3, 5], life: [1, 1], atkSpeed: [4, 6], crit: [2, 3], moveSpeed: [3, 4], fury: [8, 12],
 };
 const STAT_CAP_PER_ITEM: Record<StatId, number> = {
-  damage: 4, armor: 14, life: 3, atkSpeed: 15, crit: 9, moveSpeed: 10, fury: 30,
+  damage: 6, armor: 14, life: 3, atkSpeed: 15, crit: 9, moveSpeed: 10, fury: 30,
 };
 /** Total caps after summing all gear (keeps the game winnable and sane). */
 export const GEAR_CAPS: Record<StatId, number> = {
-  damage: 14, armor: 50, life: 8, atkSpeed: 45, crit: 35, moveSpeed: 30, fury: 100,
+  damage: 18, armor: 50, life: 8, atkSpeed: 45, crit: 35, moveSpeed: 30, fury: 100,
 };
 
 /** The slot's own stat (always present) and what it may roll as extras. */
@@ -86,6 +89,11 @@ export const ASPECTS: Record<AspectId, { name: string; desc: string; slots: Item
   bloodrage: { name: 'Blutrausch', desc: '+50 maximale Wut, Fähigkeiten kosten 20 % weniger.', slots: ['helm', 'amulet'] },
   thorns:    { name: 'Dornenpanzer', desc: 'Wer dich trifft, wird selbst getroffen (Schaden rundum).', slots: ['chest', 'helm'] },
   song:      { name: 'Lied von Aelindra', desc: '+30 % Schaden, solange du volle Gesundheit hast.', slots: ['amulet', 'weapon'] },
+  chainlight:  { name: 'Kettenblitz', desc: 'Kritische Treffer springen als Blitz auf zwei weitere Gegner über.', slots: ['weapon', 'gloves'] },
+  ward:        { name: 'Schutz der Ahnen', desc: 'Perfektes Ausweichen gibt eine Schild-Ladung (alle 8 s).', slots: ['helm', 'chest'] },
+  counter:     { name: 'Konterklinge', desc: 'Nach perfektem Ausweichen trifft dein nächster Hieb dreifach.', slots: ['weapon', 'boots'] },
+  swiftroll:   { name: 'Windläufer', desc: 'Die Ausweichrolle ist 40 % schneller wieder bereit.', slots: ['boots', 'chest'] },
+  executioner: { name: 'Henkersbeil', desc: '+50 % Schaden gegen Gegner unter einem Drittel Gesundheit.', slots: ['weapon', 'amulet'] },
 };
 
 /** Zone → item tier (deeper = stronger). */
@@ -126,6 +134,15 @@ function rollStat(stat: StatId, tier: number, rng: Rng): number {
 
 const EXTRAS: Record<Rarity, number> = { common: 0, magic: 1, rare: 2, legendary: 2 };
 
+/** Display name: legendaries by their aspect, others by tier + strongest extra. */
+function itemName(slot: ItemSlot, rarity: Rarity, tier: number, stats: Partial<Record<StatId, number>>, aspect?: AspectId): string {
+  if (aspect) return ASPECTS[aspect].name;
+  const base = BASE_NAMES[slot][Math.max(1, Math.min(6, tier)) - 1];
+  if (rarity === 'common') return base;
+  const extras = (Object.keys(stats) as StatId[]).filter(s => !SLOT_STATS[slot].implicit.includes(s));
+  return extras.length ? `${base} ${STAT_INFO[extras[0]].suffix}` : base;
+}
+
 /** A new item for `tier`. `slot`/`rarity` are rolled when not given. */
 export function generateItem(tier: number, rng: Rng = Math.random, opts: { slot?: ItemSlot; rarity?: Rarity; minRarity?: Rarity; boost?: number } = {}): Item {
   const t = Math.max(1, Math.min(6, Math.round(tier)));
@@ -144,17 +161,65 @@ export function generateItem(tier: number, rng: Rng = Math.random, opts: { slot?
     for (const s of Object.keys(stats) as StatId[]) stats[s] = Math.min(STAT_CAP_PER_ITEM[s], stats[s]! + (s === 'damage' || s === 'life' ? 0 : 1));
   }
   let aspect: AspectId | undefined;
-  let name = BASE_NAMES[slot][t - 1];
   if (rarity === 'legendary') {
     const fits = (Object.keys(ASPECTS) as AspectId[]).filter(a => ASPECTS[a].slots.includes(slot));
     aspect = pick(fits, rng);
-    name = ASPECTS[aspect].name;
-  } else if (rarity !== 'common') {
-    // named after its strongest extra
-    const extras = (Object.keys(stats) as StatId[]).filter(s => !SLOT_STATS[slot].implicit.includes(s));
-    if (extras.length) name = `${name} ${STAT_INFO[extras[0]].suffix}`;
   }
-  return { id: newId(rng), slot, rarity, name, tier: t, stats, aspect };
+  return { id: newId(rng), slot, rarity, name: itemName(slot, rarity, t, stats, aspect), tier: t, stats, aspect };
+}
+
+// ─── Torvin's forge: refine (tier +1) and re-roll the extra stats ──────────
+
+export type ForgeAction = 'upgrade' | 'reroll';
+export const FORGE_MAX_TIER = 6;
+const FORGE_RARITY_MULT: Record<Rarity, number> = { common: 1, magic: 1.5, rare: 2, legendary: 3 };
+
+export interface ForgeCost { gold: number; mats: Partial<Record<MaterialId, number>> }
+
+/** What refining / re-rolling costs, or null when it can't be done. */
+export function forgeCost(it: Item, action: ForgeAction): ForgeCost | null {
+  const m = FORGE_RARITY_MULT[it.rarity];
+  if (action === 'upgrade') {
+    if (it.tier >= FORGE_MAX_TIER) return null;
+    const mats: Partial<Record<MaterialId, number>> = { ore: it.tier, stone: Math.ceil(it.tier / 2) };
+    if (it.rarity === 'rare' || it.rarity === 'legendary') mats.essence = it.rarity === 'legendary' ? 2 : 1;
+    return { gold: Math.round(30 * it.tier * m), mats };
+  }
+  if (EXTRAS[it.rarity] === 0) return null; // nothing extra to re-roll
+  return { gold: Math.round(20 * it.tier * m), mats: { essence: it.rarity === 'legendary' ? 2 : 1 } };
+}
+
+/** Refined: one tier up, every stat a step stronger (+25 %, at least +1). */
+export function upgradeItem(it: Item): Item {
+  if (it.tier >= FORGE_MAX_TIER) return it;
+  const tier = it.tier + 1;
+  const stats: Partial<Record<StatId, number>> = {};
+  for (const [k, v] of Object.entries(it.stats) as Array<[StatId, number]>) {
+    stats[k] = Math.min(STAT_CAP_PER_ITEM[k], v + Math.max(1, Math.round(v * 0.25)));
+  }
+  return { ...it, tier, stats, name: itemName(it.slot, it.rarity, tier, stats, it.aspect), forged: (it.forged ?? 0) + 1 };
+}
+
+/** Re-rolled: the slot's own stats stay, the extras are rolled anew at its tier. */
+export function rerollItem(it: Item, rng: Rng = Math.random): Item {
+  if (EXTRAS[it.rarity] === 0) return it;
+  const implicit = SLOT_STATS[it.slot].implicit;
+  const stats: Partial<Record<StatId, number>> = {};
+  for (const s of implicit) if (it.stats[s] !== undefined) stats[s] = it.stats[s];
+  // the slot's own stat keeps its value (it may hold a stacked extra), so the
+  // new extras come from the other stats only
+  const pool = SLOT_STATS[it.slot].pool.filter(s => !implicit.includes(s));
+  for (let i = 0; i < EXTRAS[it.rarity] && pool.length; i++) {
+    const s = pool.splice(Math.floor(rng() * pool.length) % pool.length, 1)[0];
+    stats[s] = Math.min(STAT_CAP_PER_ITEM[s], (stats[s] ?? 0) + rollStat(s, it.tier, rng)
+      + (it.rarity === 'rare' || it.rarity === 'legendary' ? (s === 'damage' || s === 'life' ? 0 : 1) : 0));
+  }
+  return { ...it, stats, name: itemName(it.slot, it.rarity, it.tier, stats, it.aspect) };
+}
+
+/** "Runenschwert der Eile +2" */
+export function displayName(it: Item): string {
+  return it.forged ? `${it.name} +${it.forged}` : it.name;
 }
 
 export interface GearStats {

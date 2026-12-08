@@ -1,5 +1,9 @@
 import { useEffect } from 'react';
 import { RECIPES, MATERIALS, MaterialId, CraftStation } from '../game/constants';
+import {
+  ITEM_SLOTS, SLOT_LABEL, RARITY_COLOR, FORGE_MAX_TIER, forgeCost, displayName, formatStat,
+  type Item, type ItemSlot, type ForgeAction, type StatId,
+} from '../game/Loot';
 
 interface CraftingScreenProps {
   isOpen: boolean;
@@ -8,9 +12,66 @@ interface CraftingScreenProps {
   materials: Partial<Record<MaterialId, number>>;
   onCraft: (recipeId: string) => void;
   onClose: () => void;
+  /** worn gear (the forge refines / re-rolls it) */
+  equipped: Partial<Record<ItemSlot, Item>>;
+  gold: number;
+  onForge: (slot: ItemSlot, action: ForgeAction) => void;
 }
 
-export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, onClose }: CraftingScreenProps) {
+/** One worn item at Torvin's anvil: its stats and the two forge actions. */
+function ForgeRow({ item, materials, gold, onForge }: {
+  item: Item; materials: Partial<Record<MaterialId, number>>; gold: number;
+  onForge: (slot: ItemSlot, action: ForgeAction) => void;
+}) {
+  const actions: Array<{ id: ForgeAction; label: string; hint: string }> = [
+    { id: 'upgrade', label: 'Veredeln', hint: item.tier >= FORGE_MAX_TIER ? 'Höchste Stufe' : 'Stufe +1, alle Werte stärker' },
+    { id: 'reroll', label: 'Neu würfeln', hint: 'Zusatzwerte neu' },
+  ];
+  return (
+    <div className="rounded-xl border border-stone-700/60 bg-stone-950/60 p-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[12px] font-bold truncate" style={{ color: RARITY_COLOR[item.rarity] }}>{displayName(item)}</span>
+        <span className="text-[10px] text-stone-500 shrink-0">{SLOT_LABEL[item.slot]} · Stufe {item.tier}</span>
+      </div>
+      <div className="text-[10px] text-stone-400 leading-snug mb-1.5">
+        {(Object.entries(item.stats) as Array<[StatId, number]>).map(([k, v]) => formatStat(k, v)).join(' · ')}
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {actions.map(a => {
+          const cost = forgeCost(item, a.id);
+          const mats = cost ? (Object.entries(cost.mats) as Array<[MaterialId, number]>) : [];
+          const can = !!cost && gold >= cost.gold && mats.every(([m, n]) => (materials[m] ?? 0) >= n);
+          return (
+            <button
+              key={a.id}
+              disabled={!can}
+              onClick={() => can && onForge(item.slot, a.id)}
+              className={[
+                'rounded-lg border px-2 py-1.5 text-left transition-colors',
+                can ? 'border-amber-600/60 bg-amber-950/50 hover:bg-amber-900/60' : 'border-stone-700/40 bg-stone-800/30 opacity-55 cursor-not-allowed',
+              ].join(' ')}
+            >
+              <div className="text-[11px] font-bold text-stone-100">{a.label}</div>
+              <div className="text-[9px] text-stone-400 leading-tight">{cost ? a.hint : a.id === 'upgrade' ? 'Höchste Stufe' : 'Keine Zusatzwerte'}</div>
+              {cost && (
+                <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-[10px] font-mono">
+                  <span className={gold >= cost.gold ? 'text-amber-300' : 'text-red-400'}>🪙{cost.gold}</span>
+                  {mats.map(([m, n]) => (
+                    <span key={m} className={(materials[m] ?? 0) >= n ? 'text-emerald-400' : 'text-red-400'}>
+                      {MATERIALS[m].icon}{materials[m] ?? 0}/{n}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, onClose, equipped, gold, onForge }: CraftingScreenProps) {
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -96,6 +157,23 @@ export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, o
             );
           })}
         </div>
+
+        {station === 'forge' && (
+          <div className="mt-4">
+            <h3 className="text-[11px] font-bold uppercase tracking-widest text-amber-400 mb-1">Ausrüstung schmieden</h3>
+            <p className="text-[10px] text-stone-400 mb-2">
+              Torvin veredelt, was du trägst — gegen Gold und Rohstoffe. <span className="text-amber-300 font-mono">🪙{gold}</span>
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {ITEM_SLOTS.filter(s => equipped[s]).map(s => (
+                <ForgeRow key={s} item={equipped[s]!} materials={materials} gold={gold} onForge={onForge} />
+              ))}
+              {!ITEM_SLOTS.some(s => equipped[s]) && (
+                <p className="text-[11px] text-stone-500 italic">Du trägst noch nichts, das ich schmieden könnte. Leg erst Ausrüstung an (Schild-Symbol oben).</p>
+              )}
+            </div>
+          </div>
+        )}
 
         <button
           onClick={onClose}

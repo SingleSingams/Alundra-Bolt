@@ -72,7 +72,12 @@ export class CombatSystem {
   constructor(private host: CombatHost) {}
 
   getFury(): number { return this.fury; }
-  setAspects(a: Set<AspectId>): void { this.aspects = new Set(a); this.fury = Math.min(this.fury, this.furyMax()); }
+  setAspects(a: Set<AspectId>): void {
+    this.aspects = new Set(a);
+    this.fury = Math.min(this.fury, this.furyMax());
+    // Windläufer: the roll recovers 40 % faster
+    this.host.player.setDodgeCooldownMult(this.aspects.has('swiftroll') ? 0.6 : 1);
+  }
   private furyMax(): number { return FURY_MAX + (this.aspects.has('bloodrage') ? 50 : 0); }
   private skillCost(base: number): number { return Math.round(base * (this.aspects.has('bloodrage') ? 0.8 : 1)); }
 
@@ -89,11 +94,19 @@ export class CombatSystem {
 
   /** after a perfect dodge the next blow is a sure crit (until this time) */
   private sureCritUntil = 0;
+  private wardReadyAt = 0;
 
   /** Kael rolled through a telegraphed strike: fury, and the counter crits. */
   onPerfectDodge(): void {
     this.gainFury(FURY_PERFECT_DODGE);
     this.sureCritUntil = Date.now() + PERFECT_DODGE_CRIT_MS;
+    // Schutz der Ahnen: a shield charge (every 8 s at most)
+    if (this.aspects.has('ward') && Date.now() >= this.wardReadyAt) {
+      this.wardReadyAt = Date.now() + 8000;
+      const { player, juice } = this.host;
+      player.addShield();
+      juice.showFloatingText(player.x, player.y - 46, 'Schutz der Ahnen', '#bae6fd');
+    }
   }
 
   private roll(base: number): { amount: number; crit: boolean } {
@@ -103,7 +116,9 @@ export class CombatSystem {
     const sure = Date.now() < this.sureCritUntil;
     if (sure) this.sureCritUntil = 0;
     const crit = sure || Math.random() < CRIT_CHANCE_BASE + this.host.bonusCrit();
-    return { amount: Math.max(1, Math.round(base * (crit ? CRIT_MULT : 1))), crit };
+    // Konterklinge: the counter after a perfect dodge strikes threefold
+    const mult = sure && this.aspects.has('counter') ? 3 : crit ? CRIT_MULT : 1;
+    return { amount: Math.max(1, Math.round(base * mult)), crit };
   }
 
   private gainFury(n: number): void {
@@ -120,12 +135,40 @@ export class CombatSystem {
     const stepIdx = player.getComboStep();
     const step = COMBO_STEPS[stepIdx];
     const finisher = stepIdx === 2;
-    const { amount, crit } = this.roll(this.host.baseDamage() * step.dmg);
+    // Henkersbeil: +50 % against the badly wounded
+    const exec = this.aspects.has('executioner') && enemy.getHpRatio() < 1 / 3 ? 1.5 : 1;
+    const { amount, crit } = this.roll(this.host.baseDamage() * step.dmg * exec);
     if (!enemy.takeDamage(amount, this.host.killCallback(enemy), player.x, player.y, step.knock)) return;
     this.gainFury(finisher ? FURY_PER_FINISHER : FURY_PER_HIT);
     this.feedback(enemy.x, enemy.y, amount, crit, finisher);
     this.host.onHit();
     if (finisher) this.shockwave(swing);
+    if (crit && this.aspects.has('chainlight')) this.chainLightning(enemy, amount);
+  }
+
+  /** Kettenblitz: a crit jumps to the two nearest other enemies (half damage). */
+  private chainLightning(from: Enemy, amount: number): void {
+    const { scene } = this.host;
+    const targets = this.host.enemies()
+      .filter(e => e !== from && e.active && !e.isDying() && Phaser.Math.Distance.Between(e.x, e.y, from.x, from.y) < 130)
+      .sort((a, b) => Phaser.Math.Distance.Between(a.x, a.y, from.x, from.y) - Phaser.Math.Distance.Between(b.x, b.y, from.x, from.y))
+      .slice(0, 2);
+    if (!targets.length) return;
+    const g = scene.add.graphics().setDepth(5000);
+    let px = from.x, py = from.y - 10;
+    for (const t of targets) {
+      // a jagged bolt from the last target to the next
+      g.lineStyle(2.5, 0xbae6fd, 1).beginPath().moveTo(px, py);
+      for (let i = 1; i <= 4; i++) {
+        const f = i / 5;
+        g.lineTo(px + (t.x - px) * f + Phaser.Math.Between(-7, 7), py + (t.y - 10 - py) * f + Phaser.Math.Between(-7, 7));
+      }
+      g.lineTo(t.x, t.y - 10).strokePath();
+      px = t.x; py = t.y - 10;
+      const dmg = Math.max(1, Math.round(amount * 0.5));
+      if (t.takeDamage(dmg, this.host.killCallback(t), from.x, from.y, 0.2)) this.feedback(t.x, t.y, dmg, false, false);
+    }
+    scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
   }
 
   private lastShockSwing = -1;

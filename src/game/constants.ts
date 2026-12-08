@@ -380,6 +380,8 @@ export const GAME_EVENTS = {
   CRAFT_OPEN: 'craft-open',
   CRAFT: 'craft',
   CRAFT_CLOSE: 'craft-close',
+  /** UI → game: Torvin refines / re-rolls an equipped item ({ slot, action }) */
+  FORGE_ITEM: 'forge-item',
   MATERIALS_CHANGE: 'materials-change',
   /** React → Phaser: minimap panel visibility (gates the 10 Hz minimap emit). */
   MAP_OPEN: 'map-open',

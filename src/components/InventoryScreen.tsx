@@ -3,7 +3,7 @@ import { X as CloseIcon } from 'lucide-react';
 import { cn } from '../lib/utils';
 import {
   ITEM_SLOTS, SLOT_LABEL, RARITY_LABEL, RARITY_COLOR, STAT_INFO, ASPECTS, BAG_SIZE,
-  formatStat, salvageYield, type Item, type ItemSlot, type StatId, type AspectId,
+  formatStat, salvageYield, displayName, type Item, type ItemSlot, type StatId, type AspectId,
 } from '../game/Loot';
 import { MATERIALS } from '../game/constants';
 
@@ -146,7 +146,7 @@ export function InventoryScreen({ isOpen, data, onEquip, onUnequip, onSalvage, o
           <div className="flex-1 min-w-[200px]">
             {selected ? (
               <div className="rounded-xl border border-stone-700 bg-stone-950/60 p-2.5">
-                <div className="font-bold text-sm" style={{ color: RARITY_COLOR[selected.rarity] }}>{selected.name}</div>
+                <div className="font-bold text-sm" style={{ color: RARITY_COLOR[selected.rarity] }}>{displayName(selected)}</div>
                 <div className="text-[10px] text-stone-400 mb-1.5">{RARITY_LABEL[selected.rarity]} · {SLOT_LABEL[selected.slot]} · Stufe {selected.tier}</div>
                 <StatLines item={selected} compare={equippedSame} />
                 {selected.aspect && (
@@ -154,7 +154,7 @@ export function InventoryScreen({ isOpen, data, onEquip, onUnequip, onSalvage, o
                 )}
                 {sel?.from === 'bag' && (
                   <div className="text-[9px] text-stone-500 mt-1.5">
-                    {equippedSame ? `Vergleich mit: ${equippedSame.name}` : 'Platz ist frei — sofort anlegen!'}
+                    {equippedSame ? `Vergleich mit: ${displayName(equippedSame)}` : 'Platz ist frei — sofort anlegen!'}
                   </div>
                 )}
                 <div className="flex gap-2 mt-2.5">

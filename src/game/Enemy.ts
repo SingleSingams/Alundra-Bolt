@@ -876,6 +876,11 @@ export class Enemy extends Phaser.GameObjects.Container {
     return this.contactDamage;
   }
 
+  /** 0..1 — how much health is left (Henkersbeil aspect). */
+  getHpRatio(): number {
+    return this.maxHp > 0 ? this.hp / this.maxHp : 0;
+  }
+
   /** `knock` scales the push (quick combo slashes barely nudge, the
    *  finisher and skills hurl); `stunMs` overrides the brief AI pause. */
   takeDamage(amount: number, onDeath: (x: number, y: number) => void, fromX?: number, fromY?: number, knock = 1, stunMs?: number): boolean {
