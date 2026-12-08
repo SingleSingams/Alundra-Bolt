@@ -24,6 +24,7 @@ import { AtmosphereSystem } from './AtmosphereSystem';
 import { JuiceHelper } from './JuiceHelper';
 import { CombatSystem } from './CombatSystem';
 import { PERFECT_DODGE_EVENT, FIRST_WINDUP_EVENT } from './EnemyAttacks';
+import { BOSS_SUMMON_EVENT, BOSS_TUNING } from './BossPatterns';
 import { Difficulty, isDifficulty, type DifficultyId } from './Difficulty';
 import {
   generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE,
@@ -1062,14 +1063,10 @@ export class MainScene extends Phaser.Scene {
       this.physics.add.collider(this.boss as any, this.treeObstacles),
     );
 
-    this.zoneColliders.push(this.physics.add.overlap(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      this.player as any, this.boss as any,
-      () => {
-        if (!this.boss || this.boss.isDying()) return;
-        this.player.takeDamage(Difficulty.damage(2), this.boss.x, this.boss.y);
-      }
-    ));
+    // No touch damage: the Tyrant hurts with announced patterns (BossPatterns.ts).
+    this.bossSummons = [];
+    this.events.off(BOSS_SUMMON_EVENT);
+    this.events.on(BOSS_SUMMON_EVENT, this.onBossSummon, this);
 
     this.zoneColliders.push(this.physics.add.overlap(
       this.player.getAttackZone(),
@@ -1111,15 +1108,34 @@ export class MainScene extends Phaser.Scene {
       this.juice.spawnParticleBurst(data.x, data.y, 0xa855f7, 18, 80, 550);
       this.juice.flashScreen();
       this.game.events.emit(GAME_EVENTS.DIALOG_OPEN, {
-        npcName: 'VOID TYRANT',
+        npcName: 'Arthos',
         lines: [data.line],
         voice: [BOSS_PHASE3_VOICE],
       });
     });
   }
 
+  /** Shadow wolves the Tyrant calls (phase 2+): weak, but they lunge. */
+  private bossSummons: Enemy[] = [];
+  private onBossSummon(spots: Array<{ x: number; y: number }>): void {
+    this.bossSummons = this.bossSummons.filter(e => e.active && !e.isDying());
+    const hpMult = Math.pow(NG_PLUS_HP_MULT, this.ngPlus);
+    const dmgMult = Math.pow(NG_PLUS_DAMAGE_MULT, this.ngPlus);
+    for (const s of spots) {
+      if (this.bossSummons.length >= BOSS_TUNING.summon.maxAlive) break;
+      const wolf = this.addEnemy(s.x, s.y, 'x', 'wolf', hpMult, dmgMult, '');
+      wolf.makeMinion();
+      wolf.alert();
+      this.bossSummons.push(wolf);
+      this.juice.spawnParticleBurst(s.x, s.y, 0xa855f7, 12, 50, 500);
+    }
+  }
+
   private onBossDeath(x: number, y: number): void {
     this.boss = null;
+    // his shadows fade with him
+    for (const w of this.bossSummons) if (w.active && !w.isDying()) w.dissolve();
+    this.bossSummons = [];
     this.bossDefeated = true;
     this.gainXpWithCombo(XP_PER_BOSS);
     this.addGold(GOLD_BOSS);
@@ -2650,7 +2666,7 @@ export class MainScene extends Phaser.Scene {
     for (const npc of this.npcs) if (npc.active) npc.update(delta);
 
     if (this.boss?.active) {
-      this.boss.update(this.player.x, this.player.y, delta * this.slowMoScale);
+      this.boss.update(this.player, delta * this.slowMoScale);
       if (this.boss.wantsShoot()) {
         for (const angle of this.boss.getShootAngles(this.player.x, this.player.y))
           this.getProjectile(this.boss.x, this.boss.y, angle, true);

@@ -84,6 +84,21 @@ export function circleCentre(def: EnemyAttackDef, ox: number, oy: number, angle:
   return { x: ox + Math.cos(angle) * off, y: oy + Math.sin(angle) * off };
 }
 
+/** A slice of `reach` px and `spreadDeg` opening towards `angle` (radians). */
+export function inArc(ox: number, oy: number, angle: number, reach: number, spreadDeg: number, px: number, py: number): boolean {
+  const dx = px - ox;
+  const dy = py - oy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > reach + HIT_TOLERANCE) return false;
+  if (dist <= 16) return true; // right on top of the attacker
+  let diff = Math.atan2(dy, dx) - angle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  // the tolerance widens the slice by Kael's own width at that distance
+  const half = (spreadDeg / 2) * (Math.PI / 180) + Math.atan2(HIT_TOLERANCE, dist);
+  return Math.abs(diff) <= half;
+}
+
 /**
  * Does the strike of `def`, launched from (ox, oy) towards `angle` (radians),
  * reach a target standing at (px, py)? Lines are checked along their whole
@@ -100,16 +115,8 @@ export function inAttackArea(def: EnemyAttackDef, ox: number, oy: number, angle:
       const c = circleCentre(def, ox, oy, angle);
       return Math.hypot(px - c.x, py - c.y) <= def.reach + HIT_TOLERANCE;
     }
-    case 'arc': {
-      if (dist > def.reach + HIT_TOLERANCE) return false;
-      if (dist <= 16) return true; // right on top of the attacker
-      let diff = Math.atan2(dy, dx) - angle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      // the tolerance widens the slice by Kael's own width at that distance
-      const half = (def.spread / 2) * (Math.PI / 180) + Math.atan2(HIT_TOLERANCE, dist);
-      return Math.abs(diff) <= half;
-    }
+    case 'arc':
+      return inArc(ox, oy, angle, def.reach, def.spread, px, py);
     case 'line': {
       const ux = Math.cos(angle);
       const uy = Math.sin(angle);

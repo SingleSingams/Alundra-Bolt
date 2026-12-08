@@ -763,6 +763,21 @@ export class Enemy extends Phaser.GameObjects.Container {
     }
   }
 
+  /** Called into the fight (the Tyrant's shadow wolves): hunt Kael at once. */
+  alert(): void {
+    if (this.aiState === 'PATROL') this.enterChase();
+  }
+
+  /** Fade away without a death reward (the Tyrant's shadows when he falls). */
+  dissolve(): void {
+    if (this.dying) return;
+    this.dying = true;
+    Enemy.attackers.delete(this);
+    this.telegraph?.clear();
+    (this.body as Phaser.Physics.Arcade.Body).enable = false;
+    this.scene.tweens.add({ targets: this, alpha: 0, duration: 500, onComplete: () => this.destroy() });
+  }
+
   private enterChase(): void {
     this.aiState = 'CHASE';
     this.sprite.setTint(0xffd6d0); // subtle alert warmth — painted art drowns under a hard red
