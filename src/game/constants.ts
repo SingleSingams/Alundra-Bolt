@@ -60,7 +60,7 @@ export const FURY_PER_BOLT = 3;
 export const FURY_DECAY_DELAY_MS = 3500;
 export const FURY_DECAY_PER_S = 8;
 /** Life orbs drop from kills and heal on touch (D4 health globes). */
-export const LIFE_ORB_CHANCE = 0.13; // × Difficulty orbs
+export const LIFE_ORB_CHANCE = 0.1; // × Difficulty orbs
 export const LIFE_ORB_HEAL = 2;
 export const LIFE_ORB_LIFETIME_MS = 25000;
 
@@ -206,14 +206,29 @@ export function bossMaxHp(attackDamage: number, ngPlus = 0): number {
 export const BOSS_PHASE2_AT = 0.6;
 export const BOSS_PHASE3_AT = 0.25;
 
+/**
+ * hpMult × ENEMY_MAX_HP = a normal enemy's health; contactDamage = the zone's
+ * base hit (half hearts) that EnemyAttacks multiplies per strike. Health grows
+ * steeply with the zone because Kael's sword does too (gear tier + skills):
+ * the old 1.0–2.0 range let a geared Kael one-shot everything past the
+ * village. EnemyScaling.test pins 2–5 hits for the sword expected per zone.
+ */
 export const ENEMY_SCALE_BY_ZONE: Record<ZoneId, { hpMult: number; contactDamage: number }> = {
-  lakeside:         { hpMult: 1.0,  contactDamage: 1 },
+  lakeside:         { hpMult: 1.25, contactDamage: 1 },
   grasslands:       { hpMult: 1.0,  contactDamage: 1 },
-  forest:           { hpMult: 1.25, contactDamage: 2 },
-  dungeon:          { hpMult: 1.5,  contactDamage: 2 },
-  dungeon_interior: { hpMult: 1.75, contactDamage: 3 },
-  boss_room:        { hpMult: 2.0,  contactDamage: 3 },
+  forest:           { hpMult: 3.0,  contactDamage: 2 },
+  dungeon:          { hpMult: 4.5,  contactDamage: 3 },
+  dungeon_interior: { hpMult: 6.5,  contactDamage: 4 },
+  boss_room:        { hpMult: 8.0,  contactDamage: 5 },
 };
+/** Tougher kinds on top of the zone's health (dragons, crabs, the guardian). */
+export const ENEMY_TYPE_HP: Partial<Record<string, number>> = {
+  dragon: 1.5, 'dragon-red': 2, crab: 1.5, guardian: 3.5,
+};
+/** After a potion, the next one works only after this pause. */
+export const POTION_COOLDOWN_MS = 5000;
+/** Grace after taking a hit (was 1.5 s — too long once several enemies strike). */
+export const PLAYER_HIT_INVULN_MS = 1000;
 
 /** Every named NPC's own painted sprite sheet (public/assets/<key>.webp). */
 export const NPC_SPRITE_KEYS = [

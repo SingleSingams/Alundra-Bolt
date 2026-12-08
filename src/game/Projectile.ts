@@ -29,6 +29,8 @@ export class Projectile extends Phaser.GameObjects.Image {
   // Piercing: track which enemies this projectile has already hit
   private readonly hitEnemies = new Set<string>();
   private piercingHitsRemaining = 0;
+  /** half hearts an enemy shot takes from Kael (set by the shooter) */
+  hurt = 1;
 
   constructor(scene: Phaser.Scene, x: number, y: number, angleDeg: number, isEnemy = false) {
     super(scene, x, y, isEnemy ? 'projectile-enemy' : 'projectile-bolt');
@@ -112,6 +114,7 @@ export class Projectile extends Phaser.GameObjects.Image {
   }
 
   reset(x: number, y: number, angleDeg: number, isEnemy: boolean, piercing = 0, level = 0): void {
+    this.hurt = 1;
     this.isEnemyProjectile = isEnemy;
     this.projLevel = isEnemy ? 0 : level;
     this.spent = false;

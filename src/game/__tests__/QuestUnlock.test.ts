@@ -33,7 +33,7 @@ describe('side quest unlock chains', () => {
     for (const q of SIDE_QUESTS) {
       if (isSideQuestUnlocked(q, fresh)) perZone[zoneOf[q.giver]] = (perZone[zoneOf[q.giver]] ?? 0) + 1;
     }
-    for (const [zone, n] of Object.entries(perZone)) expect(n, zone).toBeLessThanOrEqual(3);
+    for (const [zone, n] of Object.entries(perZone)) expect(n, zone).toBeLessThanOrEqual(2);
     // the village (where the game starts) still has something to do
     expect(perZone.grasslands).toBeGreaterThanOrEqual(2);
   });
@@ -46,7 +46,25 @@ describe('side quest unlock chains', () => {
 
   it('names what a hand-in opens up, and nothing already running', () => {
     const opened = sideQuestsUnlockedBy('hilde_bread', { hilde_bread: -2 }).map(q => q.id);
-    expect(opened.sort()).toEqual(['bram_dragons', 'magnus_table']);
-    expect(sideQuestsUnlockedBy('hilde_bread', { hilde_bread: -2, magnus_table: 0 }).map(q => q.id)).toEqual(['bram_dragons']);
+    expect(opened.sort()).toEqual(['bram_dragons', 'jorin_chickens']);
+    expect(sideQuestsUnlockedBy('hilde_bread', { hilde_bread: -2, jorin_chickens: 0 }).map(q => q.id)).toEqual(['bram_dragons']);
+  });
+
+  it('a hand-in never floods the list: at most two new tasks', () => {
+    for (const q of SIDE_QUESTS) {
+      const opens = SIDE_QUESTS.filter(o => o.requires?.includes(q.id));
+      expect(opens.length, q.id).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('never more than three tasks open per area, in whatever order they are done', () => {
+    // roots + one extra per fork bounds what can be open at once
+    const byZone: Record<string, typeof SIDE_QUESTS> = {};
+    for (const q of SIDE_QUESTS) (byZone[zoneOf[q.giver]] ??= []).push(q);
+    for (const [zone, qs] of Object.entries(byZone)) {
+      const roots = qs.filter(q => !q.requires?.length).length;
+      const forks = qs.reduce((n, q) => n + Math.max(0, qs.filter(o => o.requires?.includes(q.id)).length - 1), 0);
+      expect(roots + forks, zone).toBeLessThanOrEqual(3);
+    }
   });
 });

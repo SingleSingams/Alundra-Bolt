@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { Player } from './Player';
 import { ELITE_AFFIXES, eliteName,
   TILE_SIZE, ENEMY_MAX_HP, ENEMY_HIT_INVULN_MS, ENEMY_FLASH_MS,
-  ENEMY_SCALE_BY_ZONE, ZoneId,
+  ENEMY_SCALE_BY_ZONE, ENEMY_TYPE_HP, ZoneId,
   ENEMY_KNOCKBACK_SPEED, ENEMY_KNOCKBACK_MS, ENEMY_STUN_MS, ENEMY_FACES_LEFT,
 } from './constants';
 import type { EliteAffix } from './constants';
@@ -124,21 +124,14 @@ export class Enemy extends Phaser.GameObjects.Container {
     // Difficulty scales with the ZONE (each zone is a readable step), never
     // with the player level — leveling up must make the game easier.
     const zoneScale = ENEMY_SCALE_BY_ZONE[zone] ?? ENEMY_SCALE_BY_ZONE.grasslands;
-    this.maxHp = Math.round(ENEMY_MAX_HP * zoneScale.hpMult * hpMult);
+    this.maxHp = Math.round(ENEMY_MAX_HP * zoneScale.hpMult * (ENEMY_TYPE_HP[type] ?? 1) * hpMult);
     this.hp = this.maxHp;
-    this.contactDamage = Math.round(zoneScale.contactDamage * damageMult);
-    if (type === 'dragon' || type === 'dragon-red') {
-      this.maxHp = Math.round((type === 'dragon-red' ? 8 : 6) * hpMult);
-      this.hp = this.maxHp;
-      this.contactDamage = Math.round((type === 'dragon-red' ? 4 : 3) * damageMult);
-    } else if (type === 'crab') {
-      this.maxHp = Math.round(6 * hpMult);
-      this.hp = this.maxHp;
-    } else if (type === 'guardian') {
-      this.maxHp = Math.round(18 * hpMult);
-      this.hp = this.maxHp;
-      this.contactDamage = Math.round(3 * damageMult);
-    }
+    let baseDamage = zoneScale.contactDamage;
+    // dragons and the guardian hit harder than the zone's rank and file
+    if (type === 'dragon') baseDamage = Math.max(baseDamage, 3);
+    else if (type === 'dragon-red') baseDamage = Math.max(baseDamage + 1, 4);
+    else if (type === 'guardian') baseDamage = Math.max(baseDamage + 1, 3);
+    this.contactDamage = Math.round(baseDamage * damageMult);
     this.chaseSpeed = type === 'speedrunner' ? ENEMY_SPEED * 2.1
       : type === 'wolf' ? ENEMY_SPEED * 1.75
       : type === 'guardian' ? ENEMY_SPEED * 0.55

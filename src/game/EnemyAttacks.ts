@@ -43,27 +43,27 @@ export interface EnemyAttackDef {
 /** Per enemy type. Rangers have no melee strike — they aim (RANGER_AIM_MS). */
 export const ENEMY_ATTACKS: Readonly<Record<string, EnemyAttackDef>> = {
   // goblin: quick slash in front
-  basic:       { shape: 'arc',    trigger: 50,  windupMs: 480, reach: 50,  spread: 120, dmgMult: 1.5, recoverMs: 420, cooldownMs: [1400, 2100], trackFor: 0.5 },
+  basic:       { shape: 'arc',    trigger: 50,  windupMs: 480, reach: 50,  spread: 120, dmgMult: 1.5, recoverMs: 420, cooldownMs: [1100, 1700], trackFor: 0.5 },
   // orc: slow overhead smash ahead — big hit, long recovery
-  shielder:    { shape: 'circle', trigger: 60,  windupMs: 720, reach: 34,  spread: 0, offset: 30, dmgMult: 2, recoverMs: 700, cooldownMs: [1800, 2600], trackFor: 0.55 },
+  shielder:    { shape: 'circle', trigger: 60,  windupMs: 720, reach: 34,  spread: 0, offset: 30, dmgMult: 2, recoverMs: 700, cooldownMs: [1450, 2100], trackFor: 0.55 },
   // rat: short, fast lunge
-  speedrunner: { shape: 'line',   trigger: 110, windupMs: 400, reach: 110, spread: 22, dashSpeed: 520, dmgMult: 1, recoverMs: 380, cooldownMs: [1400, 2000], trackFor: 0.45 },
+  speedrunner: { shape: 'line',   trigger: 110, windupMs: 400, reach: 110, spread: 22, dashSpeed: 520, dmgMult: 1, recoverMs: 380, cooldownMs: [1100, 1600], trackFor: 0.45 },
   // shadow wolf: long pounce
-  wolf:        { shape: 'line',   trigger: 145, windupMs: 470, reach: 150, spread: 26, dashSpeed: 600, dmgMult: 1.5, recoverMs: 520, cooldownMs: [1700, 2400], trackFor: 0.45 },
+  wolf:        { shape: 'line',   trigger: 145, windupMs: 470, reach: 150, spread: 26, dashSpeed: 600, dmgMult: 1.5, recoverMs: 520, cooldownMs: [1350, 1900], trackFor: 0.45 },
   // mud crab: pincer snap
-  crab:        { shape: 'arc',    trigger: 46,  windupMs: 600, reach: 48,  spread: 100, dmgMult: 1.5, recoverMs: 620, cooldownMs: [1600, 2300], trackFor: 0.5 },
+  crab:        { shape: 'arc',    trigger: 46,  windupMs: 600, reach: 48,  spread: 100, dmgMult: 1.5, recoverMs: 620, cooldownMs: [1300, 1850], trackFor: 0.5 },
   // forest guardian: slam around itself
-  guardian:    { shape: 'ring',   trigger: 92,  windupMs: 950, reach: 86,  spread: 0, dmgMult: 1.5, recoverMs: 900, cooldownMs: [2200, 3000], trackFor: 0 },
+  guardian:    { shape: 'ring',   trigger: 92,  windupMs: 950, reach: 86,  spread: 0, dmgMult: 1.5, recoverMs: 900, cooldownMs: [1750, 2400], trackFor: 0 },
   // dragons: fire breath cone
-  dragon:      { shape: 'arc',    trigger: 112, windupMs: 680, reach: 118, spread: 55, dmgMult: 1, recoverMs: 700, cooldownMs: [2000, 2800], trackFor: 0.6 },
-  'dragon-red':{ shape: 'arc',    trigger: 112, windupMs: 620, reach: 124, spread: 60, dmgMult: 1, recoverMs: 650, cooldownMs: [1900, 2600], trackFor: 0.6 },
+  dragon:      { shape: 'arc',    trigger: 112, windupMs: 680, reach: 118, spread: 55, dmgMult: 1, recoverMs: 700, cooldownMs: [1600, 2250], trackFor: 0.6 },
+  'dragon-red':{ shape: 'arc',    trigger: 112, windupMs: 620, reach: 124, spread: 60, dmgMult: 1, recoverMs: 650, cooldownMs: [1500, 2100], trackFor: 0.6 },
 };
 
 /** Archers show their aim line this long before the arrow flies. */
 export const RANGER_AIM_MS = 520;
 /** At most this many enemies wind up at once on Normal — packs stay readable
- *  (Difficulty.maxAttackers: 1 on Leicht, 3 on Schwer). */
-export const MAX_ATTACKERS = 2;
+ *  (Difficulty.maxAttackers: 1 on Leicht, 4 on Schwer). */
+export const MAX_ATTACKERS = 3;
 /** Kael's feet circle: a strike that grazes it still counts. */
 export const HIT_TOLERANCE = 9;
 /** Skill hits with at least this stun break a wind-up (light slashes don't). */

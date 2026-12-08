@@ -12,7 +12,7 @@ import {
   ZoneId,
   DialogPayload,
   HEART_HEAL_AMOUNT,
-  POTION_HEAL_AMOUNT,
+  POTION_COOLDOWN_MS, POTION_HEAL_AMOUNT,
   CHEST_INTERACT_RADIUS,
   RESOURCE_INTERACT_RADIUS,
   SHOP_ITEMS,
@@ -229,8 +229,18 @@ export class InteractionManager {
     this.cb.addGold(Phaser.Math.Between(GOLD_CHEST_MIN, GOLD_CHEST_MAX));
   }
 
+  private lastPotionAt = -Infinity;
+
   handleUsePotion(): void {
     if (this.cb.getPotions() <= 0 || this.player.getHp() >= this.player.getMaxHp()) return;
+    // no chugging through a fight: one potion every few seconds
+    const now = this.player.scene.time.now;
+    if (now - this.lastPotionAt < POTION_COOLDOWN_MS) {
+      const left = Math.ceil((POTION_COOLDOWN_MS - (now - this.lastPotionAt)) / 1000);
+      this.juice.showFloatingText(this.player.x, this.player.y - 26, `Trank in ${left} s`, '#a7f3d0');
+      return;
+    }
+    this.lastPotionAt = now;
     this.cb.addPotions(-1);
     const healAmount = POTION_HEAL_AMOUNT + (this.cb.isEnhancedPotions() ? 2 : 0);
     this.player.heal(healAmount);

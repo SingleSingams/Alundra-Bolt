@@ -622,7 +622,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'magnus_table',
-    requires: ['hilde_bread'],
+    requires: ['bram_dragons'],
     giver: 'magnus',
     title: 'Der Stammtisch des Helden',
     desc: 'Bring Magnus 4 Holz für den wackelnden Stammtisch.',
@@ -697,6 +697,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'soldier_letter',
+    requires: ['finn_grove'],
     giver: 'soldier',
     title: 'Worte für Selin',
     desc: 'Überbringe Selin im Verlies die Nachricht ihres Bruders.',
@@ -781,6 +782,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'jorin_chickens',
+    requires: ['hilde_bread'],
     giver: 'jorin',
     title: 'Hühner-Chaos',
     desc: 'Fange 5 entlaufene Hühner im Dorf.',
@@ -860,7 +862,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'ole_ring',
-    requires: ['jorin_chickens'],
+    requires: ['ella_cat'],
     giver: 'ole',
     title: 'Oles Glücksring',
     desc: 'Finde Oles Ring beim Lagerfeuer im Wald.',
@@ -1062,7 +1064,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   // ── Schritt 3: Silberufer ─────────────────────────────────────────────────
   {
     id: 'agnes_tea',
-    requires: ['elara_herbs'],
+    requires: ['brann_jasper'],
     giver: 'agnes',
     title: 'Tee für Brida',
     desc: 'Bring der alten Brida am Silberufer (westlich des Dorfes) Agnes\' Kräutertee.',
@@ -1142,6 +1144,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'nele_ducks',
+    requires: ['gerold_crabs'],
     giver: 'nele',
     title: 'Entenjagd',
     desc: 'Fange Neles 4 ausgebüxte Enten.',

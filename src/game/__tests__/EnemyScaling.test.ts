@@ -53,7 +53,23 @@ describe('ENEMY_SCALE_BY_ZONE', () => {
     expect(Math.ceil(hp / ATTACK_DAMAGE)).toBeLessThanOrEqual(3);
   });
 
-  it('boss room enemies are at most 2x grasslands HP', () => {
-    expect(ENEMY_SCALE_BY_ZONE.boss_room.hpMult).toBeLessThanOrEqual(2);
+  // what a typical Kael swings per zone (base 2 + gear tier + a few
+  // attack_up/sword upgrades) — a normal enemy should take a real combo,
+  // not one blow, and never become a sponge
+  const EXPECTED_SWORD: Record<ZoneId, number> = {
+    grasslands: 2, lakeside: 2, forest: 4, dungeon: 6, dungeon_interior: 8, boss_room: 10,
+  };
+  it('a normal enemy takes 2–5 hits from the sword expected in its zone', () => {
+    for (const zone of Object.keys(EXPECTED_SWORD) as ZoneId[]) {
+      const hp = Math.round(ENEMY_MAX_HP * ENEMY_SCALE_BY_ZONE[zone].hpMult);
+      const hits = Math.ceil(hp / EXPECTED_SWORD[zone]);
+      expect(hits, zone).toBeGreaterThanOrEqual(2);
+      expect(hits, zone).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('the deep zones hit hard enough to matter', () => {
+    expect(ENEMY_SCALE_BY_ZONE.dungeon_interior.contactDamage).toBeGreaterThanOrEqual(4);
+    expect(ENEMY_SCALE_BY_ZONE.boss_room.contactDamage).toBeGreaterThanOrEqual(5);
   });
 });

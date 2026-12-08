@@ -365,7 +365,16 @@ export class MainScene extends Phaser.Scene {
           // override; reminder lines yield to it.
           this.lastNpcVoice = quest?.important ? quest.voice : undefined;
           if (quest?.important) return quest.lines;
-          if (story) this.lastNpcVoice = STORY_NPC_VOICE[npcId]?.[stage];
+          if (story) {
+            this.lastNpcVoice = STORY_NPC_VOICE[npcId]?.[stage];
+            // heard it: her ✓ goes away
+            const key = `npc:${npcId}:${stage}`;
+            if (!this.seenStoryBeats.has(key)) {
+              this.seenStoryBeats.add(key);
+              this.saveCurrentState();
+              this.time.delayedCall(0, () => this.refreshQuestMarkers());
+            }
+          }
           return story ?? quest?.lines ?? null;
         },
         getNpcVoice: () => this.lastNpcVoice,
@@ -1380,8 +1389,9 @@ export class MainScene extends Phaser.Scene {
         if (proj.isSpent() || !proj.isEnemyProjectile) return;
         const px = proj.x;
         const py = proj.y;
+        const hurt = proj.hurt;
         proj.hit();
-        this.player.takeDamage(Difficulty.damage(1), px, py);
+        this.player.takeDamage(Difficulty.damage(hurt), px, py);
       },
       undefined, this
     );
@@ -1471,7 +1481,10 @@ export class MainScene extends Phaser.Scene {
     if (this.questKills < 5) {
       this.questKills++;
       this.emitQuestState();
-      if (this.questKills === 5) this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, '5 Feinde besiegt!');
+      if (this.questKills === 5) {
+        this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, 'Erfüllt: 5 Schattenwesen besiegt — berichte Mira davon (✓)');
+        this.refreshQuestMarkers();
+      }
     }
   }
 
@@ -2541,6 +2554,11 @@ export class MainScene extends Phaser.Scene {
 
   /** Which marker an NPC shows: ✓ hand in / deliver > ! new task > … running. */
   private questMarkerFor(npcId: string): QuestMarker | undefined {
+    // Mira: ✓ once a main-quest step is done and she has news (act 2/3/done)
+    if (npcId === 'mira') {
+      const stage = getStoryStage(this.questKills, this.questShieldFound, this.questBossKilled);
+      if (STORY_NPC_LINES.mira?.[stage] && !this.seenStoryBeats.has(`npc:mira:${stage}`)) return 'turnin';
+    }
     let marker: QuestMarker | undefined;
     for (const q of SIDE_QUESTS) {
       const p = this.sideQuests[q.id];
@@ -2656,7 +2674,8 @@ export class MainScene extends Phaser.Scene {
       enemy.update(this.player, delta * this.slowMoScale);
       if (enemy.wantsShoot(this.player)) {
         const angle = enemy.getShootAngle(this.player.x, this.player.y);
-        this.getProjectile(enemy.x, enemy.y, angle, true);
+        // arrows hit as hard as the zone's rank and file
+        this.getProjectile(enemy.x, enemy.y, angle, true).hurt = enemy.getContactDamage();
         enemy.markShot();
         SoundSystem.playProjectile();
       }
@@ -2669,7 +2688,7 @@ export class MainScene extends Phaser.Scene {
       this.boss.update(this.player, delta * this.slowMoScale);
       if (this.boss.wantsShoot()) {
         for (const angle of this.boss.getShootAngles(this.player.x, this.player.y))
-          this.getProjectile(this.boss.x, this.boss.y, angle, true);
+          this.getProjectile(this.boss.x, this.boss.y, angle, true).hurt = BOSS_TUNING.boltDmg;
         this.boss.markShot();
         SoundSystem.playProjectile();
       }

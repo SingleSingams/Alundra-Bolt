@@ -21,15 +21,26 @@ export const BOSS_PATTERN_POOL: Readonly<Record<BossPhase, readonly BossPattern[
 };
 
 /** Pause between two patterns (bolts fly in between). */
-export const BOSS_PATTERN_GAP_MS: Readonly<Record<BossPhase, number>> = { 1: 2900, 2: 2400, 3: 1800 };
+export const BOSS_PATTERN_GAP_MS: Readonly<Record<BossPhase, number>> = { 1: 2200, 2: 1700, 3: 1200 };
 
+/**
+ * Damage is in half hearts before difficulty. It has to bite through a
+ * geared Kael (12–20 health, up to 50 % armor): a breath is about three
+ * hearts unarmored — two or three mistakes and the fight is over.
+ */
 export const BOSS_TUNING = {
-  breath:  { windupMs: 850, activeMs: 650, reach: 215, spread: 58, dmg: 3 },
-  stomp:   { windupMs: 780, radius: 100, dmg: 3, waveTo: 300, waveMs: 700, waveBand: 15, waveDmg: 2 },
-  meteors: { castMs: 520, count: { 1: 0, 2: 5, 3: 8 } as Record<BossPhase, number>, radius: 36,
-             fallMs: 1150, staggerMs: 150, spread: 150, dmg: 3 },
-  summon:  { castMs: 750, count: 2, maxAlive: 3, cooldownMs: 15000 },
-  voidRing: { from: 340, to: 205, shrinkMs: 32000, tickMs: 900, dmg: 1 },
+  breath:  { windupMs: 850, activeMs: 700, reach: 215, spread: 58, dmg: 6,
+             /** from phase 2 the flame follows Kael while it burns (deg/s) */
+             sweepDegPerS: 55 },
+  stomp:   { windupMs: 760, radius: 100, dmg: 6, waveTo: 300, waveMs: 700, waveBand: 15, waveDmg: 4 },
+  meteors: { castMs: 500, count: { 1: 0, 2: 6, 3: 9 } as Record<BossPhase, number>, radius: 36,
+             fallMs: 1100, staggerMs: 140, spread: 150, dmg: 5 },
+  summon:  { castMs: 750, count: { 1: 0, 2: 2, 3: 3 } as Record<BossPhase, number>, maxAlive: 4, cooldownMs: 13000 },
+  voidRing: { from: 340, to: 205, shrinkMs: 30000, tickMs: 900, dmg: 2 },
+  /** phase 3: a few meteors keep falling on Kael between the patterns */
+  drizzle: { everyMs: 4200, count: 3 },
+  /** his bolts (MainScene sets Projectile.hurt) */
+  boltDmg: 2,
 } as const;
 
 /** Scene event: the Tyrant calls shadow wolves at these spots. */

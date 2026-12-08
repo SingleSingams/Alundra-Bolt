@@ -63,4 +63,13 @@ describe('Void Tyrant patterns', () => {
     // room for the boss's keep-distance plus a stomp wave
     expect(to).toBeGreaterThan(BOSS_TUNING.stomp.radius * 2);
   });
+
+  it('his blows bite through a geared Kael (Normal)', () => {
+    // ~16 health and 40 % armor: a breath or a slam still takes more than a heart
+    for (const dmg of [BOSS_TUNING.breath.dmg, BOSS_TUNING.stomp.dmg, BOSS_TUNING.meteors.dmg]) {
+      expect(Math.floor(dmg * 0.6)).toBeGreaterThanOrEqual(3);
+    }
+    expect(BOSS_TUNING.boltDmg).toBeGreaterThanOrEqual(2);
+    expect(BOSS_TUNING.summon.count[3]).toBeGreaterThan(BOSS_TUNING.summon.count[2]);
+  });
 });

@@ -32,7 +32,7 @@ export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyTuning>> = {
   normal: { label: 'Normal', hint: 'Ausgewogen: Ausweichen lohnt sich.',
             enemyDmg: 1, enemyHp: 1, bossHp: 1, windup: 1, orbs: 1, maxAttackers: MAX_ATTACKERS },
   hard:   { label: 'Schwer', hint: 'Für Könner: harte Treffer, kurze Ansagen, wenig Heilung.',
-            enemyDmg: 1.5, enemyHp: 1.3, bossHp: 1.3, windup: 0.85, orbs: 0.6, maxAttackers: 3 },
+            enemyDmg: 1.5, enemyHp: 1.3, bossHp: 1.3, windup: 0.85, orbs: 0.6, maxAttackers: 4 },
 };
 
 export const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard'];

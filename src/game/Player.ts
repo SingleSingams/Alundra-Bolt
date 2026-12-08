@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import {
   PLAYER_SPEED,
+  PLAYER_HIT_INVULN_MS,
   DODGE_DURATION,
   DODGE_SPEED,
   DODGE_COOLDOWN,
@@ -792,7 +793,7 @@ export class Player extends Phaser.GameObjects.Container {
       }
     }
     this.hp = Math.max(0, this.hp - amount);
-    this.invincibleTimer = 1500;
+    this.invincibleTimer = PLAYER_HIT_INVULN_MS;
     // Pushback away from the damage source: enemies can no longer sit on
     // the player and re-hit on every i-frame expiry.
     if (fromX !== undefined && fromY !== undefined) {

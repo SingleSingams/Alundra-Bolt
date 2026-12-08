@@ -10,8 +10,8 @@ import {
   pickPattern, meteorSpots, voidRingRadius, inWaveBand, type BossPattern, type BossPhase,
 } from './BossPatterns';
 
-const BOSS_SPEED_P1 = 58;
-const BOSS_SPEED_P2 = 96;
+const BOSS_SPEED_P1 = 64;
+const BOSS_SPEED_P2 = 112;
 /** he prefers breathing range to hugging Kael */
 const KEEP_DIST = 100;
 /** feet below the container origin: the Tyrant (shadow at y=30) and Kael */
@@ -40,7 +40,7 @@ export class Boss extends Phaser.GameObjects.Container {
   private phase3Triggered = false;
   private shootCooldown = 0;
   /** Phase 1: a single aimed bolt now and then; later phases fire spreads faster. */
-  private shootInterval = 2600;
+  private shootInterval = 2000;
   private isTeleporting = false;
   private teleportTimer = 0;
   private teleportInterval = 7000;
@@ -66,6 +66,8 @@ export class Boss extends Phaser.GameObjects.Container {
   /** phase 3: ms since the void fire rose (< 0: not yet) */
   private ringElapsed = -1;
   private ringTick = 0;
+  /** phase 3: ms until the next few meteors (drizzle) */
+  private drizzleTimer = 0;
   private readonly arenaX: number;
   private readonly arenaY: number;
   /** ground markers (below everyone) */
@@ -247,6 +249,7 @@ export class Boss extends Phaser.GameObjects.Container {
       }
     }
 
+    this.updateDrizzle(player, delta);
     this.updateMeteors(player, delta);
     this.updateWave(player, delta);
     this.updateVoidRing(player, delta);
@@ -313,7 +316,8 @@ export class Boss extends Phaser.GameObjects.Container {
         this.patternTimer = T.summon.castMs;
         this.summonCooldown = T.summon.cooldownMs;
         const a = Math.random() * Math.PI * 2;
-        this.summonSpots = [0, Math.PI].map(off => ({
+        const n = T.summon.count[phase] || 2;
+        this.summonSpots = Array.from({ length: n }, (_, i) => (i * Math.PI * 2) / n).map(off => ({
           x: Phaser.Math.Clamp(player.x + Math.cos(a + off) * 150, 60, WORLD_WIDTH - 60),
           y: Phaser.Math.Clamp(player.y + Math.sin(a + off) * 120, 60, WORLD_HEIGHT - 60),
         }));
@@ -346,6 +350,15 @@ export class Boss extends Phaser.GameObjects.Container {
         } else {
           this.breathFxTimer -= delta;
           if (this.breathFxTimer <= 0) { this.breathFxTimer = 45; this.flame(fx, fy - 14); }
+          // from phase 2 the flame sweeps after Kael — keep moving or roll through
+          if (this.phase >= 2) {
+            const want = this.kaelAngle(player);
+            let diff = want - this.breathAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const step = Phaser.Math.DegToRad(T.breath.sweepDegPerS) * (delta / 1000);
+            this.breathAngle += Phaser.Math.Clamp(diff, -step, step);
+          }
           if (!this.struck && inArc(fx, fy, this.breathAngle, T.breath.reach, T.breath.spread, player.x, player.y + PLAYER_FEET)) {
             this.struck = true;
             this.hurt(player, T.breath.dmg, fx, fy - PLAYER_FEET);
@@ -402,6 +415,20 @@ export class Boss extends Phaser.GameObjects.Container {
         this.meteors.splice(i, 1);
       }
     }
+  }
+
+  /** Phase 3: a handful of meteors keeps coming between the big patterns. */
+  private updateDrizzle(player: Player, delta: number): void {
+    if (this.phase < 3 || this.isTeleporting) return;
+    this.drizzleTimer -= delta;
+    if (this.drizzleTimer > 0) return;
+    const T = BOSS_TUNING;
+    this.drizzleTimer = T.drizzle.everyMs;
+    const spots = meteorSpots(T.drizzle.count, player.x, player.y + PLAYER_FEET, Math.random);
+    spots.forEach((s, i) => this.meteors.push({
+      x: s.x, y: s.y, t: 0, rock: null, done: false,
+      fallAt: (T.meteors.fallMs + i * T.meteors.staggerMs * 2) * Difficulty.t.windup,
+    }));
   }
 
   private updateWave(player: Player, delta: number): void {
@@ -622,7 +649,7 @@ export class Boss extends Phaser.GameObjects.Container {
   private enterPhase2(): void {
     this.phase = 2;
     this.speed = BOSS_SPEED_P2;
-    this.shootInterval = 1800;
+    this.shootInterval = 1500;
     if (this.usesRealArt) this.applyPhaseTint();
     else this.sprite.setTexture('boss-p2');
     this.nameLabel.setColor('#e879f9');
@@ -635,7 +662,8 @@ export class Boss extends Phaser.GameObjects.Container {
     this.phase = 3;
     this.ringElapsed = 0; // the void fire rises
     this.teleportInterval = 4000;
-    this.shootInterval = 1500;
+    this.shootInterval = 1200;
+    this.drizzleTimer = 2500;
     this.applyPhaseTint();
     this.nameLabel.setColor('#a78bfa');
     this.scene.game.events.emit('boss-phase-3', {
