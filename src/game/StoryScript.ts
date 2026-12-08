@@ -566,6 +566,9 @@ export interface SideQuestDef {
   targetLines?: string[];
   /** Voice-over for doneLines (one clip per line; '' = silent line). */
   doneVoice?: string[];
+  /** Offered only once these quests are handed in — keeps a few tasks open
+   *  at a time instead of every villager wanting something at once. */
+  requires?: string[];
 }
 
 export const SIDE_QUESTS: SideQuestDef[] = [
@@ -593,6 +596,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'bram_dragons',
+    requires: ['hilde_bread'],
     giver: 'guard',
     title: 'Brams Sorge',
     desc: 'Besiege 2 Drachen für den Dorfwächter.',
@@ -618,6 +622,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'magnus_table',
+    requires: ['hilde_bread'],
     giver: 'magnus',
     title: 'Der Stammtisch des Helden',
     desc: 'Bring Magnus 4 Holz für den wackelnden Stammtisch.',
@@ -644,6 +649,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'torvin_horseshoe',
+    requires: ['elara_herbs'],
     giver: 'torvin',
     title: 'Das Glückseisen',
     desc: 'Bring Torvin 3 Erz aus dem Verlies.',
@@ -803,6 +809,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'ella_cat',
+    requires: ['jorin_chickens'],
     giver: 'ella',
     title: 'Wo ist Minka?',
     desc: 'Finde Ellas Katze Minka im Wald.',
@@ -828,6 +835,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'liras_song',
+    requires: ['ole_ring'],
     giver: 'liras',
     title: 'Die zweite Strophe',
     desc: 'Finde 3 Liedfragmente für den Barden Liras.',
@@ -852,6 +860,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'ole_ring',
+    requires: ['jorin_chickens'],
     giver: 'ole',
     title: 'Oles Glücksring',
     desc: 'Finde Oles Ring beim Lagerfeuer im Wald.',
@@ -877,6 +886,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   // ── Schritt 2: Wald & Wege ────────────────────────────────────────────────
   {
     id: 'rowan_wolves',
+    requires: ['finn_grove'],
     giver: 'rowan',
     title: 'Die Schattenwölfe',
     desc: 'Erlege 4 Schattenwölfe im tiefen Wald.',
@@ -902,6 +912,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'morla_mushrooms',
+    requires: ['pim_wares'],
     giver: 'morla',
     title: 'Leuchtpilze',
     desc: 'Finde 3 blau schimmernde Leuchtpilze für Morla.',
@@ -959,6 +970,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'brann_jasper',
+    requires: ['torvin_horseshoe'],
     giver: 'brann',
     title: 'Wo steckt Jasper?',
     desc: 'Finde Branns Lehrling Jasper im Nordosten des Waldes.',
@@ -990,6 +1002,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'lina_wisps',
+    requires: ['morla_mushrooms'],
     giver: 'lina',
     title: 'Lichter für Lina',
     desc: 'Fange 3 Irrlichter beim Feenring im Norden des Waldes.',
@@ -1020,6 +1033,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'theron_guardian',
+    requires: ['rowan_wolves'],
     giver: 'theron',
     title: 'Der verderbte Hüter',
     desc: 'Erlöse den Waldhüter auf der Lichtung im Südwesten.',
@@ -1048,6 +1062,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   // ── Schritt 3: Silberufer ─────────────────────────────────────────────────
   {
     id: 'agnes_tea',
+    requires: ['elara_herbs'],
     giver: 'agnes',
     title: 'Tee für Brida',
     desc: 'Bring der alten Brida am Silberufer (westlich des Dorfes) Agnes\' Kräutertee.',
@@ -1102,6 +1117,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'wenna_mill',
+    requires: ['nele_ducks'],
     giver: 'wenna',
     title: 'Die Mühle steht still',
     desc: 'Bring Wenna 5 Holz für neue Flügelstreben.',
@@ -1155,6 +1171,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   },
   {
     id: 'brida_memories',
+    requires: ['gerold_crabs'],
     giver: 'brida',
     title: 'Was der See bewahrt',
     desc: 'Finde Arthos\' Holzschwert, Miras Haarband und die alte Spieldose am Silberufer.',
@@ -1191,3 +1208,15 @@ export const SIDE_QUESTS: SideQuestDef[] = [
     doneVoice: clips('brida-done', 5),
   },
 ];
+
+/** A quest can be offered once every quest it requires is handed in (-2).
+ *  `progress` is the save's side-quest map (undefined = never offered). */
+export function isSideQuestUnlocked(quest: SideQuestDef, progress: Record<string, number | undefined>): boolean {
+  return (quest.requires ?? []).every(id => progress[id] === -2);
+}
+
+/** Quests that become available the moment `questId` is handed in. */
+export function sideQuestsUnlockedBy(questId: string, progress: Record<string, number | undefined>): SideQuestDef[] {
+  return SIDE_QUESTS.filter(q => q.requires?.includes(questId)
+    && progress[q.id] === undefined && isSideQuestUnlocked(q, progress));
+}

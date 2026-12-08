@@ -101,6 +101,8 @@ import {
   BOSS_PHASE3_VOICE,
   StoryBeat,
   SIDE_QUESTS,
+  isSideQuestUnlocked,
+  sideQuestsUnlockedBy,
   SideQuestKind,
   ARTHOS_TRACES,
   DUNGEON_BEATS,
@@ -2178,6 +2180,8 @@ export class MainScene extends Phaser.Scene {
       if (quest.giver !== npcId) continue;
 
       if (progress === undefined) {
+        // not yet: another quest has to be handed in first (`requires`)
+        if (!isSideQuestUnlocked(quest, this.sideQuests)) continue;
         // First talk: activate and tell the quest's story.
         this.sideQuests[quest.id] = 0;
         this.queueQuestDialog(quest.offerLines, true);
@@ -2439,6 +2443,18 @@ export class MainScene extends Phaser.Scene {
     SoundSystem.playLevelUp();
     this.juice.spawnParticleBurst(this.player.x, this.player.y, 0x4ade80, 14, 70, 500);
     this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `${quest.title} abgegeben! ${quest.rewardLabel}`);
+    // the next tasks open up: say who has one (their "!" appears, too)
+    const unlocked = sideQuestsUnlockedBy(questId, this.sideQuests);
+    if (unlocked.length) {
+      // "Dorfwächter Bram" → Bram, "Elara die Kräuterkundige" → Elara
+      const short = (n: string) => n.includes(',') ? n.split(',')[0]
+        : / (der|die) /.test(n) ? n.split(' ')[0] : n.split(' ').pop()!;
+      const names = unlocked.map(q => short(MainScene.npcName(q.giver))).join(' & ');
+      const many = unlocked.length > 1;
+      // after the reward notice has had its moment
+      this.time.delayedCall(3000, () => this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
+        `${many ? 'Neue Aufträge' : 'Neuer Auftrag'}: ${names} ${many ? 'haben' : 'hat'} etwas für dich (!)`));
+    }
   }
 
   /** Which marker an NPC shows: ✓ hand in / deliver > ! new task > … running. */
@@ -2448,7 +2464,7 @@ export class MainScene extends Phaser.Scene {
       const p = this.sideQuests[q.id];
       if (q.giver === npcId && p === -1) return 'turnin';
       if (q.kind === 'talk_npc' && q.targetNpc === npcId && p !== undefined && p >= 0 && p < q.goal) return 'turnin';
-      if (q.giver === npcId && p === undefined) marker = 'offer';
+      if (q.giver === npcId && p === undefined) { if (isSideQuestUnlocked(q, this.sideQuests)) marker = 'offer'; }
       else if (q.giver === npcId && p !== undefined && p >= 0 && marker !== 'offer') marker = 'active';
     }
     return marker;

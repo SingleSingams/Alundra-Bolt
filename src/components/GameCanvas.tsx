@@ -139,9 +139,12 @@ export function GameCanvas() {
     if (q && q.label !== lastQuestLabel.current && q.hint) setQuestToast(q);
     lastQuestLabel.current = q?.label ?? null;
   }, []);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleQuestComplete = useCallback((label: string) => {
     setQuestCompleteNotice(label);
-    setTimeout(() => setQuestCompleteNotice(null), 2800);
+    // a newer notice gets its full time (the old timer used to cut it short)
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setQuestCompleteNotice(null), 2800);
   }, []);
   const handleXpChange = useCallback(
     (data: { xp: number; level: number; nextLevelXp: number | null }) => {
@@ -489,11 +492,15 @@ export function GameCanvas() {
       {questCompleteNotice && (() => {
         // one notice channel for new / finished quests and finds — the header
         // says which (it used to read "Aufgabe erfüllt!" even for new quests)
-        const isNew = questCompleteNotice.startsWith('Neue Aufgabe: ');
+        const unlock = /^(Neuer Auftrag|Neue Aufträge): /.exec(questCompleteNotice);
+        const isNew = questCompleteNotice.startsWith('Neue Aufgabe: ') || !!unlock;
         const isPuzzle = questCompleteNotice.startsWith('Rätsel: ');
         const isDone = questCompleteNotice.includes('erfüllt');
-        const header = isNew ? 'Neue Aufgabe' : isPuzzle ? 'Verlies' : isDone ? 'Aufgabe erfüllt!' : 'Gefunden';
-        const body = isNew ? questCompleteNotice.slice('Neue Aufgabe: '.length)
+        const isTurnIn = questCompleteNotice.includes(' abgegeben!');
+        const header = unlock ? unlock[1] : isNew ? 'Neue Aufgabe' : isPuzzle ? 'Verlies'
+          : isDone ? 'Aufgabe erfüllt!' : isTurnIn ? 'Belohnung' : 'Gefunden';
+        const body = unlock ? questCompleteNotice.slice(unlock[0].length)
+          : isNew ? questCompleteNotice.slice('Neue Aufgabe: '.length)
           : isPuzzle ? questCompleteNotice.slice('Rätsel: '.length) : questCompleteNotice;
         const box = isNew ? 'bg-sky-950/85 border-sky-400/70' : isPuzzle ? 'bg-stone-950/85 border-amber-500/70' : 'bg-emerald-900/85 border-emerald-400/70';
         const head = isNew ? 'text-sky-300' : isPuzzle ? 'text-amber-300' : 'text-emerald-300';
