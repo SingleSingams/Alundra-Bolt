@@ -10,9 +10,10 @@ interface PauseMenuProps {
   onSettingsChange: (s: Settings) => void;
   difficulty: DifficultyId;
   onDifficultyChange: (d: DifficultyId) => void;
+  onAchievements: () => void;
 }
 
-export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, difficulty, onDifficultyChange }: PauseMenuProps) {
+export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, difficulty, onDifficultyChange, onAchievements }: PauseMenuProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
@@ -66,6 +67,12 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, diffic
             className="px-6 py-2.5 bg-stone-700 hover:bg-stone-600 active:bg-stone-800 text-stone-200 font-semibold rounded-lg transition-colors text-sm"
           >
             {isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+          </button>
+          <button
+            onClick={onAchievements}
+            className="px-6 py-2.5 bg-stone-700 hover:bg-stone-600 active:bg-stone-800 text-amber-200 font-semibold rounded-lg transition-colors text-sm"
+          >
+            ★ Erfolge &amp; Bestiarium
           </button>
           <button
             onClick={handleNewGame}

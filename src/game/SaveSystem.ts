@@ -1,5 +1,6 @@
 import { ZoneId, InventoryItem, LevelUpSkill, MaterialId, ZONES } from './constants';
 import { isDifficulty, type DifficultyId } from './Difficulty';
+import { emptyStats, parseStats, type GameStats } from './Achievements';
 import { isItem, BAG_SIZE, type Item as LootItem, type ItemSlot } from './Loot';
 
 export interface SaveData {
@@ -45,6 +46,10 @@ export interface SaveData {
   bag: LootItem[];
   /** Leicht / Normal / Schwer (Difficulty.ts) — chosen per slot. */
   difficulty: DifficultyId;
+  /** run statistics + bestiary counts (Achievements.ts) */
+  stats: GameStats;
+  /** unlocked achievement ids */
+  achievements: string[];
 }
 
 /** The pre-stats save shape (kept only for migration). */
@@ -96,6 +101,8 @@ const defaults: SaveData = {
   equipment: {},
   bag: [],
   difficulty: 'normal',
+  stats: emptyStats(),
+  achievements: [],
 };
 
 /** Difficulty picked for a new game, until its first save is written. */
@@ -140,6 +147,8 @@ function parseSlot(slot: number): SaveData | null {
         .filter(([slot, it]) => isItem(it) && (it as LootItem).slot === slot)) as Partial<Record<ItemSlot, LootItem>>,
       bag: Array.isArray(p.bag) ? p.bag.filter(isItem).slice(0, BAG_SIZE) : [],
       difficulty: isDifficulty(p.difficulty) ? p.difficulty : defaults.difficulty,
+      stats: parseStats(p.stats),
+      achievements: Array.isArray(p.achievements) ? p.achievements.filter((a): a is string => typeof a === 'string') : [],
     };
   } catch {
     return null;

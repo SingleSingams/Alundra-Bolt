@@ -33,6 +33,9 @@ import { LoadingScreen } from './LoadingScreen';
 import { SkillChoiceScreen } from './SkillChoiceScreen';
 import type { ForgeAction } from '../game/Loot';
 import type { DifficultyId } from '../game/Difficulty';
+import { TravelScreen, type TravelOption } from './TravelScreen';
+import { AchievementsScreen, type AchievementsData } from './AchievementsScreen';
+import type { GameStats } from '../game/Achievements';
 import { MainMenuScreen } from './MainMenuScreen';
 import { VictoryScreen } from './VictoryScreen';
 import { ShopScreen } from './ShopScreen';
@@ -66,7 +69,23 @@ export function GameCanvas() {
   const [bossHp, setBossHp] = useState<{ hp: number; maxHp: number; phase: number } | null>(null);
   const [skillChoice, setSkillChoice] = useState<{ level: number; skills: LevelUpSkill[]; chosen: LevelUpSkill[] } | null>(null);
   const [paused, setPaused] = useState(false);
-  const [victory, setVictory] = useState<{ ngPlus: number } | null>(null);
+  const [victory, setVictory] = useState<{ ngPlus: number; stats?: GameStats; difficulty?: DifficultyId } | null>(null);
+  const [travel, setTravel] = useState<TravelOption[] | null>(null);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [achievementsData, setAchievementsData] = useState<AchievementsData | null>(null);
+  const handleTravelOpen = useCallback((d: { options: TravelOption[] }) => { VirtualInput.reset(); setTravel(d.options); }, []);
+  const handleTravelTo = useCallback((zone: ZoneId) => {
+    setTravel(null);
+    gameRef.current?.events.emit(GAME_EVENTS.TRAVEL_TO, zone);
+  }, []);
+  const handleTravelClose = useCallback(() => {
+    setTravel(null);
+    gameRef.current?.events.emit(GAME_EVENTS.TRAVEL_CLOSE);
+  }, []);
+  const handleAchievementsOpen = useCallback(() => {
+    setAchievementsOpen(true);
+    gameRef.current?.events.emit(GAME_EVENTS.ACHIEVEMENTS_REQUEST);
+  }, []);
   const [combo, setCombo] = useState(0);
   const [quest, setQuest] = useState<QuestState | null>(null);
   /** Illustrated story intro on a new game (the game boots underneath). */
@@ -137,7 +156,7 @@ export function GameCanvas() {
     setTimeout(() => setSaveNotice(false), 2500);
   }, []);
   const handleGameOver = useCallback(() => setGameOver(true), []);
-  const handleVictory = useCallback((data: { ngPlus: number }) => setVictory(data), []);
+  const handleVictory = useCallback((data: { ngPlus: number; stats?: GameStats; difficulty?: DifficultyId }) => setVictory(data), []);
   const handleComboChange = useCallback((c: number) => setCombo(c), []);
   const handleQuestUpdate = useCallback((q: QuestState | null) => {
     setQuest(q);
@@ -353,6 +372,8 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.QUEST_UPDATE, handleQuestUpdate);
     game.events.on(GAME_EVENTS.QUEST_COMPLETE, handleQuestComplete);
     game.events.on(GAME_EVENTS.DIFFICULTY_CHANGE, setDifficulty);
+    game.events.on(GAME_EVENTS.TRAVEL_OPEN, handleTravelOpen);
+    game.events.on(GAME_EVENTS.ACHIEVEMENTS_UPDATE, setAchievementsData);
     game.events.on(GAME_EVENTS.SHOP_OPEN, handleShopOpen);
     game.events.on(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
     game.events.on(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
@@ -387,6 +408,8 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.QUEST_UPDATE, handleQuestUpdate);
       game.events.off(GAME_EVENTS.QUEST_COMPLETE, handleQuestComplete);
       game.events.off(GAME_EVENTS.DIFFICULTY_CHANGE, setDifficulty);
+      game.events.off(GAME_EVENTS.TRAVEL_OPEN, handleTravelOpen);
+      game.events.off(GAME_EVENTS.ACHIEVEMENTS_UPDATE, setAchievementsData);
       game.events.off(GAME_EVENTS.SHOP_OPEN, handleShopOpen);
       game.events.off(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
       game.events.off(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
@@ -405,7 +428,7 @@ export function GameCanvas() {
   }, [gameStarted]);
 
   // any modal UI open? (the equipment screen must not open on top of one)
-  modalRef.current = dialog !== null || shop !== null || crafting !== null || skillChoice !== null || paused || gameOver || victory !== null;
+  modalRef.current = dialog !== null || shop !== null || crafting !== null || skillChoice !== null || paused || gameOver || victory !== null || travel !== null;
 
   // ESC / P key → pause toggle; F key → fullscreen (skip during game over)
   useEffect(() => {
@@ -475,7 +498,7 @@ export function GameCanvas() {
         <TouchControls
           hidden={
             dialog !== null || shop !== null || crafting !== null ||
-            skillChoice !== null || paused || gameOver || victory !== null || inventoryOpen
+            skillChoice !== null || paused || gameOver || victory !== null || inventoryOpen || travel !== null
           }
           interactKind={interactKind}
           potionCount={potions}
@@ -509,19 +532,21 @@ export function GameCanvas() {
         const isNew = questCompleteNotice.startsWith('Neue Aufgabe: ') || !!unlock;
         const isPuzzle = questCompleteNotice.startsWith('Rätsel: ') || questCompleteNotice.startsWith('Tipp: ');
         const isTip = questCompleteNotice.startsWith('Tipp: ');
-        const isForge = questCompleteNotice.startsWith('Schmiede: ');
+        const isForge = questCompleteNotice.startsWith('Schmiede: ') || questCompleteNotice.startsWith('Wegkristall: ');
+        const isAch = questCompleteNotice.startsWith('Erfolg: ');
         const isDone = questCompleteNotice.includes('erfüllt') || questCompleteNotice.startsWith('Erfüllt: ');
         const isTurnIn = questCompleteNotice.includes(' abgegeben!');
-        const header = unlock ? unlock[1] : isNew ? 'Neue Aufgabe' : isTip ? 'Tipp' : isForge ? 'Schmiede' : isPuzzle ? 'Verlies'
+        const header = unlock ? unlock[1] : isNew ? 'Neue Aufgabe' : isTip ? 'Tipp' : isAch ? '★ Erfolg'
+          : isForge ? questCompleteNotice.split(':')[0] : isPuzzle ? 'Verlies'
           : isDone ? 'Aufgabe erfüllt!' : isTurnIn ? 'Belohnung' : 'Gefunden';
         const body = unlock ? questCompleteNotice.slice(unlock[0].length)
           : isNew ? questCompleteNotice.slice('Neue Aufgabe: '.length)
           : isTip ? questCompleteNotice.slice('Tipp: '.length)
-          : isForge ? questCompleteNotice.slice('Schmiede: '.length)
+          : isForge || isAch ? questCompleteNotice.slice(questCompleteNotice.indexOf(': ') + 2)
           : questCompleteNotice.startsWith('Erfüllt: ') ? questCompleteNotice.slice('Erfüllt: '.length)
           : isPuzzle ? questCompleteNotice.slice('Rätsel: '.length) : questCompleteNotice;
-        const box = isNew ? 'bg-sky-950/85 border-sky-400/70' : isPuzzle || isForge ? 'bg-stone-950/85 border-amber-500/70' : 'bg-emerald-900/85 border-emerald-400/70';
-        const head = isNew ? 'text-sky-300' : isPuzzle || isForge ? 'text-amber-300' : 'text-emerald-300';
+        const box = isNew ? 'bg-sky-950/85 border-sky-400/70' : isPuzzle || isForge || isAch ? 'bg-stone-950/85 border-amber-500/70' : 'bg-emerald-900/85 border-emerald-400/70';
+        const head = isNew ? 'text-sky-300' : isPuzzle || isForge || isAch ? 'text-amber-300' : 'text-emerald-300';
         return (
           <div className="absolute top-[18%] left-1/2 -translate-x-1/2 pointer-events-none z-50 text-center max-w-[70vw]">
             <div className={`border text-emerald-50 px-3 py-1 rounded-lg shadow-xl ${box}`}>
@@ -550,7 +575,7 @@ export function GameCanvas() {
         </div>
       )}
       {objective && gameStarted && loaded &&
-        !dialog && !shop && !crafting && !skillChoice && !paused && !gameOver && !victory && (
+        !dialog && !shop && !crafting && !skillChoice && !paused && !gameOver && !victory && !travel && (
         <div className="absolute inset-0 pointer-events-none z-20 flex items-center justify-center">
           <div style={{ transform: `rotate(${objective.angleDeg}deg)` }}>
             <div style={{ transform: 'translateX(min(34vw, 34vh))' }} className="flex items-center">
@@ -571,7 +596,10 @@ export function GameCanvas() {
         onClose={closeDialog}
       />
       <GameOverScreen isOpen={gameOver} level={level} xp={xp} zone={zone} />
-      <VictoryScreen isOpen={victory !== null} level={level} xp={xp} ngPlus={victory?.ngPlus ?? 0} />
+      <VictoryScreen isOpen={victory !== null} level={level} xp={xp} ngPlus={victory?.ngPlus ?? 0}
+        stats={victory?.stats} difficulty={victory?.difficulty} />
+      <TravelScreen options={travel} onTravel={handleTravelTo} onClose={handleTravelClose} />
+      <AchievementsScreen isOpen={achievementsOpen} data={achievementsData} onClose={() => setAchievementsOpen(false)} />
       <ShopScreen
         isOpen={shop !== null}
         npcName={shop?.npcName ?? ''}
@@ -615,6 +643,7 @@ export function GameCanvas() {
         onSettingsChange={handleSettingsChange}
         difficulty={difficulty}
         onDifficultyChange={handleDifficultyChange}
+        onAchievements={handleAchievementsOpen}
       />
     </div>
   );

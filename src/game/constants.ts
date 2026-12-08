@@ -382,6 +382,14 @@ export const GAME_EVENTS = {
   CRAFT_CLOSE: 'craft-close',
   /** UI → game: Torvin refines / re-rolls an equipped item ({ slot, action }) */
   FORGE_ITEM: 'forge-item',
+  /** UI → game: the Erfolge screen opened; game → UI: its data */
+  ACHIEVEMENTS_REQUEST: 'achievements-request',
+  ACHIEVEMENTS_UPDATE: 'achievements-update',
+  /** game → UI: Kael touched an awakened waystone ({ options: [{ zone, name }] }) */
+  TRAVEL_OPEN: 'travel-open',
+  /** UI → game: travel to that zone's waystone / close without travelling */
+  TRAVEL_TO: 'travel-to',
+  TRAVEL_CLOSE: 'travel-close',
   MATERIALS_CHANGE: 'materials-change',
   /** React → Phaser: minimap panel visibility (gates the 10 Hz minimap emit). */
   MAP_OPEN: 'map-open',
@@ -572,6 +580,8 @@ export interface MinimapData {
   exits: MinimapDot[];
   /** NPCs; crafters/shops get their own color. */
   npcs: Array<MinimapDot & { crafter: boolean; quest?: QuestMarker }>;
+  /** the zone's Wegkristall (awake = you can travel from/to it) */
+  waystone?: MinimapDot & { awake: boolean };
   zone: ZoneId;
   exploredChunks: string[];
   /** labyrinth zones: 1 = wall per tile (row-major, `wallSize`²), closed gates, the key */

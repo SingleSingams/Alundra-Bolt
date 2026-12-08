@@ -169,6 +169,13 @@ function drawMinimap(ctx: CanvasRenderingContext2D, W: number, H: number, data: 
     ctx.fillStyle = '#f59e0b';
     ctx.fillRect(c.nx * W - 4 * k, c.ny * H - 3 * k, 8 * k, 6 * k);
   }
+  if (data.waystone) {
+    // the Wegkristall: a small diamond (bright once awakened)
+    const x = data.waystone.nx * W, y = data.waystone.ny * H, r = 6 * k;
+    ctx.fillStyle = data.waystone.awake ? '#67e8f9' : '#64748b';
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.7, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.7, y); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#0c4a6e'; ctx.lineWidth = 1.2 * k; ctx.stroke();
+  }
   for (const n of data.npcs ?? []) {
     dot(n.nx, n.ny, 4, n.crafter ? '#22d3ee' : '#60a5fa');
     // quest markers: ! new task, ✓ hand in (the "…" of running quests stays off the map)
@@ -535,6 +542,7 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
               <span><span className="inline-flex w-3 h-3 rounded-full bg-[#16a34a] text-white text-[8px] font-bold items-center justify-center mr-1 align-middle">✓</span>Abgeben</span>
               <span><span className="inline-block w-2 h-1.5 bg-[#f59e0b] mr-1 align-middle" />Truhe</span>
               <span><span className="inline-block w-2 h-2 rounded-full bg-[#ef4444] mr-1 align-middle" />Gegner</span>
+              <span><span className="inline-block w-2 h-2 rotate-45 bg-[#67e8f9] mr-1 align-middle" />Wegkristall</span>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SaveSystem } from '../SaveSystem';
+import { emptyStats } from '../Achievements';
 
 import type { InventoryItem } from '../constants';
 
@@ -33,6 +34,8 @@ const FULL_SAVE = {
   equipment: {} as import('../SaveSystem').SaveData['equipment'],
   bag: [] as import('../SaveSystem').SaveData['bag'],
   difficulty: 'hard' as const,
+  stats: emptyStats(),
+  achievements: [] as string[],
 };
 
 describe('SaveSystem', () => {

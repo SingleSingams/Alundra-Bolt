@@ -26,6 +26,7 @@ import { CombatSystem } from './CombatSystem';
 import { PERFECT_DODGE_EVENT, FIRST_WINDUP_EVENT } from './EnemyAttacks';
 import { BOSS_SUMMON_EVENT, BOSS_TUNING } from './BossPatterns';
 import { Difficulty, isDifficulty, type DifficultyId } from './Difficulty';
+import { emptyStats, newlyUnlocked, type GameStats, type AchievementContext } from './Achievements';
 import {
   generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE,
   type Item as LootItem, type ItemSlot, type GearStats, type Rarity,
@@ -248,6 +249,9 @@ export class MainScene extends Phaser.Scene {
   private atmosphere!: AtmosphereSystem;
   private seenStoryBeats = new Set<string>();
   private pendingVictory: { ngPlus: number; level: number; xp: number } | null = null;
+  /** run statistics + bestiary (Achievements.ts) */
+  private stats: GameStats = emptyStats();
+  private achievements = new Set<string>();
   private questKills = 0;
   private questShieldFound = false;
   private questBossKilled = false;
@@ -416,6 +420,10 @@ export class MainScene extends Phaser.Scene {
       this.currentProjectileDamage = save.projectileDamage;
       this.equipment = save.equipment;
       this.bag = save.bag;
+      this.stats = save.stats;
+      this.achievements = new Set(save.achievements);
+      // older saves: count what they already opened
+      this.stats.chests = Math.max(this.stats.chests, save.openedSecrets.filter(k => k.startsWith('chest:')).length);
       this.gear = gearStats(this.equipment);
       this.applySkillEffects();
       this.player.setHp(save.hp);
@@ -490,7 +498,7 @@ export class MainScene extends Phaser.Scene {
       if (this.pendingVictory) {
         const data = this.pendingVictory;
         this.pendingVictory = null;
-        this.time.delayedCall(400, () => this.game.events.emit(GAME_EVENTS.VICTORY, data));
+        this.time.delayedCall(400, () => this.game.events.emit(GAME_EVENTS.VICTORY, this.victoryPayload(data)));
       }
     }, this);
     this.game.events.on(GAME_EVENTS.PLAYER_DAMAGED, this.onPlayerDamaged, this);
@@ -507,6 +515,10 @@ export class MainScene extends Phaser.Scene {
     }, this);
     this.game.events.on(GAME_EVENTS.CRAFT, this.handleCraft, this);
     this.game.events.on(GAME_EVENTS.FORGE_ITEM, this.handleForge, this);
+    this.game.events.on(GAME_EVENTS.ACHIEVEMENTS_REQUEST, this.emitAchievements, this);
+    this.game.events.on(GAME_EVENTS.TRAVEL_TO, this.onTravelTo, this);
+    this.game.events.on(GAME_EVENTS.TRAVEL_CLOSE, this.onTravelClose, this);
+    this.game.events.on(GAME_EVENTS.GAME_OVER, this.onGameOverStats, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_EQUIP, this.equipItem, this);
@@ -552,6 +564,10 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.SHOP_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.CRAFT, this.handleCraft, this);
       this.game.events.off(GAME_EVENTS.FORGE_ITEM, this.handleForge, this);
+      this.game.events.off(GAME_EVENTS.ACHIEVEMENTS_REQUEST, this.emitAchievements, this);
+      this.game.events.off(GAME_EVENTS.TRAVEL_TO, this.onTravelTo, this);
+      this.game.events.off(GAME_EVENTS.TRAVEL_CLOSE, this.onTravelClose, this);
+      this.game.events.off(GAME_EVENTS.GAME_OVER, this.onGameOverStats, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_EQUIP, this.equipItem, this);
@@ -790,6 +806,8 @@ export class MainScene extends Phaser.Scene {
     // everything static is in place: start culling + plant sway
     this.decorRuntime.setup([this.decorGroup, this.treeGroup, this.obstacles], dressed);
 
+    this.placeWaystone(zone, maze ? maze.maze.entrance.ty : null);
+
     // labyrinths: arrive in the middle of the entrance / exit corridor
     const westY = maze ? maze.maze.entrance.ty * TILE_SIZE + TILE_SIZE / 2 : centerY;
     const eastY = maze ? maze.maze.exit.ty * TILE_SIZE + TILE_SIZE / 2 : centerY;
@@ -804,6 +822,8 @@ export class MainScene extends Phaser.Scene {
 
     this.player.setZone(zone);
     this.player.setDepth(this.player.y + 1);
+    // arriving right next to the waystone must not pop the travel menu open
+    if (this.waystone) this.waystone.inside = this.nearWaystone(70);
     this.game.events.emit(GAME_EVENTS.ZONE_CHANGE, this.currentZone);
     this.game.events.emit(GAME_EVENTS.ZONE_BANNER, ZONES[zone].name);
 
@@ -817,6 +837,12 @@ export class MainScene extends Phaser.Scene {
 
   private clearZoneContent(): void {
     this.decorRuntime.clear();
+    if (this.waystone) {
+      this.tweens.killTweensOf(this.waystone.glow);
+      this.waystone.img.destroy();
+      this.waystone.glow.destroy();
+      this.waystone = null;
+    }
     this.dungeon?.clear();
     this.puzzleSolids?.clear(true, true);
     this.dungeonLayout = null;
@@ -1018,6 +1044,7 @@ export class MainScene extends Phaser.Scene {
     }
     if (!treasure) return;
     this.openedSecrets.add(chest.name);
+    this.bump('chests');
     this.addGold(10 + Math.floor(Math.random() * 11)); // treasure bonus on top of the loot
     this.saveCurrentState();
   }
@@ -1143,12 +1170,21 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
+  /** The end screen shows the run's numbers. */
+  private victoryPayload(data: { ngPlus: number; level: number; xp: number }) {
+    this.saveCurrentState();
+    this.flushSave();
+    return { ...data, stats: { ...this.stats, byType: { ...this.stats.byType } }, difficulty: Difficulty.id };
+  }
+
   private onBossDeath(x: number, y: number): void {
     this.boss = null;
     // his shadows fade with him
     for (const w of this.bossSummons) if (w.active && !w.isDying()) w.dissolve();
     this.bossSummons = [];
     this.bossDefeated = true;
+    if (Difficulty.id === 'hard') this.stats.bossKillsHard++;
+    this.bump('bossKills');
     this.gainXpWithCombo(XP_PER_BOSS);
     this.addGold(GOLD_BOSS);
     SoundSystem.playBossDeath();
@@ -1178,7 +1214,7 @@ export class MainScene extends Phaser.Scene {
       if (!this.showStoryBeat(ARTHOS_FAREWELL) && this.pendingVictory) {
         const data = this.pendingVictory;
         this.pendingVictory = null;
-        this.game.events.emit(GAME_EVENTS.VICTORY, data);
+        this.game.events.emit(GAME_EVENTS.VICTORY, this.victoryPayload(data));
       }
     });
   }
@@ -1439,6 +1475,9 @@ export class MainScene extends Phaser.Scene {
 
   private onEnemyDeath(x: number, y: number, enemyId: string, enemyType?: string, rank: Enemy['rank'] = 'normal'): void {
     const elite = rank === 'elite';
+    if (enemyType) this.stats.byType[enemyType] = (this.stats.byType[enemyType] ?? 0) + 1;
+    if (elite) this.stats.elites++;
+    this.bump('kills');
     this.combat.onKill(x, y, elite);
     // loot: elites and dragons always drop, the rest sometimes
     const boss = enemyType === 'dragon' || enemyType === 'dragon-red' || enemyType === 'guardian';
@@ -1626,6 +1665,7 @@ export class MainScene extends Phaser.Scene {
     if (now < this.perfectDodgeReadyAt || !this.player?.active) return;
     this.perfectDodgeReadyAt = now + 1200;
     this.combat.onPerfectDodge();
+    this.bump('perfectDodges');
     SoundSystem.playPerfectDodge();
     HapticSystem.hit();
     const p = this.player;
@@ -1915,6 +1955,8 @@ export class MainScene extends Phaser.Scene {
       chests: this.items.filter(i => i.active && i.itemType === 'chest' && !i.isOpened()).map(i => ({ nx: i.x * sx, ny: i.y * sy })),
       exits: this.transitionZones.map(t => ({ nx: t.zone.x * sx, ny: t.zone.y * sy })),
       npcs: this.npcs.filter(n => n.active).map(n => ({ nx: n.x * sx, ny: n.y * sy, crafter: !!n.station || n.isShop, quest: n.questMarker })),
+      waystone: this.waystone
+        ? { nx: this.waystone.x * sx, ny: this.waystone.y * sy, awake: this.waystoneAwake(this.waystone.zone) } : undefined,
       zone: this.currentZone,
       exploredChunks: [...this.exploredChunks],
     };
@@ -1978,7 +2020,178 @@ export class MainScene extends Phaser.Scene {
       equipment: { ...this.equipment },
       bag: [...this.bag],
       difficulty: Difficulty.id,
+      stats: { ...this.stats, byType: { ...this.stats.byType } },
+      achievements: [...this.achievements],
     });
+  }
+
+  // ─── waystones (fast travel) ──────────────────────────────────────────────
+
+  /** One Wegkristall per zone (not the boss room), near where you arrive.
+   *  ty -1 = the labyrinth's entrance row. Snapped onto floor / path. */
+  static readonly WAYSTONE_TILES: Partial<Record<ZoneId, [number, number]>> = {
+    grasslands: [26, 25], lakeside: [38, 22], forest: [5, 22], dungeon: [4, -1], dungeon_interior: [4, -1],
+  };
+  static readonly WAYSTONE_ZONES = Object.keys(MainScene.WAYSTONE_TILES) as ZoneId[];
+
+  private waystone: { zone: ZoneId; x: number; y: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; inside: boolean } | null = null;
+
+  private waystoneAwake(zone: ZoneId): boolean {
+    return this.openedSecrets.has(`waystone:${zone}`);
+  }
+
+  private placeWaystone(zone: ZoneId, entranceTy: number | null): void {
+    const spot = MainScene.WAYSTONE_TILES[zone];
+    if (!spot || !this.textures.exists('pz-crystal')) return;
+    let tx = spot[0];
+    let ty = spot[1] < 0 ? entranceTy ?? 22 : spot[1];
+    let x = tx * TILE_SIZE + TILE_SIZE / 2;
+    let y = ty * TILE_SIZE + TILE_SIZE / 2;
+    if (this.dungeonLayout) ({ x, y } = this.dungeon.snap(x, y, this.dungeonLayout.lockedRooms));
+    if (this.walkLayout) {
+      [tx, ty] = nearestWalkable(this.walkLayout.mask, Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE));
+      x = tx * TILE_SIZE + TILE_SIZE / 2;
+      y = ty * TILE_SIZE + TILE_SIZE / 2;
+    }
+    if (!this.dungeonLayout && !this.walkLayout && this.physics.overlapRect(x - 12, y - 8, 24, 16, false, true).length) {
+      const free = this.freeSpotNear(x, y, 20, 60);
+      if (free) ({ x, y } = free);
+    }
+    const img = this.add.image(x, y + 8, 'pz-crystal').setOrigin(0.5, 0.92);
+    img.setScale(46 / img.height).setDepth(y + 8);
+    const glow = this.add.image(x, y - 10, 'particle-soft').setBlendMode(Phaser.BlendModes.ADD).setScale(2.4).setDepth(y + 9);
+    this.waystone = { zone, x, y, img, glow, inside: false };
+    this.styleWaystone();
+  }
+
+  private styleWaystone(): void {
+    const w = this.waystone;
+    if (!w) return;
+    const awake = this.waystoneAwake(w.zone);
+    w.img.setTint(awake ? 0xa5f3fc : 0x94a3b8);
+    w.glow.setTint(awake ? 0x22d3ee : 0x64748b);
+    this.tweens.killTweensOf(w.glow);
+    w.glow.setAlpha(awake ? 0.75 : 0.25);
+    if (awake) this.tweens.add({ targets: w.glow, alpha: 0.35, scale: 2.0, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  private nearWaystone(radius: number): boolean {
+    const w = this.waystone;
+    return !!w && Phaser.Math.Distance.Between(w.x, w.y, this.player.x, this.player.y + 12) < radius;
+  }
+
+  /** Walking up to a waystone: awaken it, or (if awake) offer the journey. */
+  private updateWaystone(): void {
+    const w = this.waystone;
+    if (!w || this.isTransitioning) return;
+    if (!this.nearWaystone(34)) {
+      if (!this.nearWaystone(60)) w.inside = false;
+      return;
+    }
+    if (w.inside) return;
+    w.inside = true;
+    if (!this.waystoneAwake(w.zone)) {
+      this.openedSecrets.add(`waystone:${w.zone}`);
+      this.styleWaystone();
+      SoundSystem.playCrystalNote(2);
+      this.juice.spawnParticleBurst(w.x, w.y - 14, 0x67e8f9, 14, 55, 600);
+      this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
+        'Wegkristall: Erweckt! Berühre einen Wegkristall, um zwischen erweckten Kristallen zu reisen.');
+      this.bump('waystones');
+      this.saveCurrentState();
+      return;
+    }
+    const options = MainScene.WAYSTONE_ZONES
+      .filter(z => z !== w.zone && this.waystoneAwake(z))
+      .map(z => ({ zone: z, name: ZONES[z].name }));
+    if (!options.length) {
+      this.juice.showFloatingText(w.x, w.y - 50, 'Erwecke weitere Wegkristalle', '#a5f3fc');
+      return;
+    }
+    this.pauseWorld();
+    this.game.events.emit(GAME_EVENTS.TRAVEL_OPEN, { options });
+  }
+
+  private onTravelClose(): void {
+    this.resumeWorld();
+  }
+
+  private onTravelTo(zone: ZoneId): void {
+    if (!this.waystoneAwake(zone) || this.isTransitioning) { this.resumeWorld(); return; }
+    this.resumeWorld();
+    this.isTransitioning = true;
+    this.player.setFrozen(true);
+    SoundSystem.playZoneTransition();
+    this.cameras.main.fadeOut(TRANSITION_FADE_MS, 0, 0, 0);
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+      this.loadZone(zone, null);
+      const w = this.waystone;
+      if (w) {
+        // step out just below the crystal
+        this.player.setPosition(w.x, w.y + 26);
+        (this.player.body as Phaser.Physics.Arcade.Body).reset(w.x, w.y + 26);
+        this.player.setDepth(this.player.y + 1);
+        w.inside = true;
+      }
+      this.cameras.main.fadeIn(TRANSITION_FADE_MS, 0, 0, 0);
+      this.cameras.main.once('camerafadeincomplete', () => {
+        this.isTransitioning = false;
+        this.player.setFrozen(false);
+        this.saveCurrentState();
+        this.flushSave();
+      });
+    });
+  }
+
+  // ─── statistics & achievements ────────────────────────────────────────────
+
+  private achievementContext(): AchievementContext {
+    return {
+      shards: this.collectedShards.size,
+      totalShards: TOTAL_SONG_SHARDS,
+      totalQuests: SIDE_QUESTS.length,
+      totalWaystones: MainScene.WAYSTONE_ZONES.length,
+    };
+  }
+
+  /** Count something and pay out any achievement it completes. */
+  private bump(key: Exclude<keyof GameStats, 'byType'>, n = 1): void {
+    this.stats[key] += n;
+    this.checkAchievements();
+  }
+
+  private checkAchievements(): void {
+    // derived from the save, so old runs count what they already did
+    this.stats.questsDone = Object.values(this.sideQuests).filter(p => p === -2).length;
+    const fresh = newlyUnlocked(this.stats, this.achievementContext(), this.achievements);
+    if (!fresh.length) return;
+    fresh.forEach((a, i) => {
+      this.achievements.add(a.id);
+      // one notice at a time
+      this.time.delayedCall(700 + i * 3100, () => {
+        this.addGold(a.reward, false);
+        SoundSystem.playQuestDone();
+        this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, `Erfolg: ${a.title} (+${a.reward} Gold)`);
+      });
+    });
+    this.saveCurrentState();
+  }
+
+  private emitAchievements(): void {
+    this.checkAchievements();
+    this.game.events.emit(GAME_EVENTS.ACHIEVEMENTS_UPDATE, {
+      stats: { ...this.stats, byType: { ...this.stats.byType } },
+      unlocked: [...this.achievements],
+      ctx: this.achievementContext(),
+      difficulty: Difficulty.id,
+    });
+  }
+
+  /** Death doesn't save the run — but the death counter is written straight in. */
+  private onGameOverStats(): void {
+    this.stats.deaths++;
+    const save = SaveSystem.load();
+    if (save) { save.stats.deaths = Math.max(save.stats.deaths + 1, this.stats.deaths); SaveSystem.save(save); }
   }
 
   /** Pause menu: another difficulty for this save (applies right away). */
@@ -2046,6 +2259,7 @@ export class MainScene extends Phaser.Scene {
   /** Adds (or removes) gold, updates the HUD and optionally shows a popup. */
   private addGold(amount: number, showText = true): void {
     this.gold = Math.max(0, this.gold + amount);
+    if (amount > 0) this.stats.goldEarned += amount;
     this.game.events.emit(GAME_EVENTS.GOLD_CHANGE, this.gold);
     if (showText && amount > 0) {
       SoundSystem.playCoin();
@@ -2110,6 +2324,7 @@ export class MainScene extends Phaser.Scene {
 
   /** Song shard pickup: a note of Mira's song, a little gold, a memory (WP11). */
   private collectShard(id: string): void {
+    this.time.delayedCall(0, () => this.checkAchievements());
     if (!id || this.collectedShards.has(id)) return;
     this.collectedShards.add(id);
     this.progressSideQuests('collect_shards');
@@ -2226,6 +2441,7 @@ export class MainScene extends Phaser.Scene {
     this.addGold(-cost.gold, false);
     const forged = data.action === 'upgrade' ? upgradeItem(item) : rerollItem(item);
     this.equipment[data.slot] = forged;
+    this.bump('forged');
     this.refreshGear();
     this.emitInventory();
     this.emitMaterialsChange();
@@ -2553,6 +2769,7 @@ export class MainScene extends Phaser.Scene {
     const quest = SIDE_QUESTS.find(q => q.id === questId);
     if (!quest) return;
     this.sideQuests[questId] = -2;
+    this.checkAchievements();
     SoundSystem.playQuestDone();
     this.gainXp(quest.rewardXp);
     this.addGold(quest.rewardGold);
@@ -2671,6 +2888,7 @@ export class MainScene extends Phaser.Scene {
     }
 
     if (this.hazardCooldown > 0) this.hazardCooldown = Math.max(0, this.hazardCooldown - delta);
+    this.stats.playMs += delta;
 
     if (this.combo > 0 && this.comboResetTimer > 0) {
       this.comboResetTimer -= delta;
@@ -2755,6 +2973,7 @@ export class MainScene extends Phaser.Scene {
     if (!this.isTransitioning && !this.player.isDialogActive()) {
       this.interactionMgr.update();
       this.updateBarks(time);
+      this.updateWaystone();
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.useItemKey) && !this.player.isDialogActive()) {

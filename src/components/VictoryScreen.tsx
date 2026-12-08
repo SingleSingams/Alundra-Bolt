@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import { SaveSystem } from '../game/SaveSystem';
+import { emptyStats, type GameStats } from '../game/Achievements';
+import type { DifficultyId } from '../game/Difficulty';
+import { statRows } from './AchievementsScreen';
 import { EPILOGUE, EPILOGUE_TITLE, EPILOGUE_NG_PLUS_HINT, EPILOGUE_SHARD_BONUS, EPILOGUE_VOICE, SIDE_QUESTS } from '../game/StoryScript';
 import { VoicePlayer } from './voicePlayer';
 import { TOTAL_SONG_SHARDS } from '../game/constants';
@@ -10,9 +13,12 @@ interface Props {
   level: number;
   xp: number;
   ngPlus: number;
+  /** the run's numbers (sent with the victory event) */
+  stats?: GameStats;
+  difficulty?: DifficultyId;
 }
 
-export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
+export function VictoryScreen({ isOpen, level, xp, ngPlus, stats, difficulty }: Props) {
   // The narrator reads the epilogue, paragraph by paragraph.
   useEffect(() => {
     if (!isOpen) return;
@@ -44,6 +50,9 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
       killedEnemies: [],
       ngPlus: ngPlus + 1,
       difficulty: save?.difficulty ?? 'normal',
+      // achievements and the bestiary belong to the player, not the world
+      stats: save?.stats ?? emptyStats(),
+      achievements: save?.achievements ?? [],
       chosenSkills: save?.chosenSkills ?? [],
       // gear is a stat too: NG+ keeps what Kael wears and carries
       equipment: save?.equipment ?? {},
@@ -130,6 +139,12 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
               <span className="text-purple-400 font-bold font-mono">+{ngPlus}</span>
             </div>
           )}
+          {stats && statRows(stats, difficulty).map(([k, v]) => (
+            <div key={k} className="flex justify-between text-sm">
+              <span className="text-stone-400">{k}</span>
+              <span className="text-amber-300 font-bold font-mono">{v}</span>
+            </div>
+          ))}
         </div>
 
         {/* NG+ info */}
