@@ -11,6 +11,7 @@ import { Boss } from './Boss';
 import { JuiceHelper } from './JuiceHelper';
 import { SoundSystem } from './SoundSystem';
 import { HapticSystem } from './HapticSystem';
+import { Difficulty } from './Difficulty';
 import type { AspectId } from './Loot';
 
 /** What the combat system needs from the scene. */
@@ -327,7 +328,7 @@ export class CombatSystem {
 
   /** A kill may drop a life orb (`force` for elites/bosses). */
   onKill(x: number, y: number, force = false): void {
-    if (!force && Math.random() > LIFE_ORB_CHANCE) return;
+    if (!force && Math.random() > LIFE_ORB_CHANCE * Difficulty.t.orbs) return;
     const scene = this.host.scene;
     if (!scene.textures.exists('particle-soft')) return;
     const glow = scene.add.image(x, y, 'particle-soft').setTint(0xef4444).setBlendMode(Phaser.BlendModes.ADD).setScale(1.6).setAlpha(0.7);

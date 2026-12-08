@@ -24,6 +24,7 @@ import { AtmosphereSystem } from './AtmosphereSystem';
 import { JuiceHelper } from './JuiceHelper';
 import { CombatSystem } from './CombatSystem';
 import { PERFECT_DODGE_EVENT, FIRST_WINDUP_EVENT } from './EnemyAttacks';
+import { Difficulty, isDifficulty, type DifficultyId } from './Difficulty';
 import {
   generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE,
   type Item as LootItem, type ItemSlot, type GearStats, type Rarity,
@@ -318,7 +319,7 @@ export class MainScene extends Phaser.Scene {
       beat: (id) => this.showDungeonBeat(id),
       hurtPlayer: (x, y) => {
         if (this.hazardCooldown > 0) return;
-        this.player.takeDamage(1, x, y);
+        this.player.takeDamage(Difficulty.damage(1), x, y);
         this.hazardCooldown = HAZARD_DAMAGE_INTERVAL;
       },
       showGate: (x, y) => this.glanceAt(x, y),
@@ -381,6 +382,8 @@ export class MainScene extends Phaser.Scene {
     // Apply ALL save fields BEFORE loading the zone: killed enemies, NG+ and
     // bossDefeated steer what spawns there.
     const save = SaveSystem.load();
+    // a new game starts with the difficulty picked in the slot menu
+    Difficulty.set(save?.difficulty ?? SaveSystem.getPendingDifficulty());
     if (save) {
       this.xp = save.xp;
       this.level = save.level;
@@ -506,6 +509,9 @@ export class MainScene extends Phaser.Scene {
     this.game.events.on(GAME_EVENTS.MAP_OPEN, this.onMapOpen, this);
     this.game.events.on(GAME_EVENTS.MAP_CLOSE, this.onMapClose, this);
 
+    this.game.events.on(GAME_EVENTS.SET_DIFFICULTY, this.onSetDifficulty, this);
+    this.game.events.emit(GAME_EVENTS.DIFFICULTY_CHANGE, Difficulty.id);
+
     // Telegraphed enemy attacks: perfect dodge + the one-time tip.
     this.events.off(PERFECT_DODGE_EVENT);
     this.events.on(PERFECT_DODGE_EVENT, this.onPerfectDodge, this);
@@ -525,6 +531,7 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.CRAFT_OPEN, this.pauseWorld, this);
       this.game.events.off(GAME_EVENTS.DIALOG_CLOSE, undefined, this);
       this.game.events.off(GAME_EVENTS.PLAYER_DAMAGED, this.onPlayerDamaged, this);
+      this.game.events.off(GAME_EVENTS.SET_DIFFICULTY, this.onSetDifficulty, this);
       this.game.events.off(GAME_EVENTS.SHIELD_BLOCK, this.onShieldBlock, this);
       this.game.events.off(GAME_EVENTS.PLAYER_ATTACK, undefined, this);
       this.game.events.off(GAME_EVENTS.USE_POTION, undefined, this);
@@ -1060,7 +1067,7 @@ export class MainScene extends Phaser.Scene {
       this.player as any, this.boss as any,
       () => {
         if (!this.boss || this.boss.isDying()) return;
-        this.player.takeDamage(2, this.boss.x, this.boss.y);
+        this.player.takeDamage(Difficulty.damage(2), this.boss.x, this.boss.y);
       }
     ));
 
@@ -1306,7 +1313,7 @@ export class MainScene extends Phaser.Scene {
       this.player as any, this.hazardGroup,
       () => {
         if (this.hazardCooldown > 0) return;
-        this.player.takeDamage(1);
+        this.player.takeDamage(Difficulty.damage(1));
         this.hazardCooldown = HAZARD_DAMAGE_INTERVAL;
       },
       undefined, this
@@ -1358,7 +1365,7 @@ export class MainScene extends Phaser.Scene {
         const px = proj.x;
         const py = proj.y;
         proj.hit();
-        this.player.takeDamage(1, px, py);
+        this.player.takeDamage(Difficulty.damage(1), px, py);
       },
       undefined, this
     );
@@ -1938,7 +1945,16 @@ export class MainScene extends Phaser.Scene {
       collectedShards: [...this.collectedShards],
       equipment: { ...this.equipment },
       bag: [...this.bag],
+      difficulty: Difficulty.id,
     });
+  }
+
+  /** Pause menu: another difficulty for this save (applies right away). */
+  private onSetDifficulty(id: DifficultyId): void {
+    if (!isDifficulty(id) || id === Difficulty.id) return;
+    Difficulty.set(id);
+    this.game.events.emit(GAME_EVENTS.DIFFICULTY_CHANGE, Difficulty.id);
+    this.saveCurrentState();
   }
 
   private gainXpWithCombo(base: number): void {

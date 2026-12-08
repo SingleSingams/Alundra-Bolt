@@ -32,6 +32,7 @@ const FULL_SAVE = {
   questsV2: true,
   equipment: {} as import('../SaveSystem').SaveData['equipment'],
   bag: [] as import('../SaveSystem').SaveData['bag'],
+  difficulty: 'hard' as const,
 };
 
 describe('SaveSystem', () => {

@@ -1,15 +1,18 @@
 import { useState, useEffect } from 'react';
 import { SaveSystem } from '../game/SaveSystem';
 import { Settings } from '../game/SettingsSystem';
+import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../game/Difficulty';
 
 interface PauseMenuProps {
   isOpen: boolean;
   onResume: () => void;
   settings: Settings;
   onSettingsChange: (s: Settings) => void;
+  difficulty: DifficultyId;
+  onDifficultyChange: (d: DifficultyId) => void;
 }
 
-export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: PauseMenuProps) {
+export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, difficulty, onDifficultyChange }: PauseMenuProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
@@ -104,6 +107,26 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: Paus
                   }`}
                 >
                   {q === 'auto' ? 'Auto' : q === 'high' ? 'Schön' : 'Schnell'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[12px] text-stone-300">Schwierigkeit</span>
+            <div className="flex gap-1">
+              {DIFFICULTY_IDS.map(d => (
+                <button
+                  key={d}
+                  title={DIFFICULTIES[d].hint}
+                  onClick={() => onDifficultyChange(d)}
+                  className={`px-2.5 py-1.5 rounded text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                    difficulty === d
+                      ? d === 'hard' ? 'bg-red-600 text-stone-50' : d === 'easy' ? 'bg-emerald-600 text-stone-950' : 'bg-amber-600 text-stone-900'
+                      : 'bg-stone-700 text-stone-300 hover:bg-stone-600'
+                  }`}
+                >
+                  {DIFFICULTIES[d].label}
                 </button>
               ))}
             </div>

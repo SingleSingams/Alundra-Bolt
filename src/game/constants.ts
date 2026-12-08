@@ -60,7 +60,7 @@ export const FURY_PER_BOLT = 3;
 export const FURY_DECAY_DELAY_MS = 3500;
 export const FURY_DECAY_PER_S = 8;
 /** Life orbs drop from kills and heal on touch (D4 health globes). */
-export const LIFE_ORB_CHANCE = 0.16;
+export const LIFE_ORB_CHANCE = 0.13; // × Difficulty orbs
 export const LIFE_ORB_HEAL = 2;
 export const LIFE_ORB_LIFETIME_MS = 25000;
 
@@ -329,6 +329,10 @@ export const GAME_EVENTS = {
   DIALOG_CLOSE: 'dialog-close',
   SAVE_LOADED: 'save-loaded',
   GAME_OVER: 'game-over',
+  /** game → UI: the save's difficulty (on load and after a change) */
+  DIFFICULTY_CHANGE: 'difficulty-change',
+  /** UI → game: the player picked another difficulty (pause menu) */
+  SET_DIFFICULTY: 'set-difficulty',
   SHIELD_BLOCK: 'shield-block',
   XP_CHANGE: 'xp-change',
   LEVEL_UP: 'level-up',

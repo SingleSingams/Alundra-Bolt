@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_EVENTS, WORLD_WIDTH, WORLD_HEIGHT, BOSS_PHASE2_AT, BOSS_PHASE3_AT, bossMaxHp } from './constants';
+import { Difficulty } from './Difficulty';
 import { BOSS_PHASE3_LINE } from './StoryScript';
 
 const BOSS_SPEED_P1 = 58;
@@ -86,7 +87,7 @@ export class Boss extends Phaser.GameObjects.Container {
     }
     body.setCollideWorldBounds(true);
 
-    this.maxHp = bossMaxHp(attackDamage, ngPlus);
+    this.maxHp = Math.round(bossMaxHp(attackDamage, ngPlus) * Difficulty.t.bossHp);
     this.hp = this.maxHp;
     this.shootCooldown = 1600; // a moment to read the room before the first bolt
     this.drawHpBar();

@@ -1,4 +1,5 @@
 import { ZoneId, InventoryItem, LevelUpSkill, MaterialId, ZONES } from './constants';
+import { isDifficulty, type DifficultyId } from './Difficulty';
 import { isItem, BAG_SIZE, type Item as LootItem, type ItemSlot } from './Loot';
 
 export interface SaveData {
@@ -42,6 +43,8 @@ export interface SaveData {
   /** Worn gear and the bag (Loot.ts items). */
   equipment: Partial<Record<ItemSlot, LootItem>>;
   bag: LootItem[];
+  /** Leicht / Normal / Schwer (Difficulty.ts) — chosen per slot. */
+  difficulty: DifficultyId;
 }
 
 /** The pre-stats save shape (kept only for migration). */
@@ -55,6 +58,7 @@ export interface SlotPreview {
   zone: string;
   xp: number;
   savedAt: number;
+  difficulty: DifficultyId;
 }
 
 const NUM_SLOTS = 3;
@@ -91,7 +95,11 @@ const defaults: SaveData = {
   questsV2: true,
   equipment: {},
   bag: [],
+  difficulty: 'normal',
 };
+
+/** Difficulty picked for a new game, until its first save is written. */
+let _pendingDifficulty: DifficultyId = 'normal';
 
 function parseSlot(slot: number): SaveData | null {
   try {
@@ -131,6 +139,7 @@ function parseSlot(slot: number): SaveData | null {
       equipment: Object.fromEntries(Object.entries(p.equipment ?? {})
         .filter(([slot, it]) => isItem(it) && (it as LootItem).slot === slot)) as Partial<Record<ItemSlot, LootItem>>,
       bag: Array.isArray(p.bag) ? p.bag.filter(isItem).slice(0, BAG_SIZE) : [],
+      difficulty: isDifficulty(p.difficulty) ? p.difficulty : defaults.difficulty,
     };
   } catch {
     return null;
@@ -144,6 +153,15 @@ export const SaveSystem = {
 
   getSlot(): number {
     return _activeSlot;
+  },
+
+  /** New game: the difficulty to start with (the slot has no save yet). */
+  setPendingDifficulty(d: DifficultyId): void {
+    _pendingDifficulty = isDifficulty(d) ? d : 'normal';
+  },
+
+  getPendingDifficulty(): DifficultyId {
+    return _pendingDifficulty;
   },
 
   save(data: SaveData): void {
@@ -192,6 +210,7 @@ export const SaveSystem = {
         zone: ZONES[data.zone]?.name ?? data.zone,
         xp: data.xp,
         savedAt: data.savedAt,
+        difficulty: data.difficulty,
       };
     });
   },

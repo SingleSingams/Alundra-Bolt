@@ -31,6 +31,7 @@ import { PauseMenu } from './PauseMenu';
 import { TouchControls } from './TouchControls';
 import { LoadingScreen } from './LoadingScreen';
 import { SkillChoiceScreen } from './SkillChoiceScreen';
+import type { DifficultyId } from '../game/Difficulty';
 import { MainMenuScreen } from './MainMenuScreen';
 import { VictoryScreen } from './VictoryScreen';
 import { ShopScreen } from './ShopScreen';
@@ -73,6 +74,10 @@ export function GameCanvas() {
   const [questToast, setQuestToast] = useState<QuestState | null>(null);
   const lastQuestLabel = useRef<string | null>(null);
   const [questCompleteNotice, setQuestCompleteNotice] = useState<string | null>(null);
+  const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
+  const handleDifficultyChange = useCallback((d: DifficultyId) => {
+    gameRef.current?.events.emit(GAME_EVENTS.SET_DIFFICULTY, d);
+  }, []);
   const [shop, setShop] = useState<{ npcName: string; items: ShopItem[]; gold: number } | null>(null);
   const [gold, setGold] = useState(0);
   const [zoneBanner, setZoneBanner] = useState<string | null>(null);
@@ -282,9 +287,10 @@ export function GameCanvas() {
   const handleSideQuestsUpdate = useCallback((list: SideQuestState[]) => setSideQuests(list), []);
   const handleInteractAvailable = useCallback((kind: string | null) => setInteractKind(kind), []);
 
-  const handleNewGame = useCallback((slot: number) => {
+  const handleNewGame = useCallback((slot: number, chosen: DifficultyId) => {
     SaveSystem.setSlot(slot);
     SaveSystem.clear();
+    SaveSystem.setPendingDifficulty(chosen);
     setShowIntro(true);
     setGameStarted(true);
   }, []);
@@ -341,6 +347,7 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.COMBO_CHANGE, handleComboChange);
     game.events.on(GAME_EVENTS.QUEST_UPDATE, handleQuestUpdate);
     game.events.on(GAME_EVENTS.QUEST_COMPLETE, handleQuestComplete);
+    game.events.on(GAME_EVENTS.DIFFICULTY_CHANGE, setDifficulty);
     game.events.on(GAME_EVENTS.SHOP_OPEN, handleShopOpen);
     game.events.on(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
     game.events.on(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
@@ -374,6 +381,7 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.COMBO_CHANGE, handleComboChange);
       game.events.off(GAME_EVENTS.QUEST_UPDATE, handleQuestUpdate);
       game.events.off(GAME_EVENTS.QUEST_COMPLETE, handleQuestComplete);
+      game.events.off(GAME_EVENTS.DIFFICULTY_CHANGE, setDifficulty);
       game.events.off(GAME_EVENTS.SHOP_OPEN, handleShopOpen);
       game.events.off(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
       game.events.off(GAME_EVENTS.MATERIALS_CHANGE, handleMaterialsChange);
@@ -594,6 +602,8 @@ export function GameCanvas() {
         onResume={() => setPaused(false)}
         settings={settings}
         onSettingsChange={handleSettingsChange}
+        difficulty={difficulty}
+        onDifficultyChange={handleDifficultyChange}
       />
     </div>
   );

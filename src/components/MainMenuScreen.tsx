@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { SaveSystem, SlotPreview } from '../game/SaveSystem';
 import { SettingsSystem, Settings } from '../game/SettingsSystem';
 import { MusicPlayer } from '../game/MusicPlayer';
+import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../game/Difficulty';
 
 type Screen = 'main' | 'slots-new' | 'slots-continue' | 'settings';
 
 interface Props {
-  onNewGame: (slot: number) => void;
+  onNewGame: (slot: number, difficulty: DifficultyId) => void;
   onContinue: (slot: number) => void;
 }
 
@@ -54,7 +55,9 @@ function SlotCard({
         <div className="flex items-center gap-3">
           <span className="font-bold font-mono text-sm text-amber-200">Lv.{preview.level}</span>
           <span className="text-[12px] text-stone-300 truncate">{preview.zone}</span>
-          <span className="ml-auto text-[10px] font-mono text-stone-400">{preview.xp} XP</span>
+          <span className={`ml-auto text-[10px] font-mono ${
+            preview.difficulty === 'hard' ? 'text-red-300' : preview.difficulty === 'easy' ? 'text-emerald-300' : 'text-stone-400'
+          }`}>{DIFFICULTIES[preview.difficulty].label}</span>
         </div>
       ) : (
         <span className="text-xs font-mono text-stone-500 italic">Leer</span>
@@ -65,6 +68,7 @@ function SlotCard({
 
 export function MainMenuScreen({ onNewGame, onContinue }: Props) {
   const [screen, setScreen] = useState<Screen>('main');
+  const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
   const [settings, setSettings] = useState<Settings>(() => SettingsSystem.load());
   const slots = SaveSystem.listSlots();
   const hasAnySave = slots.some(Boolean);
@@ -165,6 +169,29 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
         {screen === 'slots-new' && (
           <div className="space-y-3">
             <h2 className="text-sm font-bold tracking-widest text-stone-200 uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+              Schwierigkeit
+            </h2>
+            <div className="grid grid-cols-3 gap-1.5">
+              {DIFFICULTY_IDS.map(d => (
+                <button
+                  key={d}
+                  onClick={() => setDifficulty(d)}
+                  className={`py-2 rounded-lg border text-[11px] font-bold uppercase tracking-wide transition-colors ${
+                    difficulty === d
+                      ? d === 'hard' ? 'bg-red-700 border-red-400 text-stone-50'
+                        : d === 'easy' ? 'bg-emerald-700 border-emerald-400 text-stone-50'
+                        : 'bg-amber-600 border-amber-300 text-stone-950'
+                      : 'bg-stone-950/85 border-stone-600 text-stone-300'
+                  }`}
+                >
+                  {DIFFICULTIES[d].label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-stone-300 leading-snug drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+              {DIFFICULTIES[difficulty].hint} <span className="text-stone-400">Später im Pausenmenü änderbar.</span>
+            </p>
+            <h2 className="text-sm font-bold tracking-widest text-stone-200 uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               Slot wählen
             </h2>
             <div className="space-y-2">
@@ -176,7 +203,7 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
                   danger={!!preview}
                   onClick={() => {
                     if (preview && !window.confirm(`Slot ${i + 1} überschreiben?`)) return;
-                    onNewGame(i);
+                    onNewGame(i, difficulty);
                   }}
                 />
               ))}

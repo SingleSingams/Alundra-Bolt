@@ -43,6 +43,7 @@ export function VictoryScreen({ isOpen, level, xp, ngPlus }: Props) {
       savedAt: Date.now(),
       killedEnemies: [],
       ngPlus: ngPlus + 1,
+      difficulty: save?.difficulty ?? 'normal',
       chosenSkills: save?.chosenSkills ?? [],
       // gear is a stat too: NG+ keeps what Kael wears and carries
       equipment: save?.equipment ?? {},

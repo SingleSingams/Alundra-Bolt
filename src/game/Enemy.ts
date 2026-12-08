@@ -7,10 +7,11 @@ import { ELITE_AFFIXES, eliteName,
 } from './constants';
 import type { EliteAffix } from './constants';
 import {
-  ENEMY_ATTACKS, RANGER_AIM_MS, MAX_ATTACKERS, INTERRUPT_STUN_MS, PERFECT_DODGE_EVENT, FIRST_WINDUP_EVENT,
+  ENEMY_ATTACKS, RANGER_AIM_MS, INTERRUPT_STUN_MS, PERFECT_DODGE_EVENT, FIRST_WINDUP_EVENT,
   inAttackArea, circleCentre, strikeDamage, type EnemyAttackDef,
 } from './EnemyAttacks';
 import { SoundSystem } from './SoundSystem';
+import { Difficulty } from './Difficulty';
 
 const CHASE_RANGE = 150;
 const LEASH_RANGE = 250;
@@ -145,6 +146,8 @@ export class Enemy extends Phaser.GameObjects.Container {
       : type === 'dragon' || type === 'dragon-red' ? ENEMY_SPEED * 0.7
       : ENEMY_SPEED;
     this.attackDef = ENEMY_ATTACKS[type] ?? null;
+    this.maxHp = Math.max(1, Math.round(this.maxHp * Difficulty.t.enemyHp));
+    this.hp = this.maxHp;
 
     this.ensureTextures(scene);
 
@@ -540,9 +543,12 @@ export class Enemy extends Phaser.GameObjects.Container {
 
   // ─── telegraphed melee ───────────────────────────────────────────────────
 
+  /** wind-up length on this difficulty */
+  private windupMs(): number { return this.attackDef!.windupMs * Difficulty.t.windup; }
+
   private strikeDamageNow(): number {
     const rankMult = this.rank === 'elite' ? 1.25 : this.rank === 'minion' ? 0.75 : 1;
-    return Math.max(1, Math.round(strikeDamage(this.attackDef!, this.contactDamage) * rankMult));
+    return Difficulty.damage(Math.max(1, Math.round(strikeDamage(this.attackDef!, this.contactDamage) * rankMult)));
   }
 
   private feet(): { x: number; y: number } { return { x: this.x, y: this.y + ENEMY_FEET }; }
@@ -567,11 +573,11 @@ export class Enemy extends Phaser.GameObjects.Container {
     const f = this.feet();
     const px = player.x, py = player.y + PLAYER_FEET;
     if (Phaser.Math.Distance.Between(f.x, f.y, px, py) > def.trigger) return false;
-    if (Enemy.attackers.size >= MAX_ATTACKERS && !Enemy.attackers.has(this)) return false;
+    if (Enemy.attackers.size >= Difficulty.t.maxAttackers && !Enemy.attackers.has(this)) return false;
     if (this.navigator && !this.navigator.los(this.x, this.y, player.x, player.y)) return false;
     Enemy.attackers.add(this);
     this.aiState = 'WINDUP';
-    this.attackTimer = def.windupMs;
+    this.attackTimer = this.windupMs();
     this.attackAngle = Math.atan2(py - f.y, px - f.x);
     this.attackResolved = false;
     body.setVelocity(0, 0);
@@ -595,7 +601,7 @@ export class Enemy extends Phaser.GameObjects.Container {
     const def = this.attackDef!;
     body.setVelocity(0, 0);
     this.attackTimer -= delta;
-    const t = Phaser.Math.Clamp(1 - this.attackTimer / def.windupMs, 0, 1);
+    const t = Phaser.Math.Clamp(1 - this.attackTimer / this.windupMs(), 0, 1);
     const f = this.feet();
     if (t < def.trackFor) {
       this.attackAngle = Math.atan2(player.y + PLAYER_FEET - f.y, player.x - f.x);
@@ -986,7 +992,7 @@ export class Enemy extends Phaser.GameObjects.Container {
         f.img.destroy();
         this.firePatches.splice(i, 1);
       } else if (Phaser.Math.Distance.Between(player.x, player.y, f.img.x, f.img.y) < 20) {
-        player.takeDamage(1, f.img.x, f.img.y);
+        player.takeDamage(Difficulty.damage(1), f.img.x, f.img.y);
       }
     }
     if (this.dying || this.aiState !== 'CHASE') return;

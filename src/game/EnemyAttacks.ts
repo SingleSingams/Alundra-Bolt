@@ -61,7 +61,8 @@ export const ENEMY_ATTACKS: Readonly<Record<string, EnemyAttackDef>> = {
 
 /** Archers show their aim line this long before the arrow flies. */
 export const RANGER_AIM_MS = 520;
-/** At most this many enemies wind up at once — packs stay readable. */
+/** At most this many enemies wind up at once on Normal — packs stay readable
+ *  (Difficulty.maxAttackers: 1 on Leicht, 3 on Schwer). */
 export const MAX_ATTACKERS = 2;
 /** Kael's feet circle: a strike that grazes it still counts. */
 export const HIT_TOLERANCE = 9;
