@@ -116,13 +116,15 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: Paus
                 role="switch"
                 aria-checked={settings[key]}
                 onClick={() => onSettingsChange({ ...settings, [key]: !settings[key] })}
-                className={`w-9 h-5 shrink-0 rounded-full transition-colors relative ${
+                className={`w-9 h-5 p-0 shrink-0 rounded-full transition-colors relative ${
                   settings[key] ? 'bg-amber-600' : 'bg-stone-600'
                 }`}
               >
+                {/* left-0 matters: without it the knob sits at the button's
+                    centred static position and slides out of the track. */}
                 <span
-                  className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                    settings[key] ? 'translate-x-4' : 'translate-x-0.5'
+                  className={`absolute left-0 top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                    settings[key] ? 'translate-x-[18px]' : 'translate-x-0.5'
                   }`}
                 />
               </button>
