@@ -12,6 +12,7 @@
 //   node scripts/build-enemy-anims.mjs <workdir> walk   <video.mp4> <q0|-> <q1|-> <q2|-> <q3|->
 //   node scripts/build-enemy-anims.mjs <workdir> attack <video.mp4> <q0|-> <q1|-> <q2|-> <q3|->
 //   node scripts/build-enemy-anims.mjs <workdir> walk   <video.mp4> <key>     (one creature, whole frame)
+//   node scripts/build-enemy-anims.mjs <workdir> attack <video.mp4> <key> [@f1,f2,f3,f4,f5,f6]  (hand-picked frames)
 //   node scripts/build-enemy-anims.mjs <workdir> sheet  <key> [<key> ...]
 // q0..q3 = enemy keys for top-left, top-right, bottom-left, bottom-right.
 // A single key means a one-creature video (build-anim-grid.mjs SINGLE mode).
@@ -111,7 +112,7 @@ async function normalise(frames, picks, key, anchor, scale) {
   return outs;
 }
 
-async function processVideo(mode, video, keys) {
+async function processVideo(mode, video, keys, framePicks) {
   const vdir = path.join(WORK, path.basename(video, '.mp4'));
   const quads = extractQuadrants(video, vdir, keys.length === 1);
   for (const [q, key] of keys.entries()) {
@@ -148,24 +149,27 @@ async function processVideo(mode, video, keys) {
       console.log(key, 'walk', `frames=${frames.length} loop s=${s} P=${P} score=${best.score.toFixed(3)} motion=${best.half.toFixed(1)}`);
     } else {
       // attack: the frame that differs most from the rest pose is the strike;
-      // wind-up before it, recovery after
+      // wind-up before it, recovery after — or a hand-picked list (@a,b,c,...)
+      // when the video wanders (a second swing, a turn, a long hold)
       const rest = thumbs[0];
       const d = thumbs.map(t => diff(t, rest));
       let peak = 0;
       for (let i = 1; i < d.length; i++) if (d[i] > d[peak]) peak = i;
       let start = peak; while (start > 0 && d[start - 1] > d[peak] * 0.18) start--;
       let end = peak; while (end < d.length - 1 && d[end + 1] > d[peak] * 0.25) end++;
-      const seq = [start, Math.round((start + peak) / 2), peak, Math.round((peak * 2 + end) / 3), Math.round((peak + end * 2) / 3), end];
-      picks = seq.slice(0, ATTACK_FRAMES).map(i => ({ i }));
+      const seq = framePicks ?? [start, Math.round((start + peak) / 2), peak, Math.round((peak * 2 + end) / 3), Math.round((peak + end * 2) / 3), end];
+      if (seq.length !== ATTACK_FRAMES) throw new Error(`attack needs ${ATTACK_FRAMES} frames, got ${seq.length}`);
+      picks = seq.map(i => ({ i }));
       anchor = { x: (frames[0].box.x0 + frames[0].box.x1) / 2, y: frames[0].box.y1 };
       console.log(key, 'attack', `frames=${frames.length} start=${start} peak=${peak} end=${end} strength=${d[peak].toFixed(1)}`);
     }
     const target = await spriteBox(key);
     let scale = fitScale(frames, picks, key, anchor, target);
-    // the strike keeps the walk cycle's scale (same start image, same video
-    // size) unless the lunge would leave the frame
+    // the strike keeps the walk cycle's scale (same start image, same video size)
+    // (a lunge or muzzle flash that leaves the 256px frame is cropped rather
+    // than shrinking the creature mid-strike)
     const walkMeta = path.join(WORK, 'out', key, 'walk', 'meta.json');
-    if (mode === 'attack' && existsSync(walkMeta)) scale = Math.min(scale, JSON.parse(readFileSync(walkMeta, 'utf8')).scale ?? scale);
+    if (mode === 'attack' && existsSync(walkMeta)) scale = JSON.parse(readFileSync(walkMeta, 'utf8')).scale ?? scale;
     const outs = await normalise(frames, picks, key, anchor, scale);
     const dir = path.join(WORK, 'out', key, mode);
     mkdirSync(dir, { recursive: true });
@@ -203,6 +207,11 @@ async function buildSheet(keys) {
   }
 }
 
-if (MODE === 'walk' || MODE === 'attack') await processVideo(MODE, ARGS[0], ARGS.slice(1, 5));
+if (MODE === 'walk' || MODE === 'attack') {
+  const rest = ARGS.slice(1);
+  const pick = rest.find(a => a.startsWith('@'));
+  await processVideo(MODE, ARGS[0], rest.filter(a => !a.startsWith('@')).slice(0, 4),
+    pick ? pick.slice(1).split(',').map(Number) : null);
+}
 else if (MODE === 'sheet') await buildSheet(ARGS);
 else throw new Error(`unknown mode ${MODE}`);
