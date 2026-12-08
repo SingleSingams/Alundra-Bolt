@@ -536,6 +536,26 @@ class SoundSystemClass {
   }
 
   playDodge(): void { this.sample('dodge', 0.5, 0.08); }
+  /** An enemy starts winding up: a low, short warning hum (synthesized). */
+  playEnemyWindup(): void {
+    const now = Date.now();
+    if (now - this.lastWindup < 140) return;
+    this.lastWindup = now;
+    this.tone(150, 'triangle', 0.22, 0.07, 0.001);
+    this.tone(225, 'sine', 0.18, 0.04, 0.001, 0.04);
+  }
+  private lastWindup = 0;
+  /** The telegraphed strike lands (whoosh). */
+  playEnemyStrike(): void {
+    if (this.sample(['sword-heavy-1', 'sword-heavy-2'], 0.38, 0.12, 120)) return;
+    this.tone(180, 'sawtooth', 0.12, 0.12, 0.001);
+  }
+  /** Rolled through a strike at the last moment. */
+  playPerfectDodge(): void {
+    this.sample(['crit-1', 'crit-2'], 0.6, 0.03, 300);
+    this.tone(1320, 'sine', 0.35, 0.08, 0.001, 0.02);
+    this.tone(1760, 'sine', 0.3, 0.05, 0.001, 0.08);
+  }
   playCoin(): void { this.sample('coin', 0.45, 0.08, 80); }
   playLootDrop(legendary: boolean): void {
     if (legendary) this.sample('loot-legendary', 0.9, 0, 300);

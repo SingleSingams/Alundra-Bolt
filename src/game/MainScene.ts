@@ -23,6 +23,7 @@ import {
 import { AtmosphereSystem } from './AtmosphereSystem';
 import { JuiceHelper } from './JuiceHelper';
 import { CombatSystem } from './CombatSystem';
+import { PERFECT_DODGE_EVENT, FIRST_WINDUP_EVENT } from './EnemyAttacks';
 import {
   generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE,
   type Item as LootItem, type ItemSlot, type GearStats, type Rarity,
@@ -505,12 +506,19 @@ export class MainScene extends Phaser.Scene {
     this.game.events.on(GAME_EVENTS.MAP_OPEN, this.onMapOpen, this);
     this.game.events.on(GAME_EVENTS.MAP_CLOSE, this.onMapClose, this);
 
+    // Telegraphed enemy attacks: perfect dodge + the one-time tip.
+    this.events.off(PERFECT_DODGE_EVENT);
+    this.events.on(PERFECT_DODGE_EVENT, this.onPerfectDodge, this);
+    this.events.off(FIRST_WINDUP_EVENT);
+    this.events.on(FIRST_WINDUP_EVENT, this.onFirstWindup, this);
+
     // Flush pending saves when the tab/app goes to background (phone!).
     const onVisibility = () => { if (document.hidden) this.flushSave(); };
     document.addEventListener('visibilitychange', onVisibility);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.flushSave();
+      this.endSlowMo();
       document.removeEventListener('visibilitychange', onVisibility);
       this.game.events.off(GAME_EVENTS.DIALOG_OPEN, this.pauseWorld, this);
       this.game.events.off(GAME_EVENTS.SHOP_OPEN, this.pauseWorld, this);
@@ -1304,17 +1312,8 @@ export class MainScene extends Phaser.Scene {
       undefined, this
     );
 
-    this.physics.add.overlap(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      this.player as any,
-      this.enemies as unknown as Phaser.GameObjects.GameObject[],
-      (_p, enemyObj) => {
-        const enemy = enemyObj as Enemy;
-        if (enemy.isDying()) return;
-        this.player.takeDamage(enemy.getContactDamage(), enemy.x, enemy.y);
-      },
-      undefined, this
-    );
+    // No damage from merely touching an enemy any more: every blow is
+    // telegraphed (Enemy WINDUP → STRIKE, see EnemyAttacks.ts).
 
     this.physics.add.overlap(
       this.player.getAttackZone(),
@@ -1574,6 +1573,57 @@ export class MainScene extends Phaser.Scene {
     SoundSystem.playChestOpen();
     this.emitInventory();
     this.saveCurrentState();
+  }
+
+  // ─── perfect dodge (rolled through a telegraphed strike) ──────────────────
+
+  private perfectDodgeReadyAt = 0;
+  /** < 1 while the perfect-dodge slow motion runs (enemies, boss, bolts) */
+  private slowMoScale = 1;
+  private slowMoTimer: number | null = null;
+
+  private onPerfectDodge(): void {
+    const now = Date.now();
+    if (now < this.perfectDodgeReadyAt || !this.player?.active) return;
+    this.perfectDodgeReadyAt = now + 1200;
+    this.combat.onPerfectDodge();
+    SoundSystem.playPerfectDodge();
+    HapticSystem.hit();
+    const p = this.player;
+    this.juice.showCallout(p.x, p.y - 30, 'Perfekt!', '#67e8f9');
+    const ring = this.add.circle(p.x, p.y + 18, 34, 0x67e8f9, 0.14).setStrokeStyle(3, 0xa5f3fc, 0.95)
+      .setScale(0.3, 0.2).setDepth(p.depth + 2);
+    this.tweens.add({ targets: ring, scaleX: 1.5, scaleY: 0.9, alpha: 0, duration: 170, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    this.startSlowMo(340, 0.3);
+  }
+
+  /** A short bullet time: the world slows, Kael's sword keeps its pace. */
+  private startSlowMo(ms: number, scale: number): void {
+    this.slowMoScale = scale;
+    this.time.timeScale = scale;
+    this.tweens.timeScale = scale;
+    this.physics.world.timeScale = 1 / scale;
+    if (this.slowMoTimer !== null) window.clearTimeout(this.slowMoTimer);
+    this.slowMoTimer = window.setTimeout(() => this.endSlowMo(), ms);
+  }
+
+  private endSlowMo(): void {
+    if (this.slowMoTimer !== null) window.clearTimeout(this.slowMoTimer);
+    this.slowMoTimer = null;
+    this.slowMoScale = 1;
+    this.time.timeScale = 1;
+    this.tweens.timeScale = 1;
+    if (this.physics?.world) this.physics.world.timeScale = 1;
+  }
+
+  /** The first wind-up ever: explain the red marks once. */
+  private onFirstWindup(): void {
+    try {
+      if (localStorage.getItem('vc-tip-telegraph')) return;
+      localStorage.setItem('vc-tip-telegraph', '1');
+    } catch { /* private mode: show it anyway */ }
+    this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
+      'Tipp: Rot am Boden = gleich kommt ein Angriff! Raus da – oder genau dann mit der Rolle hindurch.');
   }
 
   private onPlayerDamaged(pos: { x: number; y: number; amount?: number }): void {
@@ -2571,7 +2621,7 @@ export class MainScene extends Phaser.Scene {
         continue;
       }
       enemy.setVisible(enemy.x > view.x - 80 && enemy.x < view.right + 80 && enemy.y > view.y - 100 && enemy.y < view.bottom + 80);
-      enemy.update(this.player, delta);
+      enemy.update(this.player, delta * this.slowMoScale);
       if (enemy.wantsShoot(this.player)) {
         const angle = enemy.getShootAngle(this.player.x, this.player.y);
         this.getProjectile(enemy.x, enemy.y, angle, true);
@@ -2584,7 +2634,7 @@ export class MainScene extends Phaser.Scene {
     for (const npc of this.npcs) if (npc.active) npc.update(delta);
 
     if (this.boss?.active) {
-      this.boss.update(this.player.x, this.player.y, delta);
+      this.boss.update(this.player.x, this.player.y, delta * this.slowMoScale);
       if (this.boss.wantsShoot()) {
         for (const angle of this.boss.getShootAngles(this.player.x, this.player.y))
           this.getProjectile(this.boss.x, this.boss.y, angle, true);
@@ -2593,7 +2643,7 @@ export class MainScene extends Phaser.Scene {
       }
     }
 
-    for (const proj of this.projectiles) if (proj.active) proj.update(delta);
+    for (const proj of this.projectiles) if (proj.active) proj.update(delta * this.slowMoScale);
 
     if (this.player.wantsShoot()) {
       const facingAngle = DIRECTION_ANGLES[this.player.getLastDirection()] ?? 0;

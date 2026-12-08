@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import {
   COMBO_STEPS, CRIT_CHANCE_BASE, CRIT_MULT, FURY_MAX, FURY_PER_HIT, FURY_PER_FINISHER, FURY_PER_BOLT,
+  FURY_PERFECT_DODGE, PERFECT_DODGE_CRIT_MS,
   FURY_DECAY_DELAY_MS, FURY_DECAY_PER_S, LIFE_ORB_CHANCE, LIFE_ORB_HEAL, LIFE_ORB_LIFETIME_MS,
   COMBAT_SKILLS, CombatSkillId, CombatState, GAME_EVENTS,
 } from './constants';
@@ -85,11 +86,22 @@ export class CombatSystem {
 
   // ─── hits ────────────────────────────────────────────────────────────────
 
+  /** after a perfect dodge the next blow is a sure crit (until this time) */
+  private sureCritUntil = 0;
+
+  /** Kael rolled through a telegraphed strike: fury, and the counter crits. */
+  onPerfectDodge(): void {
+    this.gainFury(FURY_PERFECT_DODGE);
+    this.sureCritUntil = Date.now() + PERFECT_DODGE_CRIT_MS;
+  }
+
   private roll(base: number): { amount: number; crit: boolean } {
     // Lied von Aelindra: stronger while unhurt
     const { player } = this.host;
     if (this.aspects.has('song') && player.getHp() >= player.getMaxHp()) base *= 1.3;
-    const crit = Math.random() < CRIT_CHANCE_BASE + this.host.bonusCrit();
+    const sure = Date.now() < this.sureCritUntil;
+    if (sure) this.sureCritUntil = 0;
+    const crit = sure || Math.random() < CRIT_CHANCE_BASE + this.host.bonusCrit();
     return { amount: Math.max(1, Math.round(base * (crit ? CRIT_MULT : 1))), crit };
   }
 

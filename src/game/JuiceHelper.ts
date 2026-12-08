@@ -84,6 +84,11 @@ export class JuiceHelper {
     this.launchText(worldX, worldY, label, color);
   }
 
+  /** A big one-word call-out ("Perfekt!"). */
+  showCallout(worldX: number, worldY: number, label: string, color: string): void {
+    this.launchText(worldX, worldY, label, color, 20);
+  }
+
   showDamageNumber(worldX: number, worldY: number, amount: number, isHeal: boolean): void {
     this.launchText(worldX, worldY, isHeal ? `+${amount}` : `-${amount}`, isHeal ? '#4ade80' : '#f87171');
   }

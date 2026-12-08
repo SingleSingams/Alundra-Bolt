@@ -52,6 +52,10 @@ export const CRIT_MULT = 1.75;
 export const FURY_MAX = 100;
 export const FURY_PER_HIT = 7;
 export const FURY_PER_FINISHER = 12;
+/** Rolling through a telegraphed strike at the last moment. */
+export const FURY_PERFECT_DODGE = 25;
+/** …and the next sword hit within this window is a sure crit. */
+export const PERFECT_DODGE_CRIT_MS = 2500;
 export const FURY_PER_BOLT = 3;
 export const FURY_DECAY_DELAY_MS = 3500;
 export const FURY_DECAY_PER_S = 8;

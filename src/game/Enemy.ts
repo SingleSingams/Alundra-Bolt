@@ -6,6 +6,11 @@ import { ELITE_AFFIXES, eliteName,
   ENEMY_KNOCKBACK_SPEED, ENEMY_KNOCKBACK_MS, ENEMY_STUN_MS, ENEMY_FACES_LEFT,
 } from './constants';
 import type { EliteAffix } from './constants';
+import {
+  ENEMY_ATTACKS, RANGER_AIM_MS, MAX_ATTACKERS, INTERRUPT_STUN_MS, PERFECT_DODGE_EVENT, FIRST_WINDUP_EVENT,
+  inAttackArea, circleCentre, strikeDamage, type EnemyAttackDef,
+} from './EnemyAttacks';
+import { SoundSystem } from './SoundSystem';
 
 const CHASE_RANGE = 150;
 const LEASH_RANGE = 250;
@@ -14,8 +19,14 @@ const PATROL_SPEED = 42;
 const PATROL_RANGE = TILE_SIZE * 3;
 const RANGER_STOP_RANGE = 120;
 const RANGER_SHOOT_INTERVAL = 2000;
+/** feet below the container origin: enemy (shadow at y=12) and Kael (FEET_Y) */
+const ENEMY_FEET = 12;
+const PLAYER_FEET = 20;
+/** a dashing attacker touching Kael's feet */
+const DASH_HIT_DIST = 22;
 
-type EnemyState = 'PATROL' | 'CHASE';
+/** CHASE → WINDUP (telegraph) → STRIKE → RECOVER → CHASE */
+type EnemyState = 'PATROL' | 'CHASE' | 'WINDUP' | 'STRIKE' | 'RECOVER';
 export type PatrolAxis = 'x' | 'y';
 export type EnemyType = 'basic' | 'ranger' | 'shielder' | 'speedrunner' | 'dragon' | 'dragon-red'
   /** shadow wolf: fast pack hunter of the forest */
@@ -84,6 +95,24 @@ export class Enemy extends Phaser.GameObjects.Container {
   private chaseSpeed: number;
   navigator: EnemyNavigator | null = null;
 
+  // ─── telegraphed attacks (EnemyAttacks.ts) ───────────────────────────────
+  /** null: rangers (they aim instead) */
+  private attackDef: EnemyAttackDef | null;
+  private attackTimer = 0;
+  private attackCooldown = 500 + Math.random() * 900;
+  /** aim of the current strike (radians, feet → Kael's feet) */
+  private attackAngle = 0;
+  /** this strike already landed / was dodged */
+  private attackResolved = false;
+  /** ground marker (separate object: lies on the ground, below everyone) */
+  private telegraph: Phaser.GameObjects.Graphics | null = null;
+  private aimTimer = 0;
+  private aimAngle = 0;
+  private aimReady = false;
+  /** who is winding up right now (at most MAX_ATTACKERS) */
+  private static attackers = new Set<Enemy>();
+  private static windupAnnounced = false;
+
   constructor(scene: Phaser.Scene, x: number, y: number, patrolAxis: PatrolAxis = 'x', zone: ZoneId = 'grasslands', type: EnemyType = 'basic', hpMult = 1, damageMult = 1) {
     super(scene, x, y);
 
@@ -115,6 +144,7 @@ export class Enemy extends Phaser.GameObjects.Container {
       : type === 'crab' ? ENEMY_SPEED * 0.8
       : type === 'dragon' || type === 'dragon-red' ? ENEMY_SPEED * 0.7
       : ENEMY_SPEED;
+    this.attackDef = ENEMY_ATTACKS[type] ?? null;
 
     this.ensureTextures(scene);
 
@@ -319,6 +349,7 @@ export class Enemy extends Phaser.GameObjects.Container {
     if (this.shootCooldown > 0) {
       this.shootCooldown = Math.max(0, this.shootCooldown - delta);
     }
+    if (this.attackCooldown > 0) this.attackCooldown -= delta;
 
     const dist = Phaser.Math.Distance.Between(this.x, this.y, player.x, player.y);
     const body = this.body as Phaser.Physics.Arcade.Body;
@@ -348,8 +379,30 @@ export class Enemy extends Phaser.GameObjects.Container {
         }
         break;
 
+      case 'WINDUP':
+        this.updateWindup(player, body, delta);
+        break;
+
+      case 'STRIKE':
+        this.updateStrike(player, body, delta);
+        break;
+
+      case 'RECOVER':
+        // winded after the strike: the moment to hit back
+        body.setVelocity(0, 0);
+        this.attackTimer -= delta;
+        if (this.attackTimer <= 0) {
+          this.aiState = 'CHASE';
+          this.sprite.setTint(0xffd6d0);
+          const [lo, hi] = this.attackDef!.cooldownMs;
+          this.attackCooldown = lo + Math.random() * (hi - lo);
+        }
+        break;
+
       case 'CHASE':
-        if (dist > LEASH_RANGE) {
+        if (this.aimTimer > 0) {
+          this.updateAim(player, body, delta);
+        } else if (dist > LEASH_RANGE) {
           this.enterPatrol(body);
         } else if (this.navigator && !this.navigator.los(this.x, this.y, player.x, player.y)) {
           // around the corner: follow the corridors instead of hugging a wall
@@ -360,10 +413,10 @@ export class Enemy extends Phaser.GameObjects.Container {
           body.setVelocity((ndx / nl) * this.chaseSpeed, (ndy / nl) * this.chaseSpeed);
         } else if (this.enemyType === 'ranger' && dist < RANGER_STOP_RANGE) {
           body.setVelocity(0, 0);
-        } else {
+          this.tryBeginAim(player);
+        } else if (!this.tryBeginAttack(player, body)) {
           this.doChase(player, body);
-          // close enough to strike: the painted attack (contact damage is the overlap)
-          if (this.enemyType !== 'ranger' && dist < 44) this.playAttackAnim(player.x);
+          if (this.enemyType === 'ranger') this.tryBeginAim(player);
         }
         break;
     }
@@ -406,12 +459,40 @@ export class Enemy extends Phaser.GameObjects.Container {
     }
   }
 
-  wantsShoot(player: Player): boolean {
-    if (this.enemyType !== 'ranger' || this.dying || this.aiState !== 'CHASE') return false;
-    if (this.shootCooldown > 0) return false;
-    if (this.navigator && !this.navigator.los(this.x, this.y, player.x, player.y)) return false;
-    const dist = Phaser.Math.Distance.Between(this.x, this.y, player.x, player.y);
-    return dist < RANGER_STOP_RANGE + 30;
+  /** The archer's aim line has run its course: loose the arrow now. */
+  wantsShoot(_player: Player): boolean {
+    return this.enemyType === 'ranger' && !this.dying && this.aimReady;
+  }
+
+  /** Archer in range: show the aim line first (RANGER_AIM_MS), then shoot. */
+  private tryBeginAim(player: Player): void {
+    if (this.shootCooldown > 0 || this.aimTimer > 0 || this.aimReady || this.dying) return;
+    if (this.navigator && !this.navigator.los(this.x, this.y, player.x, player.y)) return;
+    if (Phaser.Math.Distance.Between(this.x, this.y, player.x, player.y) > RANGER_STOP_RANGE + 30) return;
+    this.aimTimer = RANGER_AIM_MS;
+    this.aimAngle = Math.atan2(player.y - this.y, player.x - this.x);
+    this.prepareTelegraph();
+  }
+
+  private updateAim(player: Player, body: Phaser.Physics.Arcade.Body, delta: number): void {
+    body.setVelocity(0, 0);
+    this.aimTimer -= delta;
+    const t = Phaser.Math.Clamp(1 - this.aimTimer / RANGER_AIM_MS, 0, 1);
+    // follows Kael for the first half, then the shot is locked: step aside
+    if (t < 0.5) this.aimAngle = Math.atan2(player.y - this.y, player.x - this.x);
+    this.faceAngle(this.aimAngle);
+    const g = this.telegraph!;
+    g.clear();
+    const len = 230;
+    const ex = this.x + Math.cos(this.aimAngle) * len;
+    const ey = this.y + Math.sin(this.aimAngle) * len;
+    g.lineStyle(6, 0xef4444, 0.12 + 0.18 * t).lineBetween(this.x, this.y, ex, ey);
+    g.lineStyle(1.5 + t * 1.5, t < 0.5 ? 0xfca5a5 : 0xef4444, 0.45 + 0.5 * t).lineBetween(this.x, this.y, ex, ey);
+    if (this.aimTimer <= 0) {
+      this.aimTimer = 0;
+      this.aimReady = true;
+      g.clear();
+    }
   }
 
   /** Painted frames: walk cycle while moving (pace follows the speed), the
@@ -448,11 +529,232 @@ export class Enemy extends Phaser.GameObjects.Container {
 
   markShot(): void {
     this.shootCooldown = RANGER_SHOOT_INTERVAL;
+    this.aimReady = false;
     this.playAttackAnim();
   }
 
-  getShootAngle(playerX: number, playerY: number): number {
-    return Math.atan2(playerY - this.y, playerX - this.x) * (180 / Math.PI);
+  /** The locked aim (degrees) — the arrow flies where the line pointed. */
+  getShootAngle(_playerX: number, _playerY: number): number {
+    return this.aimAngle * (180 / Math.PI);
+  }
+
+  // ─── telegraphed melee ───────────────────────────────────────────────────
+
+  private strikeDamageNow(): number {
+    const rankMult = this.rank === 'elite' ? 1.25 : this.rank === 'minion' ? 0.75 : 1;
+    return Math.max(1, Math.round(strikeDamage(this.attackDef!, this.contactDamage) * rankMult));
+  }
+
+  private feet(): { x: number; y: number } { return { x: this.x, y: this.y + ENEMY_FEET }; }
+
+  private faceAngle(angle: number): void {
+    if (this.sprite instanceof Phaser.GameObjects.Sprite || this.sprite instanceof Phaser.GameObjects.Image) {
+      const left = Math.cos(angle) < 0;
+      this.sprite.setFlipX(left !== this.facesLeft);
+    }
+  }
+
+  private prepareTelegraph(): void {
+    if (!this.telegraph) this.telegraph = this.scene.add.graphics().setDepth(0.5);
+    this.scene.tweens.killTweensOf(this.telegraph);
+    this.telegraph.setAlpha(1).setVisible(true).clear();
+  }
+
+  /** In range, off cooldown and a free attacker slot: start the wind-up. */
+  private tryBeginAttack(player: Player, body: Phaser.Physics.Arcade.Body): boolean {
+    const def = this.attackDef;
+    if (!def || this.attackCooldown > 0) return false;
+    const f = this.feet();
+    const px = player.x, py = player.y + PLAYER_FEET;
+    if (Phaser.Math.Distance.Between(f.x, f.y, px, py) > def.trigger) return false;
+    if (Enemy.attackers.size >= MAX_ATTACKERS && !Enemy.attackers.has(this)) return false;
+    if (this.navigator && !this.navigator.los(this.x, this.y, player.x, player.y)) return false;
+    Enemy.attackers.add(this);
+    this.aiState = 'WINDUP';
+    this.attackTimer = def.windupMs;
+    this.attackAngle = Math.atan2(py - f.y, px - f.x);
+    this.attackResolved = false;
+    body.setVelocity(0, 0);
+    this.faceAngle(this.attackAngle);
+    this.prepareTelegraph();
+    // painted strike: hold the wind-up pose until the blow
+    if (this.hasAttackAnim && this.sprite instanceof Phaser.GameObjects.Sprite) {
+      const spr = this.sprite;
+      this.attacking = true;
+      spr.setScale(this.baseScale);
+      spr.play(`${this.spriteKey}-attack`);
+      const frames = spr.anims.currentAnim?.frames;
+      if (frames && frames.length > 2) spr.anims.pause(frames[1]);
+    }
+    SoundSystem.playEnemyWindup();
+    if (!Enemy.windupAnnounced) { Enemy.windupAnnounced = true; this.scene.events.emit(FIRST_WINDUP_EVENT); }
+    return true;
+  }
+
+  private updateWindup(player: Player, body: Phaser.Physics.Arcade.Body, delta: number): void {
+    const def = this.attackDef!;
+    body.setVelocity(0, 0);
+    this.attackTimer -= delta;
+    const t = Phaser.Math.Clamp(1 - this.attackTimer / def.windupMs, 0, 1);
+    const f = this.feet();
+    if (t < def.trackFor) {
+      this.attackAngle = Math.atan2(player.y + PLAYER_FEET - f.y, player.x - f.x);
+      this.faceAngle(this.attackAngle);
+    }
+    // the attacker glows hotter as the blow comes
+    const pulse = Math.sin(this.scene.time.now * (0.02 + t * 0.03)) > 0;
+    this.sprite.setTint(pulse ? 0xff8a65 : 0xffd0c0);
+    this.sprite.x = t > 0.65 ? Math.sin(this.scene.time.now * 0.09) * 1.3 : 0;
+    this.drawTelegraph(t, false);
+    if (this.attackTimer <= 0) this.beginStrike(player, body);
+  }
+
+  private beginStrike(player: Player, body: Phaser.Physics.Arcade.Body): void {
+    const def = this.attackDef!;
+    this.aiState = 'STRIKE';
+    this.sprite.x = 0;
+    this.sprite.setTint(0xffffff);
+    if (this.hasAttackAnim && this.sprite instanceof Phaser.GameObjects.Sprite) this.sprite.anims.resume();
+    SoundSystem.playEnemyStrike();
+    if (def.shape === 'line') {
+      // the lunge itself is the hit: dash along the marked lane
+      const speed = def.dashSpeed ?? 500;
+      this.attackTimer = (def.reach / speed) * 1000;
+      body.setVelocity(Math.cos(this.attackAngle) * speed, Math.sin(this.attackAngle) * speed);
+      this.drawTelegraph(1, true);
+    } else {
+      this.attackTimer = 150;
+      this.drawTelegraph(1, true);
+      const f = this.feet();
+      if (inAttackArea(def, f.x, f.y, this.attackAngle, player.x, player.y + PLAYER_FEET)) {
+        const src = def.shape === 'circle' ? circleCentre(def, f.x, f.y, this.attackAngle) : f;
+        this.landStrike(player, src.x, src.y - PLAYER_FEET);
+      }
+      if (def.shape === 'arc' && (this.enemyType === 'dragon' || this.enemyType === 'dragon-red')) this.breathFx(f.x, f.y);
+    }
+    this.fadeTelegraph();
+  }
+
+  private updateStrike(player: Player, body: Phaser.Physics.Arcade.Body, delta: number): void {
+    const def = this.attackDef!;
+    this.attackTimer -= delta;
+    if (def.shape === 'line') {
+      const speed = def.dashSpeed ?? 500;
+      body.setVelocity(Math.cos(this.attackAngle) * speed, Math.sin(this.attackAngle) * speed);
+      const f = this.feet();
+      if (!this.attackResolved
+          && Phaser.Math.Distance.Between(f.x, f.y, player.x, player.y + PLAYER_FEET) < DASH_HIT_DIST) {
+        this.landStrike(player, this.x, this.y);
+      }
+      const b = body.blocked;
+      if (b.left || b.right || b.up || b.down) this.attackTimer = 0; // ran into a wall
+    } else {
+      body.setVelocity(0, 0);
+    }
+    if (this.attackTimer <= 0) this.enterRecover(body);
+  }
+
+  /** The blow connects — unless Kael is mid-roll: then it's a perfect dodge. */
+  private landStrike(player: Player, fromX: number, fromY: number): void {
+    if (this.attackResolved) return;
+    this.attackResolved = true;
+    if (player.isInAir()) {
+      this.scene.events.emit(PERFECT_DODGE_EVENT, this.x, this.y);
+      return;
+    }
+    player.takeDamage(this.strikeDamageNow(), fromX, fromY);
+  }
+
+  private enterRecover(body: Phaser.Physics.Arcade.Body): void {
+    this.aiState = 'RECOVER';
+    this.attackTimer = this.attackDef!.recoverMs;
+    body.setVelocity(0, 0);
+    this.sprite.setTint(0xd6d3d1); // winded, greyish: hit it now
+    Enemy.attackers.delete(this);
+  }
+
+  /** A strong hit (skills) breaks the wind-up; the enemy staggers instead. */
+  private cancelAttack(): void {
+    Enemy.attackers.delete(this);
+    this.aiState = 'CHASE';
+    this.attackCooldown = 900;
+    this.sprite.x = 0;
+    this.telegraph?.clear();
+    if (this.attacking && this.sprite instanceof Phaser.GameObjects.Sprite) {
+      this.attacking = false;
+      this.sprite.anims.resume();
+      if (this.spriteKey) this.sprite.play(`${this.spriteKey}-idle`);
+    }
+  }
+
+  private fadeTelegraph(): void {
+    const g = this.telegraph;
+    if (!g) return;
+    this.scene.tweens.add({ targets: g, alpha: 0, delay: 90, duration: 240, onComplete: () => g.clear() });
+  }
+
+  /** The ground marker: outline + a fill that grows until the blow (t=1). */
+  private drawTelegraph(t: number, flash: boolean): void {
+    const def = this.attackDef!;
+    const g = this.telegraph;
+    if (!g) return;
+    g.clear();
+    const f = this.feet();
+    const a = this.attackAngle;
+    // strong enough to read on the dark forest floor and the bright meadow
+    const edge = flash ? 0xfff7ed : t > 0.75 ? 0xfecaca : 0xf87171;
+    const fill = flash ? 0xfda4af : 0xdc2626;
+    const baseA = flash ? 0.6 : 0.2;
+    const growA = flash ? 0 : 0.28 + 0.25 * t;
+    g.lineStyle(2.5, edge, flash ? 1 : 0.7 + 0.3 * t);
+    switch (def.shape) {
+      case 'ring':
+      case 'circle': {
+        const c = circleCentre(def, f.x, f.y, a);
+        g.fillStyle(fill, baseA).fillCircle(c.x, c.y, def.reach);
+        if (!flash) g.fillStyle(fill, growA).fillCircle(c.x, c.y, def.reach * t);
+        g.strokeCircle(c.x, c.y, def.reach);
+        break;
+      }
+      case 'arc': {
+        const half = Phaser.Math.DegToRad(def.spread / 2);
+        g.fillStyle(fill, baseA).slice(f.x, f.y, def.reach, a - half, a + half, false).fillPath();
+        if (!flash && t > 0.02) g.fillStyle(fill, growA).slice(f.x, f.y, def.reach * t, a - half, a + half, false).fillPath();
+        g.beginPath().slice(f.x, f.y, def.reach, a - half, a + half, false).strokePath();
+        break;
+      }
+      case 'line': {
+        const ux = Math.cos(a), uy = Math.sin(a);
+        const w = def.spread / 2;
+        const V = Phaser.Math.Vector2;
+        const lane = (len: number) => [
+          new V(f.x - uy * w, f.y + ux * w),
+          new V(f.x + ux * len - uy * w, f.y + uy * len + ux * w),
+          new V(f.x + ux * len + uy * w, f.y + uy * len - ux * w),
+          new V(f.x + uy * w, f.y - ux * w),
+        ];
+        g.fillStyle(fill, baseA).fillPoints(lane(def.reach), true);
+        if (!flash && t > 0.02) g.fillStyle(fill, growA).fillPoints(lane(def.reach * t), true);
+        g.strokePoints(lane(def.reach), true);
+        break;
+      }
+    }
+  }
+
+  /** Dragon breath: a short burst of embers along the cone. */
+  private breathFx(x: number, y: number): void {
+    if (!this.scene.textures.exists('particle-soft')) return;
+    const def = this.attackDef!;
+    for (let i = 0; i < 7; i++) {
+      const ang = this.attackAngle + Phaser.Math.FloatBetween(-0.5, 0.5) * Phaser.Math.DegToRad(def.spread);
+      const d = Phaser.Math.FloatBetween(0.35, 1) * def.reach;
+      const img = this.scene.add.image(x, y - 6, 'particle-soft')
+        .setTint(i % 2 ? 0xf97316 : 0xfde047).setBlendMode(Phaser.BlendModes.ADD).setScale(0.8).setDepth(y + 2);
+      this.scene.tweens.add({
+        targets: img, x: x + Math.cos(ang) * d, y: y - 6 + Math.sin(ang) * d, scale: 1.8, alpha: 0,
+        duration: 320 + i * 20, ease: 'Cubic.easeOut', onComplete: () => img.destroy(),
+      });
+    }
   }
 
   private enterChase(): void {
@@ -512,6 +814,9 @@ export class Enemy extends Phaser.GameObjects.Container {
       return;
     }
 
+    // waiting for the next strike: hold a step away instead of standing on Kael
+    if (this.attackDef && len < 26) { body.setVelocity(0, 0); return; }
+
     // Basic / shielder / speedrunner: approach with per-enemy angle offset (flanking spread)
     const rawAngle = Math.atan2(dy, dx);
     const adjustedAngle = rawAngle + this.flankAngleOffset;
@@ -561,15 +866,22 @@ export class Enemy extends Phaser.GameObjects.Container {
    *  finisher and skills hurl); `stunMs` overrides the brief AI pause. */
   takeDamage(amount: number, onDeath: (x: number, y: number) => void, fromX?: number, fromY?: number, knock = 1, stunMs?: number): boolean {
     if (!this.canBeHit()) return false;
+    // Winding up / striking: light hits don't stop the blow (dodge it or
+    // break it with a skill) — only a strong stun interrupts, never an elite's.
+    const attacking = this.aiState === 'WINDUP' || this.aiState === 'STRIKE';
+    const breaks = attacking && (stunMs ?? 0) >= INTERRUPT_STUN_MS
+      && this.rank !== 'elite' && this.enemyType !== 'guardian';
+    if (breaks) this.cancelAttack();
     // Knockback away from the attacker + a brief stun (also on shield block).
-    if (fromX !== undefined && fromY !== undefined) {
+    if (fromX !== undefined && fromY !== undefined && (!attacking || breaks)) {
       const dx = this.x - fromX;
       const dy = this.y - fromY;
       const len = Math.hypot(dx, dy) || 1;
       this.knockVX = (dx / len) * ENEMY_KNOCKBACK_SPEED * knock;
       this.knockVY = (dy / len) * ENEMY_KNOCKBACK_SPEED * knock;
       this.knockTimer = ENEMY_KNOCKBACK_MS;
-      this.stunTimer = stunMs ?? ENEMY_STUN_MS;
+      // quick slashes only nudge: no stun-lock, the enemy still gets to attack
+      this.stunTimer = stunMs ?? (knock < 1 ? 70 : ENEMY_STUN_MS);
     }
     if (this.shieldActive) {
       this.shieldActive = false;
@@ -594,7 +906,8 @@ export class Enemy extends Phaser.GameObjects.Container {
     this.scene.time.delayedCall(ENEMY_FLASH_MS, () => {
       if (this.dying) return;
       this.sprite.clearTint();
-      if (this.aiState === 'CHASE') {
+      if (this.aiState === 'RECOVER') this.sprite.setTint(0xd6d3d1);
+      else if (this.aiState === 'CHASE') {
         this.sprite.setTint(0xffd6d0); // subtle alert warmth — painted art drowns under a hard red
       }
     });
@@ -689,11 +1002,17 @@ export class Enemy extends Phaser.GameObjects.Container {
   destroy(fromScene?: boolean): void {
     for (const f of this.firePatches) { this.scene?.tweens.killTweensOf(f.img); f.img.destroy(); }
     this.firePatches = [];
+    Enemy.attackers.delete(this);
+    if (this.telegraph) { this.scene?.tweens.killTweensOf(this.telegraph); this.telegraph.destroy(); this.telegraph = null; }
     super.destroy(fromScene);
   }
 
   private die(onDeath: (x: number, y: number) => void): void {
     this.dying = true;
+    Enemy.attackers.delete(this);
+    this.telegraph?.clear();
+    this.aimTimer = 0;
+    this.aimReady = false;
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.enable = false;
     this.hideAlert();
