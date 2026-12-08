@@ -157,11 +157,15 @@ async function processVideo(mode, video, keys) {
       let end = peak; while (end < d.length - 1 && d[end + 1] > d[peak] * 0.25) end++;
       const seq = [start, Math.round((start + peak) / 2), peak, Math.round((peak * 2 + end) / 3), Math.round((peak + end * 2) / 3), end];
       picks = seq.slice(0, ATTACK_FRAMES).map(i => ({ i }));
-      anchor = { x: fx[0], y: frames[0].box.y1 };
+      anchor = { x: (frames[0].box.x0 + frames[0].box.x1) / 2, y: frames[0].box.y1 };
       console.log(key, 'attack', `frames=${frames.length} start=${start} peak=${peak} end=${end} strength=${d[peak].toFixed(1)}`);
     }
     const target = await spriteBox(key);
-    const scale = fitScale(frames, picks, key, anchor, target);
+    let scale = fitScale(frames, picks, key, anchor, target);
+    // the strike keeps the walk cycle's scale (same start image, same video
+    // size) unless the lunge would leave the frame
+    const walkMeta = path.join(WORK, 'out', key, 'walk', 'meta.json');
+    if (mode === 'attack' && existsSync(walkMeta)) scale = Math.min(scale, JSON.parse(readFileSync(walkMeta, 'utf8')).scale ?? scale);
     const outs = await normalise(frames, picks, key, anchor, scale);
     const dir = path.join(WORK, 'out', key, mode);
     mkdirSync(dir, { recursive: true });
