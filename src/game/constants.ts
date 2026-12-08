@@ -185,6 +185,23 @@ export const HAZARD_DAMAGE_INTERVAL = 1000;
  * the game easier, and each zone is a readable difficulty step.
  * NG+ multipliers stack on top.
  */
+/**
+ * Boss HP follows Kael's sword damage when the fight starts: a flat 30 fell
+ * to one or two blows once gear and skills stacked up (15–30 damage per swing
+ * at level 7). Stronger builds still win faster — roughly 37 sword hits at
+ * 4 damage, 26 at 8, 20 at 16 — but the fight never ends in one blow. NG+
+ * adds half again per cycle.
+ */
+export const BOSS_BASE_HP = 120;
+export const BOSS_HP_PER_DAMAGE = 20;
+export function bossMaxHp(attackDamage: number, ngPlus = 0): number {
+  const dmg = Math.max(1, attackDamage);
+  return Math.round((BOSS_BASE_HP + BOSS_HP_PER_DAMAGE * dmg) * (1 + 0.5 * Math.max(0, ngPlus)));
+}
+/** Phase thresholds (share of max HP). Phase 3 now comes in every run. */
+export const BOSS_PHASE2_AT = 0.6;
+export const BOSS_PHASE3_AT = 0.25;
+
 export const ENEMY_SCALE_BY_ZONE: Record<ZoneId, { hpMult: number; contactDamage: number }> = {
   lakeside:         { hpMult: 1.0,  contactDamage: 1 },
   grasslands:       { hpMult: 1.0,  contactDamage: 1 },

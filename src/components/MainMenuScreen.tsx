@@ -30,30 +30,34 @@ function SlotCard({
     <button
       onClick={onClick}
       className={[
-        'w-full text-left px-4 py-3 rounded-xl border transition-all duration-150 active:scale-95',
+        'w-full text-left px-4 py-2.5 rounded-xl border transition-all duration-150 active:scale-95 shadow-lg',
+        // solid dark cards: the key art behind is bright (sky, sunset), translucent tints were unreadable
         danger
-          ? 'border-red-700/50 bg-red-950/40 hover:bg-red-900/50 text-red-200'
+          ? 'border-red-600/70 bg-stone-950/85 hover:bg-red-950/90 text-stone-100'
           : preview
-          ? 'border-emerald-700/50 bg-emerald-950/30 hover:bg-emerald-900/40 text-emerald-100'
-          : 'border-stone-700/50 bg-stone-800/40 hover:bg-stone-700/40 text-stone-300',
+          ? 'border-emerald-600/60 bg-stone-950/85 hover:bg-emerald-950/90 text-stone-100'
+          : 'border-stone-600/60 bg-stone-950/75 hover:bg-stone-900/90 text-stone-300',
       ].join(' ')}
     >
-      <div className="flex items-center justify-between mb-0.5">
-        <span className="text-[10px] font-mono font-bold tracking-widest text-stone-500 uppercase">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-mono font-bold tracking-widest text-stone-400 uppercase">
           Slot {index + 1}
         </span>
         {preview && (
-          <span className="text-[10px] font-mono text-stone-600">{formatDate(preview.savedAt)}</span>
+          <span className="text-[10px] font-mono text-stone-400">
+            {danger ? <span className="text-red-400 mr-2">überschreiben</span> : null}
+            {formatDate(preview.savedAt)}
+          </span>
         )}
       </div>
       {preview ? (
         <div className="flex items-center gap-3">
-          <span className="font-bold font-mono text-sm">Lv.{preview.level}</span>
-          <span className="text-[11px] text-stone-400 truncate">{preview.zone}</span>
-          <span className="ml-auto text-[10px] font-mono text-stone-500">{preview.xp} XP</span>
+          <span className="font-bold font-mono text-sm text-amber-200">Lv.{preview.level}</span>
+          <span className="text-[12px] text-stone-300 truncate">{preview.zone}</span>
+          <span className="ml-auto text-[10px] font-mono text-stone-400">{preview.xp} XP</span>
         </div>
       ) : (
-        <span className="text-xs font-mono text-stone-600 italic">Leer</span>
+        <span className="text-xs font-mono text-stone-500 italic">Leer</span>
       )}
     </button>
   );
@@ -91,7 +95,7 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
   };
 
   return (
-    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-stone-950 px-6 overflow-hidden">
+    <div className="absolute inset-0 z-50 bg-stone-950 overflow-hidden">
       {/* Painted key art: Kael on the hill, the village at dusk, the void on the horizon */}
       <img
         src="assets/title-art.webp"
@@ -100,12 +104,16 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
         className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none animate-in fade-in duration-1000"
       />
       <div className="absolute inset-0 bg-gradient-to-b from-stone-950/55 via-stone-950/25 to-stone-950/90 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-stone-950/70 pointer-events-none hidden landscape:block" />
 
-      <div className="relative w-full max-w-xs space-y-6 text-center">
+      {/* Scrolls instead of clipping when a screen is taller than the phone
+          (the slot list used to lose its top and bottom in landscape). */}
+      <div className="absolute inset-0 overflow-y-auto flex flex-col items-center px-6">
+      <div className="relative my-auto w-full max-w-xs landscape:max-w-3xl py-4 flex flex-col landscape:flex-row landscape:items-center gap-5 landscape:gap-10 text-center">
 
         {/* Title */}
-        <div className="space-y-1 animate-in fade-in slide-in-from-top-2 duration-700">
-          <p className="text-[10px] font-serif tracking-[0.45em] text-sky-400/90 uppercase">
+        <div className="space-y-1 landscape:flex-1 animate-in fade-in slide-in-from-top-2 duration-700">
+          <p className="text-[10px] font-serif font-bold tracking-[0.45em] text-sky-200 uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
             Das Lied von Aelindra
           </p>
           <h1 className="text-[2.6rem] leading-none font-extrabold font-serif text-emerald-200 tracking-wide drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)]">
@@ -115,11 +123,12 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
             Chronicles
           </h1>
           <div className="h-px bg-gradient-to-r from-transparent via-amber-500/70 to-transparent mt-3" />
-          <p className="text-[10px] font-mono text-stone-500 pt-1 animate-in fade-in duration-1000">
+          <p className="text-[11px] font-serif italic text-stone-300 pt-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] animate-in fade-in duration-1000">
             Ein Ritter. Ein Lied. Hundert Jahre Dunkelheit.
           </p>
         </div>
 
+        <div className="w-full landscape:w-80 shrink-0">
         {/* MAIN */}
         {screen === 'main' && (
           <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-700">
@@ -155,7 +164,7 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
         {/* SLOT PICKER: NEW GAME */}
         {screen === 'slots-new' && (
           <div className="space-y-3">
-            <h2 className="text-sm font-bold tracking-widest text-stone-400 uppercase">
+            <h2 className="text-sm font-bold tracking-widest text-stone-200 uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               Slot wählen
             </h2>
             <div className="space-y-2">
@@ -174,7 +183,7 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
             </div>
             <button
               onClick={() => setScreen('main')}
-              className="w-full py-3 rounded-xl border border-stone-700 text-stone-300 font-mono text-sm tracking-wider"
+              className="w-full py-2.5 rounded-xl border border-stone-600 bg-stone-950/80 text-stone-200 font-mono text-sm tracking-wider"
             >
               ← Zurück
             </button>
@@ -184,7 +193,7 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
         {/* SLOT PICKER: CONTINUE */}
         {screen === 'slots-continue' && (
           <div className="space-y-3">
-            <h2 className="text-sm font-bold tracking-widest text-stone-400 uppercase">
+            <h2 className="text-sm font-bold tracking-widest text-stone-200 uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               Spielstand laden
             </h2>
             <div className="space-y-2">
@@ -199,7 +208,7 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
             </div>
             <button
               onClick={() => setScreen('main')}
-              className="w-full py-3 rounded-xl border border-stone-700 text-stone-300 font-mono text-sm tracking-wider"
+              className="w-full py-2.5 rounded-xl border border-stone-600 bg-stone-950/80 text-stone-200 font-mono text-sm tracking-wider"
             >
               ← Zurück
             </button>
@@ -209,7 +218,7 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
         {/* SETTINGS */}
         {screen === 'settings' && (
           <div className="space-y-4">
-            <h2 className="text-sm font-bold tracking-widest text-stone-400 uppercase">Einstellungen</h2>
+            <h2 className="text-sm font-bold tracking-widest text-stone-200 uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">Einstellungen</h2>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-stone-300">Lautstärke</span>
@@ -243,15 +252,17 @@ export function MainMenuScreen({ onNewGame, onContinue }: Props) {
             </div>
             <button
               onClick={() => setScreen('main')}
-              className="w-full py-3 rounded-xl border border-stone-700 text-stone-300 font-mono text-sm tracking-wider"
+              className="w-full py-2.5 rounded-xl border border-stone-600 bg-stone-950/80 text-stone-200 font-mono text-sm tracking-wider"
             >
               ← Zurück
             </button>
           </div>
         )}
 
-        <p className="text-[10px] text-stone-700 font-mono">v0.1.0</p>
+        </div>
       </div>
+      </div>
+      <p className="absolute bottom-1.5 right-3 text-[10px] text-stone-500 font-mono pointer-events-none">v0.1.0</p>
     </div>
   );
 }

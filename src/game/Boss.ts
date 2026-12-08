@@ -1,9 +1,7 @@
 import * as Phaser from 'phaser';
-import { GAME_EVENTS, WORLD_WIDTH, WORLD_HEIGHT } from './constants';
+import { GAME_EVENTS, WORLD_WIDTH, WORLD_HEIGHT, BOSS_PHASE2_AT, BOSS_PHASE3_AT, bossMaxHp } from './constants';
 import { BOSS_PHASE3_LINE } from './StoryScript';
 
-/** Tuned for the 3-hit combo + skills (was 20 with single 0.45 s swings). */
-export const BOSS_MAX_HP = 30;
 const BOSS_SPEED_P1 = 58;
 const BOSS_SPEED_P2 = 108;
 const BOSS_HIT_INVULN_MS = 180; // below the combo's swing interval
@@ -19,7 +17,8 @@ export class Boss extends Phaser.GameObjects.Container {
   private hpBar: Phaser.GameObjects.Graphics;
   private nameLabel: Phaser.GameObjects.Text;
 
-  private hp = BOSS_MAX_HP;
+  private maxHp = bossMaxHp(2);
+  private hp = this.maxHp;
   private phase = 1;
   private invulnTimer = 0;
   private dying = false;
@@ -27,15 +26,15 @@ export class Boss extends Phaser.GameObjects.Container {
   private phaseTriggered = false;
   private phase3Triggered = false;
   private shootCooldown = 0;
-  private readonly SHOOT_INTERVAL = 1800;
+  /** Phase 1: a single aimed bolt now and then; later phases fire spreads faster. */
+  private shootInterval = 2600;
   private isTeleporting = false;
   private teleportTimer = 0;
   private teleportInterval = 7000;
   private lastPlayerX = 0;
   private lastPlayerY = 0;
-  private ngPlus = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, ngPlus = 0) {
+  constructor(scene: Phaser.Scene, x: number, y: number, ngPlus = 0, attackDamage = 2) {
     super(scene, x, y);
 
     this.ensureTextures(scene);
@@ -87,7 +86,9 @@ export class Boss extends Phaser.GameObjects.Container {
     }
     body.setCollideWorldBounds(true);
 
-    this.ngPlus = ngPlus;
+    this.maxHp = bossMaxHp(attackDamage, ngPlus);
+    this.hp = this.maxHp;
+    this.shootCooldown = 1600; // a moment to read the room before the first bolt
     this.drawHpBar();
   }
 
@@ -160,7 +161,7 @@ export class Boss extends Phaser.GameObjects.Container {
     this.hpBar.clear();
     const bx = -BAR_W / 2;
     const by = -34;
-    const fillW = Math.max(0, (this.hp / BOSS_MAX_HP) * BAR_W);
+    const fillW = Math.max(0, (this.hp / this.maxHp) * BAR_W);
 
     this.hpBar.fillStyle(0x111827, 0.9);
     this.hpBar.fillRect(bx - 1, by - 1, BAR_W + 2, BAR_H + 2);
@@ -191,8 +192,8 @@ export class Boss extends Phaser.GameObjects.Container {
       }
     }
 
-    if (this.phase === 2) {
-      this.shootCooldown = Math.max(0, this.shootCooldown - delta);
+    this.shootCooldown = Math.max(0, this.shootCooldown - delta);
+    if (this.phase >= 2) {
       if (!this.isTeleporting) {
         this.teleportTimer = Math.max(0, this.teleportTimer - delta);
         if (this.teleportTimer <= 0) {
@@ -239,21 +240,22 @@ export class Boss extends Phaser.GameObjects.Container {
   }
 
   wantsShoot(): boolean {
-    return this.phase >= 2 && !this.dying && !this.isTeleporting && this.shootCooldown <= 0;
+    return !this.dying && !this.isTeleporting && this.shootCooldown <= 0;
   }
 
   markShot(): void {
-    this.shootCooldown = this.SHOOT_INTERVAL;
+    this.shootCooldown = this.shootInterval;
   }
 
   getShootAngles(playerX: number, playerY: number): number[] {
     const base = Math.atan2(playerY - this.y, playerX - this.x) * (180 / Math.PI);
     if (this.phase >= 3) return [base - 40, base - 20, base, base + 20, base + 40];
-    return [base - 25, base, base + 25];
+    if (this.phase === 2) return [base - 25, base, base + 25];
+    return [base];
   }
 
   emitHp(): void {
-    this.scene.game.events.emit(GAME_EVENTS.BOSS_HP, { hp: this.hp, maxHp: BOSS_MAX_HP, phase: this.phase });
+    this.scene.game.events.emit(GAME_EVENTS.BOSS_HP, { hp: this.hp, maxHp: this.maxHp, phase: this.phase });
   }
 
   takeDamage(amount: number, onDeath: (x: number, y: number) => void): boolean {
@@ -274,12 +276,12 @@ export class Boss extends Phaser.GameObjects.Container {
       this.applyPhaseTint();
     });
 
-    if (!this.phaseTriggered && this.hp <= Math.floor(BOSS_MAX_HP * 0.4)) {
+    if (!this.phaseTriggered && this.hp <= Math.floor(this.maxHp * BOSS_PHASE2_AT)) {
       this.phaseTriggered = true;
       this.enterPhase2();
     }
 
-    if (!this.phase3Triggered && this.ngPlus > 0 && this.hp <= Math.floor(BOSS_MAX_HP * 0.2)) {
+    if (!this.phase3Triggered && this.hp > 0 && this.hp <= Math.floor(this.maxHp * BOSS_PHASE3_AT)) {
       this.phase3Triggered = true;
       this.enterPhase3();
     }
@@ -294,6 +296,7 @@ export class Boss extends Phaser.GameObjects.Container {
   private enterPhase2(): void {
     this.phase = 2;
     this.speed = BOSS_SPEED_P2;
+    this.shootInterval = 1800;
     if (this.usesRealArt) this.applyPhaseTint();
     else this.sprite.setTexture('boss-p2');
     this.nameLabel.setColor('#e879f9');
@@ -305,6 +308,7 @@ export class Boss extends Phaser.GameObjects.Container {
   private enterPhase3(): void {
     this.phase = 3;
     this.teleportInterval = 4000;
+    this.shootInterval = 1500;
     this.applyPhaseTint();
     this.nameLabel.setColor('#a78bfa');
     this.scene.game.events.emit('boss-phase-3', {
@@ -331,7 +335,7 @@ export class Boss extends Phaser.GameObjects.Container {
 
   private die(onDeath: (x: number, y: number) => void): void {
     this.dying = true;
-    this.scene.game.events.emit(GAME_EVENTS.BOSS_HP, { hp: 0, maxHp: BOSS_MAX_HP, phase: this.phase });
+    this.scene.game.events.emit(GAME_EVENTS.BOSS_HP, { hp: 0, maxHp: this.maxHp, phase: this.phase });
     (this.body as Phaser.Physics.Arcade.Body).enable = false;
     const dx = this.x;
     const dy = this.y;

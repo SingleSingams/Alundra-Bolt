@@ -3,7 +3,7 @@ import { ZoneId } from './constants';
 import { Quality } from './Quality';
 
 /**
- * HD-2.5D atmosphere: camera post-processing (color grade, vignette, tilt-shift)
+ * HD-2.5D atmosphere: camera post-processing (color grade, vignette)
  * plus per-zone ambient particles and light halos. All postFX calls are guarded —
  * on the Canvas renderer they are simply skipped.
  */
@@ -34,6 +34,8 @@ export class AtmosphereSystem {
   private emitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private halos: Phaser.GameObjects.Image[] = [];
   private cameraFXApplied = false;
+  /** Colour-grade filter of the 'Schön' tier (null on the low tier / Canvas). */
+  private grade: Phaser.Filters.ColorMatrix | null = null;
   private currentZone: ZoneId | null = null;
   private unsubQuality: (() => void) | null = null;
   /** Software WebGL (SwiftShader & co): even sparse particles cost real FPS. */
@@ -64,25 +66,41 @@ export class AtmosphereSystem {
     this.addCameraFilters();
   }
 
+  /**
+   * 'Schön' tier: a per-zone colour grade + a soft vignette — two one-tap
+   * passes. The old tilt-shift (Phaser's Bokeh: 100 texture reads per pixel,
+   * mediump maths, alpha 0 output) smeared the whole screen into green mush
+   * on real phones, so it is gone for good.
+   */
   private addCameraFilters(): void {
     const cam = this.scene.cameras.main;
     try {
       // Phaser 4 filter API; `external` = screen-space, after camera zoom.
       const fx = cam.filters?.external;
       if (!fx) return;
-      // Miniature/diorama depth-of-field — the signature Octopath look.
-      // Very subtle: blur only kicks in near the top and bottom edges.
-      fx.addTiltShift(0.3, 1.1, 0.05, 0.2, 0.8, 0.5);
-      fx.addVignette(0.5, 0.5, 0.95, 0.3);
+      this.grade = fx.addColorMatrix();
+      fx.addVignette(0.5, 0.5, 0.9, 0.22);
+      if (this.currentZone) this.applyGrade(ZONE_GRADES[this.currentZone]);
     } catch {
       // Renderer without filter support (Canvas) — visuals degrade gracefully.
+      this.grade = null;
     }
   }
 
   private removeCameraFilters(): void {
+    this.grade = null;
     try {
       this.scene.cameras.main.filters?.external.clear();
     } catch { /* ignore */ }
+  }
+
+  /** Gentle per-zone grade (high tier only): a touch of saturation, contrast and brightness. */
+  private applyGrade(g: ZoneGrade): void {
+    if (!this.grade) return;
+    this.grade.colorMatrix
+      .saturate(g.saturate * 0.6)
+      .contrast(0.05, true)
+      .brightness(1 + (g.brightness - 1) * 0.6, true);
   }
 
   private onTierChange(): void {
@@ -123,6 +141,7 @@ export class AtmosphereSystem {
       this.overlayRect.setFillStyle(grade.overlay, grade.overlayAlpha);
     }
 
+    this.applyGrade(grade);
     this.startParticles(grade);
   }
 

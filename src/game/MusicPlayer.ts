@@ -35,6 +35,9 @@ export const ZONE_MUSIC: Record<ZoneId, { track: MusicTrack; ambience: Ambience 
 
 const MUSIC_LEVEL = 0.42;    // music under the effects
 const AMBIENCE_LEVEL = 0.32;
+/** Under a voice line: music and ambience step well back (voice clips are normalised to -16 LUFS). */
+const DUCK_MUSIC = 0.25;
+const DUCK_AMBIENCE = 0.4;
 const XFADE_S = 4;           // loop crossfade
 const SWITCH_MS = 1600;      // track change
 
@@ -86,6 +89,10 @@ class MusicPlayerClass {
   private target(track: MusicTrack | null): number {
     const g = track ? MUSIC_TRACKS[track].gain ?? 1 : 1;
     return Math.min(1, MUSIC_LEVEL * this.volume * this.duckLevel * g);
+  }
+
+  private ambTarget(): number {
+    return Math.min(1, AMBIENCE_LEVEL * this.volume * (this.duckLevel < 1 ? DUCK_AMBIENCE : 1));
   }
 
   private fade(el: HTMLAudioElement, to: number, ms: number, done?: () => void): void {
@@ -187,7 +194,7 @@ class MusicPlayerClass {
     a.volume = 0;
     this.amb = a;
     if (!this.paused) a.play().catch(() => this.armUnlock());
-    this.fade(a, Math.min(1, AMBIENCE_LEVEL * this.volume), SWITCH_MS);
+    this.fade(a, this.ambTarget(), SWITCH_MS);
   }
 
   /** Fade everything out (boss defeated → Mira's song alone). */
@@ -199,16 +206,17 @@ class MusicPlayerClass {
 
   /** Voice-over / story song: music steps back. */
   duck(on: boolean): void {
-    this.duckLevel = on ? 0.35 : 1;
+    this.duckLevel = on ? DUCK_MUSIC : 1;
     const el = this.els[this.active];
-    if (el && this.current) this.fade(el, this.target(this.current), 400);
+    if (el && this.current) this.fade(el, this.target(this.current), on ? 300 : 700);
+    if (this.amb) this.fade(this.amb, this.ambTarget(), on ? 300 : 700);
   }
 
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
     const el = this.els[this.active];
     if (el && this.current && !this.looping) this.fade(el, this.target(this.current), 200);
-    if (this.amb) this.fade(this.amb, Math.min(1, AMBIENCE_LEVEL * this.volume), 200);
+    if (this.amb) this.fade(this.amb, this.ambTarget(), 200);
   }
 
   private pauseAll(): void {

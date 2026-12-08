@@ -202,3 +202,34 @@ describe('aim assist + input buffer constants', () => {
     expect(BOW_COOLDOWN).toBeGreaterThan(0);
   });
 });
+
+// ─── Boss durability ─────────────────────────────────────────────────────────
+
+import { bossMaxHp, BOSS_PHASE2_AT, BOSS_PHASE3_AT, COMBO_STEPS, CRIT_CHANCE_BASE, CRIT_MULT } from '../constants';
+
+describe('bossMaxHp', () => {
+  // average sword hit over the 3-step combo incl. crits
+  const comboAvg = COMBO_STEPS.reduce((a, s) => a + s.dmg, 0) / COMBO_STEPS.length;
+  const perHit = (dmg: number) => dmg * comboAvg * (1 + CRIT_CHANCE_BASE * (CRIT_MULT - 1));
+  const hitsToKill = (dmg: number) => bossMaxHp(dmg) / perHit(dmg);
+
+  it('never falls to a handful of blows, however strong Kael is', () => {
+    for (const dmg of [4, 8, 12, 16, 24, 40]) expect(hitsToKill(dmg)).toBeGreaterThanOrEqual(15);
+  });
+
+  it('stays a fight, not a grind, for a modest build', () => {
+    expect(hitsToKill(4)).toBeLessThanOrEqual(40);
+    expect(hitsToKill(8)).toBeLessThanOrEqual(30);
+  });
+
+  it('a stronger sword still wins faster', () => {
+    expect(hitsToKill(16)).toBeLessThan(hitsToKill(8));
+    expect(hitsToKill(8)).toBeLessThan(hitsToKill(4));
+  });
+
+  it('NG+ makes the boss tougher; phases come in order', () => {
+    expect(bossMaxHp(10, 1)).toBeGreaterThan(bossMaxHp(10, 0));
+    expect(BOSS_PHASE2_AT).toBeGreaterThan(BOSS_PHASE3_AT);
+    expect(BOSS_PHASE3_AT).toBeGreaterThan(0);
+  });
+});

@@ -35,118 +35,26 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: Paus
     }
   };
 
+  const toggles: { key: 'showHints' | 'showFps' | 'showTouchControls'; label: string }[] = [
+    { key: 'showHints', label: 'Steuerungshinweise' },
+    { key: 'showFps', label: 'FPS anzeigen' },
+    { key: 'showTouchControls', label: 'Touch-Steuerung' },
+  ];
+
+  // Phones are held sideways: settings left, title + buttons right, so the
+  // whole menu fits ~340 px of height without scrolling (it used to stack
+  // into one tall column whose buttons fell off the bottom of the screen).
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
-      <div className="bg-stone-900/95 border border-stone-700/80 rounded-2xl px-8 py-7 shadow-2xl w-72 text-center max-h-[92dvh] overflow-y-auto">
-        <div className="w-2 h-2 rounded-full bg-amber-500 mx-auto mb-4 animate-pulse" />
-        <h2 className="text-xl font-extrabold text-amber-100 tracking-widest uppercase mb-1">
-          Pause
-        </h2>
-        <p className="text-[11px] text-stone-500 mb-5 tracking-wide">ESC zum Fortfahren</p>
-
-        {/* Settings */}
-        <div className="text-left space-y-3 mb-5 border-t border-stone-700/60 pt-4">
-          <div className="text-[10px] font-bold tracking-widest text-stone-400 uppercase mb-2">
-            Einstellungen
-          </div>
-
-          {/* Volume */}
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] text-stone-400 w-16 shrink-0">Lautstärke</span>
-            <input
-              type="range"
-              min={0} max={1} step={0.05}
-              value={settings.volume}
-              onChange={(e) => onSettingsChange({ ...settings, volume: parseFloat(e.target.value) })}
-              className="flex-1 accent-amber-500 h-1"
-            />
-            <span className="text-[10px] font-mono text-stone-500 w-7 text-right">
-              {Math.round(settings.volume * 100)}
-            </span>
-          </div>
-
-          {/* Show hints */}
-          <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-[11px] text-stone-400">Steuerungshinweise</span>
-            <button
-              role="switch"
-              aria-checked={settings.showHints}
-              onClick={() => onSettingsChange({ ...settings, showHints: !settings.showHints })}
-              className={`w-9 h-5 rounded-full transition-colors relative ${
-                settings.showHints ? 'bg-amber-600' : 'bg-stone-600'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                  settings.showHints ? 'translate-x-4' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
-          </label>
-
-          {/* Graphics quality */}
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] text-stone-400">Grafik</span>
-            <div className="flex gap-1">
-              {(['auto', 'high', 'low'] as const).map(q => (
-                <button
-                  key={q}
-                  onClick={() => onSettingsChange({ ...settings, quality: q })}
-                  className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide transition-colors ${
-                    settings.quality === q
-                      ? 'bg-amber-600 text-stone-900'
-                      : 'bg-stone-700 text-stone-300 hover:bg-stone-600'
-                  }`}
-                >
-                  {q === 'auto' ? 'Auto' : q === 'high' ? 'Schön' : 'Schnell'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* FPS counter */}
-          <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-[11px] text-stone-400">FPS anzeigen</span>
-            <button
-              role="switch"
-              aria-checked={settings.showFps}
-              onClick={() => onSettingsChange({ ...settings, showFps: !settings.showFps })}
-              className={`w-9 h-5 rounded-full transition-colors relative ${
-                settings.showFps ? 'bg-amber-600' : 'bg-stone-600'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                  settings.showFps ? 'translate-x-4' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
-          </label>
-
-          {/* Touch controls */}
-          <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-[11px] text-stone-400">Touch-Steuerung</span>
-            <button
-              role="switch"
-              aria-checked={settings.showTouchControls}
-              onClick={() => onSettingsChange({ ...settings, showTouchControls: !settings.showTouchControls })}
-              className={`w-9 h-5 rounded-full transition-colors relative ${
-                settings.showTouchControls ? 'bg-amber-600' : 'bg-stone-600'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                  settings.showTouchControls ? 'translate-x-4' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
-          </label>
-        </div>
-
-        <div className="flex flex-col gap-2.5 border-t border-stone-700/60 pt-4">
+      <div className="bg-stone-900/95 border border-stone-700/80 rounded-2xl shadow-2xl w-[min(94vw,640px)] max-h-[94dvh] overflow-y-auto
+                      flex flex-col landscape:flex-row-reverse gap-4 landscape:gap-6 px-5 py-4 landscape:py-5">
+        {/* Title + actions */}
+        <div className="flex flex-col justify-center gap-2.5 landscape:w-52 shrink-0 text-center">
+          <h2 className="text-xl font-extrabold text-amber-100 tracking-widest uppercase">Pause</h2>
+          <p className="text-[11px] text-stone-500 tracking-wide -mt-1.5 mb-1 hidden [@media(hover:hover)]:block">ESC zum Fortfahren</p>
           <button
             onClick={onResume}
-            className="px-6 py-2.5 bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-stone-900 font-bold rounded-lg transition-colors tracking-wide text-sm"
+            className="px-6 py-3 bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-stone-900 font-bold rounded-lg transition-colors tracking-wide text-sm"
           >
             Fortfahren
           </button>
@@ -158,10 +66,68 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange }: Paus
           </button>
           <button
             onClick={handleNewGame}
-            className="px-6 py-2.5 bg-stone-700 hover:bg-stone-600 active:bg-stone-800 text-stone-200 font-semibold rounded-lg transition-colors text-sm"
+            className="px-6 py-2.5 bg-stone-800 hover:bg-stone-700 active:bg-stone-900 text-stone-400 font-semibold rounded-lg transition-colors text-sm"
           >
             Neues Spiel
           </button>
+        </div>
+
+        {/* Settings */}
+        <div className="flex-1 min-w-0 text-left space-y-3 border-t landscape:border-t-0 landscape:border-r border-stone-700/60 pt-3 landscape:pt-0 landscape:pr-6">
+          <div className="text-[10px] font-bold tracking-widest text-stone-400 uppercase">Einstellungen</div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-[12px] text-stone-300 w-20 shrink-0">Lautstärke</span>
+            <input
+              type="range"
+              min={0} max={1} step={0.05}
+              value={settings.volume}
+              onChange={(e) => onSettingsChange({ ...settings, volume: parseFloat(e.target.value) })}
+              className="flex-1 min-w-0 accent-amber-500 h-1"
+            />
+            <span className="text-[10px] font-mono text-stone-500 w-7 text-right">
+              {Math.round(settings.volume * 100)}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[12px] text-stone-300">Grafik</span>
+            <div className="flex gap-1">
+              {(['auto', 'high', 'low'] as const).map(q => (
+                <button
+                  key={q}
+                  onClick={() => onSettingsChange({ ...settings, quality: q })}
+                  className={`px-2.5 py-1.5 rounded text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                    settings.quality === q
+                      ? 'bg-amber-600 text-stone-900'
+                      : 'bg-stone-700 text-stone-300 hover:bg-stone-600'
+                  }`}
+                >
+                  {q === 'auto' ? 'Auto' : q === 'high' ? 'Schön' : 'Schnell'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {toggles.map(({ key, label }) => (
+            <label key={key} className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-[12px] text-stone-300">{label}</span>
+              <button
+                role="switch"
+                aria-checked={settings[key]}
+                onClick={() => onSettingsChange({ ...settings, [key]: !settings[key] })}
+                className={`w-9 h-5 shrink-0 rounded-full transition-colors relative ${
+                  settings[key] ? 'bg-amber-600' : 'bg-stone-600'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                    settings[key] ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </label>
+          ))}
         </div>
       </div>
     </div>

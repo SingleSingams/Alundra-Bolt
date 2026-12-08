@@ -1035,7 +1035,7 @@ export class MainScene extends Phaser.Scene {
   private spawnBoss(tx: number, ty: number): void {
     const px = tx * TILE_SIZE + TILE_SIZE / 2;
     const py = ty * TILE_SIZE + TILE_SIZE / 2;
-    this.boss = new Boss(this, px, py, this.ngPlus);
+    this.boss = new Boss(this, px, py, this.ngPlus, this.currentAttackDamage);
     this.boss.emitHp();
     SoundSystem.playBossRoar();
     this.zoneColliders.push(
