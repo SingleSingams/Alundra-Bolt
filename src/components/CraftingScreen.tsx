@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useBackdropClose } from './useBackdropClose';
 import { RECIPES, MATERIALS, MaterialId, CraftStation } from '../game/constants';
 import {
   ITEM_SLOTS, SLOT_LABEL, RARITY_COLOR, FORGE_MAX_TIER, STAT_INFO, forgeCost, displayName, formatStat,
@@ -195,6 +196,7 @@ function ForgePanel({ equipped, materials, gold, onForge }: {
 }
 
 export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, onClose, equipped, gold, onForge }: CraftingScreenProps) {
+  const backdrop = useBackdropClose(onClose);
   /** Torvin's screen opens on the forge: players never scrolled down to it */
   const [tab, setTab] = useState<'gear' | 'recipes'>('gear');
   useEffect(() => { if (isOpen) setTab('gear'); }, [isOpen]);
@@ -215,7 +217,7 @@ export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, o
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3"
-      onClick={onClose}
+      {...backdrop}
     >
       <div
         className={[

@@ -392,6 +392,8 @@ export const GAME_EVENTS = {
   TRAVEL_CLOSE: 'travel-close',
   /** game → UI: zones whose waystone is awake (the map's fast-travel list) */
   WAYSTONES_UPDATE: 'waystones-update',
+  /** React → game: save right now (pause menu → main menu). */
+  SAVE_REQUEST: 'save-request',
   MATERIALS_CHANGE: 'materials-change',
   /** React → Phaser: minimap panel visibility (gates the 10 Hz minimap emit). */
   MAP_OPEN: 'map-open',

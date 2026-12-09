@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useBackdropClose } from './useBackdropClose';
 import { ShopItem } from '../game/constants';
 
 interface ShopScreenProps {
@@ -11,6 +12,7 @@ interface ShopScreenProps {
 }
 
 export function ShopScreen({ isOpen, npcName, items, gold, onBuy, onClose }: ShopScreenProps) {
+  const backdrop = useBackdropClose(onClose);
   // Escape closes the shop (desktop); mandatory on phones where the close
   // button could otherwise sit below the fold.
   useEffect(() => {
@@ -25,7 +27,7 @@ export function ShopScreen({ isOpen, npcName, items, gold, onBuy, onClose }: Sho
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3"
-      onClick={onClose}
+      {...backdrop}
     >
       <div
         className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-5 w-80 max-w-[92vw] max-h-[90dvh] overflow-y-auto"

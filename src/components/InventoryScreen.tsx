@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useBackdropClose } from './useBackdropClose';
 import { X as CloseIcon } from 'lucide-react';
 import { cn } from '../lib/utils';
 import {
@@ -72,6 +73,7 @@ function StatLines({ item, compare }: { item: Item; compare?: Item }) {
 
 /** Equipment screen: six slots, the bag, item details with compare + salvage. */
 export function InventoryScreen({ isOpen, data, onEquip, onUnequip, onSalvage, onClose }: Props) {
+  const backdrop = useBackdropClose(onClose);
   const [sel, setSel] = useState<Sel>(null);
 
   useEffect(() => {
@@ -93,7 +95,7 @@ export function InventoryScreen({ isOpen, data, onEquip, onUnequip, onSalvage, o
     : '';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2" {...backdrop}>
       <div
         className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-3 w-[760px] max-w-[97vw] max-h-[94dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useBackdropClose } from './useBackdropClose';
 import type { ZoneId } from '../game/constants';
 
 export interface TravelOption { zone: ZoneId; name: string }
@@ -11,6 +12,7 @@ interface Props {
 
 /** The waystone's menu: travel to another awakened Wegkristall. */
 export function TravelScreen({ options, onTravel, onClose }: Props) {
+  const backdrop = useBackdropClose(onClose);
   useEffect(() => {
     if (!options) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -20,7 +22,7 @@ export function TravelScreen({ options, onTravel, onClose }: Props) {
 
   if (!options) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3" {...backdrop}>
       <div
         className="bg-stone-900 border border-cyan-700/60 rounded-2xl shadow-2xl p-4 w-80 max-w-[94vw] max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}

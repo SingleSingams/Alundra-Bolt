@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useBackdropClose } from './useBackdropClose';
 import { cn } from '../lib/utils';
 import {
   ACHIEVEMENTS, BESTIARY, formatPlayTime, type GameStats, type AchievementContext,
@@ -38,6 +39,7 @@ export function statRows(s: GameStats, difficulty?: DifficultyId): Array<[string
 
 /** Erfolge · Bestiarium · Statistik (from the pause menu). */
 export function AchievementsScreen({ isOpen, data, onClose }: Props) {
+  const backdrop = useBackdropClose(onClose);
   const [tab, setTab] = useState<Tab>('achievements');
   useEffect(() => {
     if (!isOpen) return;
@@ -52,7 +54,7 @@ export function AchievementsScreen({ isOpen, data, onClose }: Props) {
   const tabs: Array<[Tab, string]> = [['achievements', `Erfolge ${done}/${ACHIEVEMENTS.length}`], ['bestiary', 'Bestiarium'], ['stats', 'Statistik']];
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3" {...backdrop}>
       <div
         className="bg-stone-900 border border-amber-700/50 rounded-2xl shadow-2xl p-3 w-[min(94vw,560px)] max-h-[92dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}

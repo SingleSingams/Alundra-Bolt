@@ -331,6 +331,13 @@ export function GameCanvas() {
     return () => window.clearTimeout(id);
   }, [toastVisible, questToast]);
 
+  /** Pause → "Zum Hauptmenü": save synchronously, then reload into the main
+   *  menu (the same clean restart "Weiter" after a game over uses). */
+  const handleMainMenu = useCallback(() => {
+    gameRef.current?.events.emit(GAME_EVENTS.SAVE_REQUEST);
+    window.location.reload();
+  }, []);
+
   const handleContinue = useCallback((slot: number) => {
     SaveSystem.setSlot(slot);
     setGameStarted(true);
@@ -651,6 +658,7 @@ export function GameCanvas() {
         difficulty={difficulty}
         onDifficultyChange={handleDifficultyChange}
         onAchievements={handleAchievementsOpen}
+        onMainMenu={handleMainMenu}
       />
     </div>
   );

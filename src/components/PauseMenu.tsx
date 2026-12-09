@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { SaveSystem } from '../game/SaveSystem';
 import { Settings } from '../game/SettingsSystem';
 import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../game/Difficulty';
 
@@ -11,9 +10,11 @@ interface PauseMenuProps {
   difficulty: DifficultyId;
   onDifficultyChange: (d: DifficultyId) => void;
   onAchievements: () => void;
+  /** Saves the run and returns to the main menu (slots, new game). */
+  onMainMenu: () => void;
 }
 
-export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, difficulty, onDifficultyChange, onAchievements }: PauseMenuProps) {
+export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, difficulty, onDifficultyChange, onAchievements, onMainMenu }: PauseMenuProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
@@ -29,13 +30,6 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, diffic
       document.documentElement.requestFullscreen().catch(() => {});
     } else {
       document.exitFullscreen().catch(() => {});
-    }
-  };
-
-  const handleNewGame = () => {
-    if (window.confirm('Spielstand löschen und neu starten?')) {
-      SaveSystem.clear();
-      window.location.reload();
     }
   };
 
@@ -74,11 +68,14 @@ export function PauseMenu({ isOpen, onResume, settings, onSettingsChange, diffic
           >
             ★ Erfolge &amp; Bestiarium
           </button>
+          {/* Used to be "Neues Spiel", which wiped the running save; the main
+              menu offers new games (and other slots) without losing this one. */}
           <button
-            onClick={handleNewGame}
-            className="px-6 py-2.5 bg-stone-800 hover:bg-stone-700 active:bg-stone-900 text-stone-400 font-semibold rounded-lg transition-colors text-sm"
+            onClick={onMainMenu}
+            className="px-6 py-2 bg-stone-800 hover:bg-stone-700 active:bg-stone-900 text-stone-300 font-semibold rounded-lg transition-colors text-sm leading-tight"
           >
-            Neues Spiel
+            Zum Hauptmenü
+            <span className="block text-[10px] font-normal text-stone-500">Spielstand wird gespeichert</span>
           </button>
         </div>
 

@@ -393,7 +393,7 @@ export class MainScene extends Phaser.Scene {
         getCurrentZone: () => this.currentZone,
         onChestOpened: (chest) => this.onTreasureChestOpened(chest),
         getGold: () => this.gold,
-        nearAwakeWaystone: () => !!this.waystone && this.waystoneAwake(this.waystone.zone) && this.nearWaystone(46),
+        nearAwakeWaystone: () => !!this.waystone && this.travelTargets().length > 0 && this.nearWaystone(46),
         useWaystone: () => this.openWaystoneMenu(),
       },
     );
@@ -523,6 +523,7 @@ export class MainScene extends Phaser.Scene {
     this.game.events.on(GAME_EVENTS.ACHIEVEMENTS_REQUEST, this.emitAchievements, this);
     this.game.events.on(GAME_EVENTS.TRAVEL_TO, this.onTravelTo, this);
     this.game.events.on(GAME_EVENTS.TRAVEL_CLOSE, this.onTravelClose, this);
+    this.game.events.on(GAME_EVENTS.SAVE_REQUEST, this.onSaveRequest, this);
     this.game.events.on(GAME_EVENTS.GAME_OVER, this.onGameOverStats, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
     this.game.events.on(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
@@ -572,6 +573,7 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.ACHIEVEMENTS_REQUEST, this.emitAchievements, this);
       this.game.events.off(GAME_EVENTS.TRAVEL_TO, this.onTravelTo, this);
       this.game.events.off(GAME_EVENTS.TRAVEL_CLOSE, this.onTravelClose, this);
+      this.game.events.off(GAME_EVENTS.SAVE_REQUEST, this.onSaveRequest, this);
       this.game.events.off(GAME_EVENTS.GAME_OVER, this.onGameOverStats, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_REQUEST, this.onInventoryRequest, this);
       this.game.events.off(GAME_EVENTS.INVENTORY_CLOSE, this.onInventoryClose, this);
@@ -2010,6 +2012,13 @@ export class MainScene extends Phaser.Scene {
     this.saveDirty = true;
   }
 
+  /** Pause menu → "Zum Hauptmenü": write the run (position included) now,
+   *  synchronously, before the page reloads into the main menu. */
+  private onSaveRequest(): void {
+    this.saveDirty = true;
+    this.flushSave();
+  }
+
   private flushSave(): void {
     if (!this.saveDirty) return;
     // Never overwrite the checkpoint with a dead state — "Weiter" after a
@@ -2121,7 +2130,18 @@ export class MainScene extends Phaser.Scene {
     this.tweens.killTweensOf(w.glow);
     w.glow.setAlpha(awake ? 0.75 : 0.25);
     if (awake) this.tweens.add({ targets: w.glow, alpha: 0.35, scale: 2.0, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    w.label.setText(awake ? 'Wegkristall\nAktion: Reisen' : 'Wegkristall\nNäher gehen zum Erwecken');
+    w.label.setText(!awake ? 'Wegkristall\nNäher gehen zum Erwecken'
+      : this.travelTargets().length ? 'Wegkristall\nAktion: Reisen'
+      : 'Wegkristall\nErwecke weitere zum Reisen');
+  }
+
+  /** Where this zone's crystal can carry Kael: the other awakened ones. With
+   *  none, the action button stays hidden (it used to offer "Reisen" and only
+   *  repeat "Erwecke weitere Wegkristalle" on every tap). */
+  private travelTargets(): ZoneId[] {
+    const w = this.waystone;
+    if (!w || !this.waystoneAwake(w.zone)) return [];
+    return MainScene.WAYSTONE_ZONES.filter(z => z !== w.zone && this.waystoneAwake(z));
   }
 
   private nearWaystone(radius: number): boolean {
@@ -2144,7 +2164,7 @@ export class MainScene extends Phaser.Scene {
       const first = !this.seenStoryBeats.has('tip:waystone');
       this.seenStoryBeats.add('tip:waystone');
       this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, first
-        ? 'Tipp: Wegkristall erweckt! Reisen: am Kristall den Aktions-Knopf drücken – oder überall über die Karte (Minimap antippen).'
+        ? 'Tipp: Wegkristall erweckt! Ist ein zweiter wach, reist du zwischen ihnen: am Kristall per Aktions-Knopf „Reisen“ – oder überall über die Karte (Minimap antippen).'
         : `Wegkristall: ${ZONES[w.zone].name} erweckt – Schnellreise über die Karte.`);
       this.bump('waystones');
       this.emitWaystones();
@@ -2158,13 +2178,8 @@ export class MainScene extends Phaser.Scene {
   private openWaystoneMenu(): void {
     const w = this.waystone;
     if (!w || this.isTransitioning) return;
-    const options = MainScene.WAYSTONE_ZONES
-      .filter(z => z !== w.zone && this.waystoneAwake(z))
-      .map(z => ({ zone: z, name: ZONES[z].name }));
-    if (!options.length) {
-      this.juice.showFloatingText(w.x, w.y - 50, 'Erwecke weitere Wegkristalle', '#a5f3fc');
-      return;
-    }
+    const options = this.travelTargets().map(z => ({ zone: z, name: ZONES[z].name }));
+    if (!options.length) return;
     this.pauseWorld();
     this.game.events.emit(GAME_EVENTS.TRAVEL_OPEN, { options });
   }

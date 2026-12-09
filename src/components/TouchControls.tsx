@@ -103,6 +103,21 @@ function FloatingJoystick() {
 
 // ─── Action buttons ──────────────────────────────────────────────────────────
 
+// A screen opened by a touch button ("Reisen", "Reden", …) mounts under the
+// finger while it is still down; the click the browser sends on release then
+// hit the new screen instead (the travel menu's backdrop closed it again at
+// once, a dialog's skip button jumped the text). Swallow that one click.
+let swallowClickUntil = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener('click', (e) => {
+    if (performance.now() > swallowClickUntil) return;
+    swallowClickUntil = 0;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+}
+const armGhostClickGuard = () => { swallowClickUntil = performance.now() + 450; };
+
 function ActionBtn({
   onDown, onUp, size, borderColor, bg, label, children, badge, pe = 'auto',
 }: {
@@ -125,7 +140,7 @@ function ActionBtn({
           boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
         }}
         onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); onDown(); }}
-        onPointerUp={onUp}
+        onPointerUp={() => { armGhostClickGuard(); onUp?.(); }}
         onPointerLeave={onUp}
         onPointerCancel={onUp}
         onContextMenu={(e) => e.preventDefault()}
