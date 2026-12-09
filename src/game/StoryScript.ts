@@ -114,7 +114,7 @@ export const MAIN_QUEST_STEPS: Record<MainQuestStep, { act: string; label: strin
 export const NPC_BARKS: Record<string, string[]> = {
   mira: ['Der Wald liegt im Osten, Kael. Folge dem Weg.', 'Das Lied wird leiser… hörst du es auch?', 'Komm heil zurück, hörst du?'],
   elara: ['Bring mir Kräuter aus dem Wald — ich braue dir Tränke!', 'Ein Heiltrank zur rechten Zeit rettet Leben.', 'Riechst du das? Salbei und Mondkraut.'],
-  torvin: ['Stein und Erz, und ich schärfe deine Klinge.', 'Eine stumpfe Klinge ist ein Abschiedsbrief.', 'Hörst du den Amboss? Der singt auch.'],
+  torvin: ['Zeig her, was du trägst – ich schmied’s stärker!', 'Eine stumpfe Klinge ist ein Abschiedsbrief.', 'Gold und Erz, und deine Rüstung wird wie neu.', 'Hörst du den Amboss? Der singt auch.'],
   magnus: ['Früher war der Wald voller Lieder…', 'Den Helden von damals hab ich als Kind gesehen. Glaube ich.', 'Pass auf die Schatten auf, Junge.'],
   guard: ['Augen auf — die Schatten werden mutiger.', 'Hinter dem Wald liegt das Verlies. Kein guter Ort.', 'Ich halte hier die Stellung, Kael.'],
   merchant: ['Tränke! Schilde! Alles für Gold!', 'Gold findest du bei den Schatten — und in Truhen.', 'Komm näher, Ritter, ich hab was für dich!'],
@@ -154,6 +154,16 @@ export interface StoryBeat {
   lines: string[];
   /** Voice-over clip per line (same index as `lines`). */
   voice?: string[];
+  /** Lines (indices) that only fit while Mira's first task is open — dropped
+   *  once it is done (e.g. the five shadows were already beaten at the lake). */
+  act1Only?: number[];
+}
+
+/** A beat's lines + voice for the current story stage (see `act1Only`). */
+export function beatForStage(beat: StoryBeat, stage: StoryStage): { lines: string[]; voice?: string[] } {
+  if (stage === 'act1' || !beat.act1Only?.length) return { lines: beat.lines, voice: beat.voice };
+  const keep = (_: unknown, i: number) => !beat.act1Only!.includes(i);
+  return { lines: beat.lines.filter(keep), voice: beat.voice?.filter(keep) };
 }
 
 /** Kael's thoughts at the dungeon puzzles (one-time, unvoiced). */
@@ -215,6 +225,7 @@ export const ZONE_ENTRY_BEATS: Partial<Record<ZoneId, StoryBeat>> = {
       'Die Bäume stehen zu still. Als würden sie lauschen.',
       'Fünf Schatten, hat Mira gesagt. Also gut. Für Aelindra.',
     ],
+    act1Only: [2],
   },
   dungeon: {
     id: 'enter_dungeon',

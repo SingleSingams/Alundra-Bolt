@@ -177,7 +177,8 @@ function drawMinimap(ctx: CanvasRenderingContext2D, W: number, H: number, data: 
     ctx.strokeStyle = '#0c4a6e'; ctx.lineWidth = 1.2 * k; ctx.stroke();
   }
   for (const n of data.npcs ?? []) {
-    dot(n.nx, n.ny, 4, n.crafter ? '#22d3ee' : '#60a5fa');
+    // crafters & traders in orange (cyan belongs to the waystones)
+    dot(n.nx, n.ny, 4, n.crafter ? '#fb923c' : '#60a5fa');
     // quest markers: ! new task, ✓ hand in (the "…" of running quests stays off the map)
     if (n.quest === 'offer' || n.quest === 'turnin') {
       const x = n.nx * W, y = n.ny * H - 9 * k;
@@ -302,9 +303,12 @@ interface HUDProps {
   /** opens the equipment screen; `newLoot` shows a dot on its button */
   onOpenInventory?: () => void;
   newLoot?: boolean;
+  /** zones whose waystone is awake — the large map's fast-travel list */
+  waystones?: ZoneId[];
+  onTravel?: (zone: ZoneId) => void;
 }
 
-export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle, onOpenInventory, newLoot }: HUDProps) {
+export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, showHints, showTouchControls, shieldCharges, bossHp, combo, quest, sideQuests, materials, onUsePotion, onMapToggle, onOpenInventory, newLoot, waystones = [], onTravel }: HUDProps) {
   const fullHearts = Math.floor(hp / 2);
   const hasHalf = hp % 2 === 1;
   const totalSlots = Math.ceil(maxHp / 2);
@@ -525,24 +529,35 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
           className="absolute inset-0 z-[60] flex items-center justify-center bg-black/55 animate-in fade-in duration-150"
           onClick={toggleMap}
         >
-          <div className="bg-stone-900/95 border border-stone-600/70 rounded-xl p-2.5 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="bg-stone-900/95 border border-stone-600/70 rounded-xl p-2.5 shadow-2xl max-h-[96dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold tracking-widest text-amber-200 uppercase">{zoneMeta.name}</span>
               <button onClick={toggleMap} aria-label="Karte schließen" className="p-0.5 rounded text-stone-400 hover:text-stone-200">
                 <CloseIcon className="w-4 h-4 shrink-0" />
               </button>
             </div>
+            {/* landscape phones: map left, legend + fast travel right */}
+            <div className="flex flex-col landscape:flex-row landscape:items-start gap-x-3">
             <MinimapCanvas size={Math.round(Math.min(window.innerHeight * 0.62, 320))} big />
-            <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 mt-1.5 text-[9px] text-stone-300 max-w-[320px]">
+            <div className="landscape:w-[200px]">
+            <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 mt-1.5 landscape:mt-0 text-[9px] text-stone-300 max-w-[320px]">
               <span><span className="inline-block w-2 h-2 rounded-full bg-[#fefce8] mr-1 align-middle" />Kael</span>
               <span><span className="inline-block w-2 h-2 rounded-full border-2 border-amber-400 mr-1 align-middle" />Ziel</span>
               <span><span className="inline-block w-1.5 h-2.5 bg-[#fde68a] mr-1 align-middle" />Ausgang</span>
               <span><span className="inline-block w-2 h-2 rounded-full bg-[#60a5fa] mr-1 align-middle" />Leute</span>
+              <span><span className="inline-block w-2 h-2 rounded-full bg-[#fb923c] mr-1 align-middle" />Schmied & Handel</span>
               <span><span className="inline-flex w-3 h-3 rounded-full bg-[#f59e0b] text-[#3b1d04] text-[8px] font-bold items-center justify-center mr-1 align-middle">!</span>Aufgabe</span>
               <span><span className="inline-flex w-3 h-3 rounded-full bg-[#16a34a] text-white text-[8px] font-bold items-center justify-center mr-1 align-middle">✓</span>Abgeben</span>
               <span><span className="inline-block w-2 h-1.5 bg-[#f59e0b] mr-1 align-middle" />Truhe</span>
               <span><span className="inline-block w-2 h-2 rounded-full bg-[#ef4444] mr-1 align-middle" />Gegner</span>
               <span><span className="inline-block w-2 h-2 rotate-45 bg-[#67e8f9] mr-1 align-middle" />Wegkristall</span>
+            </div>
+            <FastTravel
+              here={zone}
+              awake={waystones}
+              onTravel={z => { toggleMap(); onTravel?.(z); }}
+            />
+            </div>
             </div>
           </div>
         </div>
@@ -599,6 +614,35 @@ export function HUD({ hp, maxHp, potions, gold, zone, xp, level, nextLevelXp, sh
       {/* ── Skill bar (keyboard play; touch has its own buttons) ── */}
       {!showTouchControls && <SkillBar />}
     </>
+  );
+}
+
+/** The large map's fast travel: every awakened Wegkristall, one tap away. */
+function FastTravel({ here, awake, onTravel }: { here: ZoneId; awake: ZoneId[]; onTravel: (z: ZoneId) => void }) {
+  const targets = awake.filter(z => z !== here);
+  return (
+    <div className="mt-2 pt-1.5 border-t border-stone-700/60 max-w-[320px]">
+      <div className="text-[9px] font-bold tracking-widest text-cyan-300 uppercase mb-1">◆ Schnellreise</div>
+      {here === 'boss_room' ? (
+        <p className="text-[10px] text-stone-400 italic">Die Leere lässt dich hier nicht fort.</p>
+      ) : targets.length ? (
+        <div className="flex flex-wrap gap-1">
+          {targets.map(z => (
+            <button
+              key={z}
+              onClick={() => onTravel(z)}
+              className="rounded-md border border-cyan-700/60 bg-cyan-950/50 hover:bg-cyan-900/60 px-2 py-1 text-[11px] font-semibold text-cyan-50"
+            >
+              ✦ {ZONES[z].name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[10px] text-stone-400 leading-snug">
+          Lauf zu einem Wegkristall (◆ auf der Karte), um ihn zu erwecken. Erweckte Kristalle erreichst du von hier aus mit einem Tipp.
+        </p>
+      )}
+    </div>
   );
 }
 

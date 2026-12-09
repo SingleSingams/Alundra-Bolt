@@ -74,6 +74,9 @@ export function GameCanvas() {
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [achievementsData, setAchievementsData] = useState<AchievementsData | null>(null);
   const handleTravelOpen = useCallback((d: { options: TravelOption[] }) => { VirtualInput.reset(); setTravel(d.options); }, []);
+  /** awakened waystones: the large map's fast-travel list */
+  const [waystones, setWaystones] = useState<ZoneId[]>([]);
+  const handleWaystones = useCallback((z: ZoneId[]) => setWaystones(z), []);
   const handleTravelTo = useCallback((zone: ZoneId) => {
     setTravel(null);
     gameRef.current?.events.emit(GAME_EVENTS.TRAVEL_TO, zone);
@@ -373,6 +376,7 @@ export function GameCanvas() {
     game.events.on(GAME_EVENTS.QUEST_COMPLETE, handleQuestComplete);
     game.events.on(GAME_EVENTS.DIFFICULTY_CHANGE, setDifficulty);
     game.events.on(GAME_EVENTS.TRAVEL_OPEN, handleTravelOpen);
+    game.events.on(GAME_EVENTS.WAYSTONES_UPDATE, handleWaystones);
     game.events.on(GAME_EVENTS.ACHIEVEMENTS_UPDATE, setAchievementsData);
     game.events.on(GAME_EVENTS.SHOP_OPEN, handleShopOpen);
     game.events.on(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
@@ -409,6 +413,7 @@ export function GameCanvas() {
       game.events.off(GAME_EVENTS.QUEST_COMPLETE, handleQuestComplete);
       game.events.off(GAME_EVENTS.DIFFICULTY_CHANGE, setDifficulty);
       game.events.off(GAME_EVENTS.TRAVEL_OPEN, handleTravelOpen);
+      game.events.off(GAME_EVENTS.WAYSTONES_UPDATE, handleWaystones);
       game.events.off(GAME_EVENTS.ACHIEVEMENTS_UPDATE, setAchievementsData);
       game.events.off(GAME_EVENTS.SHOP_OPEN, handleShopOpen);
       game.events.off(GAME_EVENTS.CRAFT_OPEN, handleCraftOpen);
@@ -492,6 +497,8 @@ export function GameCanvas() {
         materials={materials}
         onUsePotion={handleUsePotion}
         onMapToggle={handleMapToggle}
+        waystones={waystones}
+        onTravel={handleTravelTo}
       />}
       {settings.showFps && gameStarted && <FpsCounter game={gameRef} />}
       {settings.showTouchControls && gameStarted && (

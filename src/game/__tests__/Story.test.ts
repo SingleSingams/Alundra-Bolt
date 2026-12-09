@@ -345,3 +345,20 @@ describe('Silberufer (Schritt 3)', () => {
     for (const [id, x, y] of pts) expect(inLake(x, y), `${id} at ${x},${y}`).toBe(false);
   });
 });
+
+describe('stage-dependent beat lines', () => {
+  it('act1Only indices exist, and later stages drop them with their voice clips', async () => {
+    const { ZONE_ENTRY_BEATS, beatForStage } = await import('../StoryScript');
+    for (const beat of Object.values(ZONE_ENTRY_BEATS)) {
+      if (!beat?.act1Only) continue;
+      for (const i of beat.act1Only) expect(beat.lines[i], beat.id).toBeDefined();
+      const later = beatForStage(beat, 'act2');
+      expect(later.lines.length).toBe(beat.lines.length - beat.act1Only.length);
+      expect(later.voice?.length ?? later.lines.length).toBe(later.lines.length);
+      expect(beatForStage(beat, 'act1').lines).toEqual(beat.lines);
+    }
+    // the forest no longer asks for "five shadows" once Mira's task is done
+    const forest = beatForStage(ZONE_ENTRY_BEATS.forest!, 'act2');
+    expect(forest.lines.some(l => l.includes('Fünf Schatten'))).toBe(false);
+  });
+});

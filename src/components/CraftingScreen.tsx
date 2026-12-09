@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { RECIPES, MATERIALS, MaterialId, CraftStation } from '../game/constants';
 import {
   ITEM_SLOTS, SLOT_LABEL, RARITY_COLOR, FORGE_MAX_TIER, forgeCost, displayName, formatStat,
@@ -72,6 +72,9 @@ function ForgeRow({ item, materials, gold, onForge }: {
 }
 
 export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, onClose, equipped, gold, onForge }: CraftingScreenProps) {
+  /** Torvin's screen opens on the forge: players never scrolled down to it */
+  const [tab, setTab] = useState<'gear' | 'recipes'>('gear');
+  useEffect(() => { if (isOpen) setTab('gear'); }, [isOpen]);
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -83,6 +86,8 @@ export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, o
 
   const recipes = RECIPES.filter(r => r.station === station);
   const owned = (id: MaterialId) => materials[id] ?? 0;
+  const forge = station === 'forge';
+  const showGear = forge && tab === 'gear';
 
   return (
     <div
@@ -90,23 +95,43 @@ export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, o
       onClick={onClose}
     >
       <div
-        className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-5 w-96 max-w-[94vw] max-h-[90dvh] overflow-y-auto"
+        className="bg-stone-900 border border-amber-700/60 rounded-2xl shadow-2xl p-4 w-96 max-w-[94vw] max-h-[92dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-amber-300 font-bold text-lg">{npcName}</h2>
           <span className="text-[10px] uppercase tracking-widest text-stone-500 font-bold">
-            {station === 'forge' ? 'Schmiede' : 'Alchemie'}
+            {forge ? 'Schmiede' : 'Alchemie'}
           </span>
         </div>
-        <p className="text-stone-400 text-xs mb-3">
-          {station === 'forge'
-            ? 'Bring mir Rohstoffe, und ich verstärke deine Ausrüstung.'
-            : 'Aus Kräutern und Essenzen entstehen mächtige Tränke.'}
+
+        {forge && (
+          <div className="grid grid-cols-2 gap-1 mb-2 p-0.5 rounded-xl bg-stone-950/70 border border-stone-700/50">
+            {([['gear', '⚒ Ausrüstung schmieden'], ['recipes', 'Werkstatt']] as const).map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                className={[
+                  'rounded-lg py-1.5 text-[12px] font-bold transition-colors',
+                  tab === id ? 'bg-amber-700/70 text-amber-50' : 'text-stone-400 hover:text-stone-200',
+                ].join(' ')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <p className="text-stone-400 text-xs mb-2">
+          {showGear
+            ? <>Torvin veredelt, was du trägst — gegen Gold und Rohstoffe. <span className="text-amber-300 font-mono">🪙{gold}</span></>
+            : forge
+              ? 'Bring mir Rohstoffe, und ich verstärke deine Ausrüstung.'
+              : 'Aus Kräutern und Essenzen entstehen mächtige Tränke.'}
         </p>
 
         {/* Materials inventory */}
-        <div className="flex flex-wrap gap-1.5 mb-4">
+        <div className="flex flex-wrap gap-1.5 mb-3">
           {(Object.keys(MATERIALS) as MaterialId[]).map(id => (
             <span
               key={id}
@@ -119,65 +144,62 @@ export function CraftingScreen({ isOpen, npcName, station, materials, onCraft, o
           ))}
         </div>
 
-        <div className="flex flex-col gap-2 max-h-[46vh] overflow-y-auto pr-1">
-          {recipes.map(recipe => {
-            const costs = Object.entries(recipe.cost) as Array<[MaterialId, number]>;
-            const canCraft = costs.every(([mat, n]) => owned(mat) >= n);
-            return (
-              <button
-                key={recipe.id}
-                onClick={() => canCraft && onCraft(recipe.id)}
-                disabled={!canCraft}
-                className={[
-                  'flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
-                  canCraft
-                    ? 'border-amber-700/50 bg-amber-950/40 hover:bg-amber-900/50 cursor-pointer'
-                    : 'border-stone-700/40 bg-stone-800/30 cursor-not-allowed opacity-55',
-                ].join(' ')}
-              >
-                <span className="text-xl w-7 text-center">{recipe.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-stone-100 font-semibold text-sm">{recipe.label}</div>
-                  <div className="text-stone-400 text-xs">{recipe.desc}</div>
-                </div>
-                <div className="flex flex-col items-end gap-0.5">
-                  {costs.map(([mat, n]) => (
-                    <span
-                      key={mat}
-                      className={[
-                        'text-[11px] font-mono',
-                        owned(mat) >= n ? 'text-emerald-400' : 'text-red-400',
-                      ].join(' ')}
-                    >
-                      {MATERIALS[mat].icon} {owned(mat)}/{n}
-                    </span>
-                  ))}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {station === 'forge' && (
-          <div className="mt-4">
-            <h3 className="text-[11px] font-bold uppercase tracking-widest text-amber-400 mb-1">Ausrüstung schmieden</h3>
-            <p className="text-[10px] text-stone-400 mb-2">
-              Torvin veredelt, was du trägst — gegen Gold und Rohstoffe. <span className="text-amber-300 font-mono">🪙{gold}</span>
+        {showGear ? (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-[10px] text-stone-500 leading-snug">
+              <b className="text-stone-300">Veredeln</b>: Stufe +1, alle Werte steigen. <b className="text-stone-300">Neu würfeln</b>: neue Zusatzwerte.
             </p>
-            <div className="flex flex-col gap-1.5">
-              {ITEM_SLOTS.filter(s => equipped[s]).map(s => (
-                <ForgeRow key={s} item={equipped[s]!} materials={materials} gold={gold} onForge={onForge} />
-              ))}
-              {!ITEM_SLOTS.some(s => equipped[s]) && (
-                <p className="text-[11px] text-stone-500 italic">Du trägst noch nichts, das ich schmieden könnte. Leg erst Ausrüstung an (Schild-Symbol oben).</p>
-              )}
-            </div>
+            {ITEM_SLOTS.filter(s => equipped[s]).map(s => (
+              <ForgeRow key={s} item={equipped[s]!} materials={materials} gold={gold} onForge={onForge} />
+            ))}
+            {!ITEM_SLOTS.some(s => equipped[s]) && (
+              <p className="text-[11px] text-stone-500 italic">Du trägst noch nichts, das ich schmieden könnte. Leg erst Ausrüstung an (Schild-Symbol oben).</p>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {recipes.map(recipe => {
+              const costs = Object.entries(recipe.cost) as Array<[MaterialId, number]>;
+              const canCraft = costs.every(([mat, n]) => owned(mat) >= n);
+              return (
+                <button
+                  key={recipe.id}
+                  onClick={() => canCraft && onCraft(recipe.id)}
+                  disabled={!canCraft}
+                  className={[
+                    'flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
+                    canCraft
+                      ? 'border-amber-700/50 bg-amber-950/40 hover:bg-amber-900/50 cursor-pointer'
+                      : 'border-stone-700/40 bg-stone-800/30 cursor-not-allowed opacity-55',
+                  ].join(' ')}
+                >
+                  <span className="text-xl w-7 text-center">{recipe.icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-stone-100 font-semibold text-sm">{recipe.label}</div>
+                    <div className="text-stone-400 text-xs">{recipe.desc}</div>
+                  </div>
+                  <div className="flex flex-col items-end gap-0.5">
+                    {costs.map(([mat, n]) => (
+                      <span
+                        key={mat}
+                        className={[
+                          'text-[11px] font-mono',
+                          owned(mat) >= n ? 'text-emerald-400' : 'text-red-400',
+                        ].join(' ')}
+                      >
+                        {MATERIALS[mat].icon} {owned(mat)}/{n}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
 
         <button
           onClick={onClose}
-          className="mt-4 w-full rounded-xl border border-stone-700/50 bg-stone-800/50 hover:bg-stone-700/50 text-stone-300 text-sm py-2 font-semibold transition-colors"
+          className="mt-3 w-full rounded-xl border border-stone-700/50 bg-stone-800/50 hover:bg-stone-700/50 text-stone-300 text-sm py-2 font-semibold transition-colors"
         >
           Schließen
         </button>

@@ -170,10 +170,14 @@ export function InventoryScreen({ isOpen, data, onEquip, onUnequip, onSalvage, o
                     onClick={() => { onSalvage(selected.id); setSel(null); }}>Zerlegen</button>
                 </div>
                 <div className="text-[9px] text-stone-500 mt-1">Zerlegen ergibt: {yieldText}</div>
+                {sel?.from === 'equipped' && (
+                  <div className="text-[9px] text-amber-300/90 mt-1">⚒ Schmied Torvin (Dorf) kann das Getragene veredeln oder neu würfeln.</div>
+                )}
               </div>
             ) : (
               <div className="text-[11px] text-stone-500 leading-relaxed p-1">
                 Tippe einen Gegenstand an, um ihn anzusehen, mit deiner Ausrüstung zu vergleichen, anzulegen oder zu zerlegen.
+                <div className="mt-1.5 text-amber-300/90">⚒ Getragene Ausrüstung veredelt Schmied Torvin im Dorf (orangener Punkt auf der Karte).</div>
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
                   {(['common', 'magic', 'rare', 'legendary'] as const).map(r => (
                     <span key={r} style={{ color: RARITY_COLOR[r] }}>■ {RARITY_LABEL[r]}</span>

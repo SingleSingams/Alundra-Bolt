@@ -28,7 +28,7 @@ import { BOSS_SUMMON_EVENT, BOSS_TUNING } from './BossPatterns';
 import { Difficulty, isDifficulty, type DifficultyId } from './Difficulty';
 import { emptyStats, newlyUnlocked, type GameStats, type AchievementContext } from './Achievements';
 import {
-  generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE,
+  generateItem, gearStats, salvageYield, ZONE_TIER, RARITY_COLOR, RARITY_HEX, BAG_SIZE, ITEM_SLOTS,
   type Item as LootItem, type ItemSlot, type GearStats, type Rarity,
   forgeCost, upgradeItem, rerollItem, displayName, type ForgeAction,
 } from './Loot';
@@ -117,6 +117,7 @@ import {
   ALL_SHARDS_BEAT,
   MAIN_QUEST_STEPS,
   NPC_BARKS,
+  beatForStage,
 } from './StoryScript';
 import { SaveSystem } from './SaveSystem';
 import { Boss } from './Boss';
@@ -826,6 +827,7 @@ export class MainScene extends Phaser.Scene {
     if (this.waystone) this.waystone.inside = this.nearWaystone(70);
     this.game.events.emit(GAME_EVENTS.ZONE_CHANGE, this.currentZone);
     this.game.events.emit(GAME_EVENTS.ZONE_BANNER, ZONES[zone].name);
+    this.maybeForgeTip();
 
     const musicTheme = zone === 'boss_room' ? 'boss'
       : zone === 'dungeon' || zone === 'dungeon_interior' ? 'dungeon'
@@ -841,6 +843,7 @@ export class MainScene extends Phaser.Scene {
       this.tweens.killTweensOf(this.waystone.glow);
       this.waystone.img.destroy();
       this.waystone.glow.destroy();
+      this.waystone.label.destroy();
       this.waystone = null;
     }
     this.dungeon?.clear();
@@ -1325,11 +1328,12 @@ export class MainScene extends Phaser.Scene {
   private showStoryBeat(beat: StoryBeat): boolean {
     if (this.seenStoryBeats.has(beat.id)) return false;
     this.seenStoryBeats.add(beat.id);
+    const { lines, voice } = beatForStage(beat, getStoryStage(this.questKills, this.questShieldFound, this.questBossKilled));
     const payload: DialogPayload = {
       npcName: beat.npcName,
       portrait: beat.portrait,
-      lines: beat.lines,
-      voice: beat.voice,
+      lines,
+      voice,
     };
     this.player.setDialogActive(true);
     this.game.events.emit(GAME_EVENTS.DIALOG_OPEN, payload);
@@ -1580,6 +1584,11 @@ export class MainScene extends Phaser.Scene {
       }
       this.bag.push(g.item);
       this.juice.showFloatingText(px, py - 40, g.item.name, RARITY_COLOR[g.item.rarity]);
+      if (!this.seenStoryBeats.has('tip:gear')) {
+        this.seenStoryBeats.add('tip:gear');
+        this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
+          'Tipp: Ausrüstung gefunden! Anlegen über das Schild-Symbol oben. Schmied Torvin im Dorf macht sie später stärker.');
+      }
       SoundSystem.playPickup();
       this.destroyGroundLoot(g);
       this.groundLoot.splice(i, 1);
@@ -2034,7 +2043,10 @@ export class MainScene extends Phaser.Scene {
   };
   static readonly WAYSTONE_ZONES = Object.keys(MainScene.WAYSTONE_TILES) as ZoneId[];
 
-  private waystone: { zone: ZoneId; x: number; y: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; inside: boolean } | null = null;
+  private waystone: {
+    zone: ZoneId; x: number; y: number; inside: boolean;
+    img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text;
+  } | null = null;
 
   private waystoneAwake(zone: ZoneId): boolean {
     return this.openedSecrets.has(`waystone:${zone}`);
@@ -2060,8 +2072,27 @@ export class MainScene extends Phaser.Scene {
     const img = this.add.image(x, y + 8, 'pz-crystal').setOrigin(0.5, 0.92);
     img.setScale(46 / img.height).setDepth(y + 8);
     const glow = this.add.image(x, y - 10, 'particle-soft').setBlendMode(Phaser.BlendModes.ADD).setScale(2.4).setDepth(y + 9);
-    this.waystone = { zone, x, y, img, glow, inside: false };
+    // a name tag like the villagers' (shown when Kael comes close) — players
+    // walked past the plain crystal without knowing what it was
+    const label = this.add.text(x, y - 58, '', {
+      fontFamily: 'Georgia, serif', fontSize: '11px', color: '#cffafe', align: 'center',
+      stroke: '#082f49', strokeThickness: 3,
+    }).setOrigin(0.5, 1).setDepth(4300).setVisible(false);
+    this.waystone = { zone, x, y, img, glow, label, inside: false };
     this.styleWaystone();
+    this.emitWaystones();
+  }
+
+  /** The map's fast-travel list: every awakened waystone. */
+  private emitWaystones(): void {
+    const awake = MainScene.WAYSTONE_ZONES.filter(z => this.waystoneAwake(z));
+    this.game.events.emit(GAME_EVENTS.WAYSTONES_UPDATE, awake);
+    // saves that woke crystals before the map could travel: explain it once
+    if (awake.length >= 2 && !this.seenStoryBeats.has('tip:waystone')) {
+      this.seenStoryBeats.add('tip:waystone');
+      this.time.delayedCall(2500, () => this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
+        'Tipp: Schnellreise! Karte öffnen (Minimap antippen) und einen erweckten Wegkristall wählen.'));
+    }
   }
 
   private styleWaystone(): void {
@@ -2073,6 +2104,7 @@ export class MainScene extends Phaser.Scene {
     this.tweens.killTweensOf(w.glow);
     w.glow.setAlpha(awake ? 0.75 : 0.25);
     if (awake) this.tweens.add({ targets: w.glow, alpha: 0.35, scale: 2.0, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    w.label.setText(awake ? 'Wegkristall\nBerühren zum Reisen' : 'Wegkristall\nBerühren zum Erwecken');
   }
 
   private nearWaystone(radius: number): boolean {
@@ -2084,23 +2116,31 @@ export class MainScene extends Phaser.Scene {
   private updateWaystone(): void {
     const w = this.waystone;
     if (!w || this.isTransitioning) return;
+    w.label.setVisible(this.nearWaystone(190));
+    // waking needs no exact step onto the stone, travelling does
+    if (!this.waystoneAwake(w.zone) && this.nearWaystone(64)) {
+      this.openedSecrets.add(`waystone:${w.zone}`);
+      w.inside = this.nearWaystone(34);
+      this.styleWaystone();
+      SoundSystem.playCrystalNote(2);
+      this.juice.spawnParticleBurst(w.x, w.y - 14, 0x67e8f9, 14, 55, 600);
+      this.juice.showFloatingText(w.x, w.y - 64, 'Wegkristall erweckt!', '#a5f3fc');
+      const first = !this.seenStoryBeats.has('tip:waystone');
+      this.seenStoryBeats.add('tip:waystone');
+      this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, first
+        ? 'Tipp: Wegkristall erweckt! Ab jetzt reist du schnell hierher: Karte öffnen (Minimap antippen) → Schnellreise.'
+        : `Wegkristall: ${ZONES[w.zone].name} erweckt – Schnellreise über die Karte.`);
+      this.bump('waystones');
+      this.emitWaystones();
+      this.saveCurrentState();
+      return;
+    }
     if (!this.nearWaystone(34)) {
       if (!this.nearWaystone(60)) w.inside = false;
       return;
     }
     if (w.inside) return;
     w.inside = true;
-    if (!this.waystoneAwake(w.zone)) {
-      this.openedSecrets.add(`waystone:${w.zone}`);
-      this.styleWaystone();
-      SoundSystem.playCrystalNote(2);
-      this.juice.spawnParticleBurst(w.x, w.y - 14, 0x67e8f9, 14, 55, 600);
-      this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
-        'Wegkristall: Erweckt! Berühre einen Wegkristall, um zwischen erweckten Kristallen zu reisen.');
-      this.bump('waystones');
-      this.saveCurrentState();
-      return;
-    }
     const options = MainScene.WAYSTONE_ZONES
       .filter(z => z !== w.zone && this.waystoneAwake(z))
       .map(z => ({ zone: z, name: ZONES[z].name }));
@@ -2116,8 +2156,24 @@ export class MainScene extends Phaser.Scene {
     this.resumeWorld();
   }
 
+  /** An enemy close by that is after Kael — no fast travel out of a fight. */
+  private inFight(): boolean {
+    return this.enemies.some(e => e.active && e.getState() !== 'PATROL'
+      && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 320);
+  }
+
   private onTravelTo(zone: ZoneId): void {
     if (!this.waystoneAwake(zone) || this.isTransitioning) { this.resumeWorld(); return; }
+    // from the map (not standing at a crystal): not from the Tyrant's hall, not mid-fight
+    if (!this.nearWaystone(60)) {
+      const why = this.currentZone === 'boss_room' ? 'Die Leere lässt dich hier nicht fort.'
+        : this.inFight() ? 'Nicht mitten im Kampf!' : null;
+      if (why) {
+        this.juice.showFloatingText(this.player.x, this.player.y - 46, why, '#fca5a5');
+        this.resumeWorld();
+        return;
+      }
+    }
     this.resumeWorld();
     this.isTransitioning = true;
     this.player.setFrozen(true);
@@ -2417,13 +2473,22 @@ export class MainScene extends Phaser.Scene {
 
   private openCrafting(npcName: string, station: 'forge' | 'alchemy'): void {
     // the forge also works on the worn gear: send it along
-    if (station === 'forge') this.emitInventory();
+    if (station === 'forge') { this.emitInventory(); this.seenStoryBeats.add('tip:forge'); }
     this.emitMaterialsChange();
     this.game.events.emit(GAME_EVENTS.CRAFT_OPEN, {
       npcName,
       station,
       materials: { ...this.materials },
     });
+  }
+
+  /** Back in the village with gear on and Torvin's forge never opened: point at it once. */
+  private maybeForgeTip(): void {
+    if (this.currentZone !== 'grasslands' || this.seenStoryBeats.has('tip:forge')) return;
+    if (!ITEM_SLOTS.some(s => this.equipment[s])) return;
+    this.seenStoryBeats.add('tip:forge');
+    this.time.delayedCall(3200, () => this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
+      'Tipp: Schmied Torvin (orangener Punkt auf der Karte) veredelt deine Ausrüstung – sprich ihn an!'));
   }
 
   /** Torvin refines (tier +1) or re-rolls an equipped item for gold + materials. */
