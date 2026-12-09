@@ -3,7 +3,7 @@ import { VirtualInput } from '../game/VirtualInput';
 import { COMBAT_SKILLS } from '../game/constants';
 import { useCombatState } from './combatStore';
 import { SkillIcon } from './SkillIcons';
-import { Sword, Crosshair, Wind, FlaskConical, Pause, Hand, MessageCircle, Package } from 'lucide-react';
+import { Sword, Crosshair, Wind, FlaskConical, Pause, Hand, MessageCircle, Package, Gem } from 'lucide-react';
 
 // ─── Floating analog joystick ────────────────────────────────────────────────
 // The whole left side of the screen is the touch zone; the stick base appears
@@ -196,7 +196,7 @@ function SkillTouchBtn({ index, pe }: { index: number; pe: 'auto' | 'none' }) {
 
 export interface TouchControlsProps {
   hidden?: boolean;
-  /** 'npc' | 'chest' | 'node' | null — shows the context interact button. */
+  /** 'npc' | 'chest' | 'waystone' | 'node' | null — shows the context interact button. */
   interactKind?: string | null;
   potionCount?: number;
   onUsePotion?: () => void;
@@ -267,12 +267,13 @@ export function TouchControls({
               size={72}
               borderColor="rgba(252,211,77,0.9)"
               bg="rgba(120,80,20,0.75)"
-              label={interactKind === 'npc' ? 'Reden' : interactKind === 'chest' ? 'Öffnen' : 'Sammeln'}
+              label={interactKind === 'npc' ? 'Reden' : interactKind === 'chest' ? 'Öffnen' : interactKind === 'waystone' ? 'Reisen' : 'Sammeln'}
               onDown={() => VirtualInput.pressJump()}
               onUp={() => VirtualInput.releaseJump()}
             >
               {interactKind === 'npc' ? <MessageCircle className="w-6 h-6" /> :
                interactKind === 'chest' ? <Package className="w-6 h-6" /> :
+               interactKind === 'waystone' ? <Gem className="w-6 h-6" /> :
                <Hand className="w-6 h-6" />}
             </ActionBtn>
           </At>

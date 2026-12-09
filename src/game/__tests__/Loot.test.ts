@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   generateItem, gearStats, rollRarity, salvageYield, itemScore, isItem, formatStat,
-  upgradeItem, rerollItem, forgeCost, displayName, FORGE_MAX_TIER,
+  upgradeItem, rerollItem, forgeCost, displayName, FORGE_MAX_TIER, statChanges, implicitStats,
   ITEM_SLOTS, ASPECTS, GEAR_CAPS, ZONE_TIER, type Item, type Rarity,
 } from '../Loot';
 import { ZONE_ORDER } from '../constants';
@@ -136,6 +136,21 @@ describe('Torvin\'s forge', () => {
     expect(after.tier).toBe(before.tier);
     // commons have nothing to re-roll
     expect(forgeCost(sword('common'), 'reroll')).toBeNull();
+  });
+
+  it('the forge preview lists every changed stat (before → after)', () => {
+    const before = sword('rare', 2, { crit: 4, fury: 10 });
+    const changes = statChanges(before, upgradeItem(before));
+    expect(changes.map(c => c.stat).sort()).toEqual(['crit', 'damage', 'fury']);
+    for (const c of changes) expect(c.to).toBeGreaterThan(c.from);
+    // a stat that disappears or appears shows up too (re-roll)
+    const swapped: Item = { ...before, stats: { damage: 2, atkSpeed: 6 } };
+    const diff = statChanges(before, swapped);
+    expect(diff).toContainEqual({ stat: 'crit', from: 4, to: 0 });
+    expect(diff).toContainEqual({ stat: 'atkSpeed', from: 0, to: 6 });
+    expect(diff.some(c => c.stat === 'damage')).toBe(false);
+    // a weapon keeps its damage when re-rolled
+    expect(implicitStats('weapon')).toContain('damage');
   });
 
   it('better and deeper gear costs more to work', () => {

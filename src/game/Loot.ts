@@ -217,6 +217,21 @@ export function rerollItem(it: Item, rng: Rng = Math.random): Item {
   return { ...it, stats, name: itemName(it.slot, it.rarity, it.tier, stats, it.aspect) };
 }
 
+/** The slot's own stats (kept by a re-roll). */
+export function implicitStats(slot: ItemSlot): StatId[] {
+  return [...SLOT_STATS[slot].implicit];
+}
+
+export interface StatChange { stat: StatId; from: number; to: number }
+
+/** What changed between two versions of an item (forge preview / result), in stat order. */
+export function statChanges(before: Item, after: Item): StatChange[] {
+  const keys = (Object.keys(STAT_INFO) as StatId[]).filter(k => before.stats[k] !== undefined || after.stats[k] !== undefined);
+  return keys
+    .map(stat => ({ stat, from: before.stats[stat] ?? 0, to: after.stats[stat] ?? 0 }))
+    .filter(c => c.from !== c.to);
+}
+
 /** "Runenschwert der Eile +2" */
 export function displayName(it: Item): string {
   return it.forged ? `${it.name} +${it.forged}` : it.name;

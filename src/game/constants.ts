@@ -645,6 +645,9 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
 export const ZONE_ORDER: ZoneId[] = ['lakeside', 'grasslands', 'forest', 'dungeon', 'dungeon_interior', 'boss_room'];
 
 export const TRANSITION_FADE_MS = 500;
+/** No ambush at the door: generic enemies this close to where Kael arrives
+ *  (zone entry, waystone travel, a loaded save) are left out of that visit. */
+export const ARRIVAL_SAFE_RADIUS = 260;
 export const TRANSITION_EDGE_TILES = 2;
 
 export interface DialogPayload {

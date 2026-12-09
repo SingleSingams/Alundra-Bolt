@@ -45,6 +45,9 @@ export interface InteractionCallbacks {
   getGold(): number;
   /** A chest was opened (treasure chests are remembered in the save). */
   onChestOpened?(chest: Item): void;
+  /** An awakened waystone within reach (travel works like opening a chest). */
+  nearAwakeWaystone?(): boolean;
+  useWaystone?(): void;
 }
 
 export class InteractionManager {
@@ -126,8 +129,10 @@ export class InteractionManager {
       }
     }
 
+    const waystone = !nearestNpc && !nearestChest && !!this.cb.nearAwakeWaystone?.();
+
     let nearestNode: ResourceNode | null = null;
-    if (!nearestNpc && !nearestChest) {
+    if (!nearestNpc && !nearestChest && !waystone) {
       let nearestNodeDist = RESOURCE_INTERACT_RADIUS;
       for (const node of this.resourceNodes) {
         if (!node.active || !node.isAvailable()) continue;
@@ -150,7 +155,7 @@ export class InteractionManager {
     }
 
     // Tell the touch UI what the context button should offer right now.
-    const interactKind = this.activeNpc ? 'npc' : this.activeChest ? 'chest' : this.activeNode ? 'node' : null;
+    const interactKind = this.activeNpc ? 'npc' : this.activeChest ? 'chest' : waystone ? 'waystone' : this.activeNode ? 'node' : null;
     if (interactKind !== this.lastInteractKind) {
       this.lastInteractKind = interactKind;
       this.game.events.emit(GAME_EVENTS.INTERACT_AVAILABLE, interactKind);
@@ -176,6 +181,9 @@ export class InteractionManager {
         }
         this.activeChest = null;
       }
+    } else if (waystone) {
+      this.player.setNearInteractable(true);
+      if (this.player.wantsInteract()) this.cb.useWaystone?.();
     } else if (this.activeNode) {
       this.activeNode.showInteractPrompt(true);
       this.player.setNearInteractable(true);

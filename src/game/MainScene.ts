@@ -51,6 +51,7 @@ import {
   ZoneId,
   ZONES,
   TRANSITION_FADE_MS,
+  ARRIVAL_SAFE_RADIUS,
   TRANSITION_EDGE_TILES,
   DialogPayload,
   XP_PER_BOSS,
@@ -392,6 +393,8 @@ export class MainScene extends Phaser.Scene {
         getCurrentZone: () => this.currentZone,
         onChestOpened: (chest) => this.onTreasureChestOpened(chest),
         getGold: () => this.gold,
+        nearAwakeWaystone: () => !!this.waystone && this.waystoneAwake(this.waystone.zone) && this.nearWaystone(46),
+        useWaystone: () => this.openWaystoneMenu(),
       },
     );
 
@@ -451,6 +454,7 @@ export class MainScene extends Phaser.Scene {
       (this.player.body as Phaser.Physics.Arcade.Body).reset(p.x, p.y - 12);
       this.player.setDepth(this.player.y + 1);
     }
+    this.clearArrival();
 
     this.setupCamera();
     this.setupDepth();
@@ -822,9 +826,8 @@ export class MainScene extends Phaser.Scene {
     }
 
     this.player.setZone(zone);
+    if (enteredFrom) this.clearArrival();
     this.player.setDepth(this.player.y + 1);
-    // arriving right next to the waystone must not pop the travel menu open
-    if (this.waystone) this.waystone.inside = this.nearWaystone(70);
     this.game.events.emit(GAME_EVENTS.ZONE_CHANGE, this.currentZone);
     this.game.events.emit(GAME_EVENTS.ZONE_BANNER, ZONES[zone].name);
     this.maybeForgeTip();
@@ -928,6 +931,20 @@ export class MainScene extends Phaser.Scene {
         if (!spot) break;
         this.addEnemy(spot.x, spot.y, spawn.axis, minionType, hpMult, dmgMult, '').makeMinion();
       }
+    }
+  }
+
+  /** No ambush at the door (Kael's entry thoughts used to end in a blow):
+   *  generic enemies right where he arrives sit this visit out. Dragons,
+   *  the guardian and other named foes stay. */
+  private clearArrival(radius = ARRIVAL_SAFE_RADIUS): void {
+    const { x, y } = this.player;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.name || e.enemyType === 'guardian') continue;
+      if (Phaser.Math.Distance.Between(e.x, e.y, x, y) >= radius) continue;
+      e.destroy();
+      this.enemies.splice(i, 1);
     }
   }
 
@@ -2044,7 +2061,7 @@ export class MainScene extends Phaser.Scene {
   static readonly WAYSTONE_ZONES = Object.keys(MainScene.WAYSTONE_TILES) as ZoneId[];
 
   private waystone: {
-    zone: ZoneId; x: number; y: number; inside: boolean;
+    zone: ZoneId; x: number; y: number;
     img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text;
   } | null = null;
 
@@ -2078,7 +2095,7 @@ export class MainScene extends Phaser.Scene {
       fontFamily: 'Georgia, serif', fontSize: '11px', color: '#cffafe', align: 'center',
       stroke: '#082f49', strokeThickness: 3,
     }).setOrigin(0.5, 1).setDepth(4300).setVisible(false);
-    this.waystone = { zone, x, y, img, glow, label, inside: false };
+    this.waystone = { zone, x, y, img, glow, label };
     this.styleWaystone();
     this.emitWaystones();
   }
@@ -2091,7 +2108,7 @@ export class MainScene extends Phaser.Scene {
     if (awake.length >= 2 && !this.seenStoryBeats.has('tip:waystone')) {
       this.seenStoryBeats.add('tip:waystone');
       this.time.delayedCall(2500, () => this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE,
-        'Tipp: Schnellreise! Karte öffnen (Minimap antippen) und einen erweckten Wegkristall wählen.'));
+        'Tipp: Schnellreise! Am Wegkristall den Aktions-Knopf „Reisen“ drücken – oder überall über die Karte (Minimap antippen).'));
     }
   }
 
@@ -2104,7 +2121,7 @@ export class MainScene extends Phaser.Scene {
     this.tweens.killTweensOf(w.glow);
     w.glow.setAlpha(awake ? 0.75 : 0.25);
     if (awake) this.tweens.add({ targets: w.glow, alpha: 0.35, scale: 2.0, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    w.label.setText(awake ? 'Wegkristall\nBerühren zum Reisen' : 'Wegkristall\nBerühren zum Erwecken');
+    w.label.setText(awake ? 'Wegkristall\nAktion: Reisen' : 'Wegkristall\nNäher gehen zum Erwecken');
   }
 
   private nearWaystone(radius: number): boolean {
@@ -2112,7 +2129,7 @@ export class MainScene extends Phaser.Scene {
     return !!w && Phaser.Math.Distance.Between(w.x, w.y, this.player.x, this.player.y + 12) < radius;
   }
 
-  /** Walking up to a waystone: awaken it, or (if awake) offer the journey. */
+  /** Walking up to a waystone awakens it (travel: action button or map). */
   private updateWaystone(): void {
     const w = this.waystone;
     if (!w || this.isTransitioning) return;
@@ -2120,7 +2137,6 @@ export class MainScene extends Phaser.Scene {
     // waking needs no exact step onto the stone, travelling does
     if (!this.waystoneAwake(w.zone) && this.nearWaystone(64)) {
       this.openedSecrets.add(`waystone:${w.zone}`);
-      w.inside = this.nearWaystone(34);
       this.styleWaystone();
       SoundSystem.playCrystalNote(2);
       this.juice.spawnParticleBurst(w.x, w.y - 14, 0x67e8f9, 14, 55, 600);
@@ -2128,19 +2144,20 @@ export class MainScene extends Phaser.Scene {
       const first = !this.seenStoryBeats.has('tip:waystone');
       this.seenStoryBeats.add('tip:waystone');
       this.game.events.emit(GAME_EVENTS.QUEST_COMPLETE, first
-        ? 'Tipp: Wegkristall erweckt! Ab jetzt reist du schnell hierher: Karte öffnen (Minimap antippen) → Schnellreise.'
+        ? 'Tipp: Wegkristall erweckt! Reisen: am Kristall den Aktions-Knopf drücken – oder überall über die Karte (Minimap antippen).'
         : `Wegkristall: ${ZONES[w.zone].name} erweckt – Schnellreise über die Karte.`);
       this.bump('waystones');
       this.emitWaystones();
       this.saveCurrentState();
       return;
     }
-    if (!this.nearWaystone(34)) {
-      if (!this.nearWaystone(60)) w.inside = false;
-      return;
-    }
-    if (w.inside) return;
-    w.inside = true;
+  }
+
+  /** The awakened crystal's menu — opened with the action button, like a chest
+   *  (walking through used to pop it open, which got in the way). */
+  private openWaystoneMenu(): void {
+    const w = this.waystone;
+    if (!w || this.isTransitioning) return;
     const options = MainScene.WAYSTONE_ZONES
       .filter(z => z !== w.zone && this.waystoneAwake(z))
       .map(z => ({ zone: z, name: ZONES[z].name }));
@@ -2187,8 +2204,8 @@ export class MainScene extends Phaser.Scene {
         this.player.setPosition(w.x, w.y + 26);
         (this.player.body as Phaser.Physics.Arcade.Body).reset(w.x, w.y + 26);
         this.player.setDepth(this.player.y + 1);
-        w.inside = true;
       }
+      this.clearArrival();
       this.cameras.main.fadeIn(TRANSITION_FADE_MS, 0, 0, 0);
       this.cameras.main.once('camerafadeincomplete', () => {
         this.isTransitioning = false;
